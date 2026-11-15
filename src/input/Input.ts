@@ -21,10 +21,10 @@ export const DEFAULT_BINDINGS: Bindings = {
   throttleDown: ["KeyS", "ArrowDown"],
   steerLeft: ["KeyA", "ArrowLeft"],
   steerRight: ["KeyD", "ArrowRight"],
-  fire: ["Mouse0"], // reserved: weapons arrive in Milestone 3
-  swapWeapon: ["Mouse2"], // reserved
-  equipment: ["Space"], // reserved
-  cycleTarget: ["KeyF"], // reserved
+  fire: ["Mouse0", "KeyJ"],
+  swapWeapon: ["Mouse2", "KeyK"],
+  equipment: ["Space"], // reserved: equipment arrives in Milestone 4
+  cycleTarget: ["KeyF"],
   camera: ["KeyC"],
   zoomReset: ["Home"],
   pause: ["Escape"],

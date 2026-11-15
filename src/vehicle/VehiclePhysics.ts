@@ -6,6 +6,8 @@ import { MAX_EXTERNAL_LATERAL, Vehicle } from "./Vehicle.js";
 export const PHYS = {
   /** Throttle setting change per second while W / S is held. */
   throttleRate: 0.9,
+  /** A disabled car decelerates at braking * this. */
+  disabledDrag: 1.4,
   /** Engine force fades toward top speed: accel * (1 - fade * (v/vmax)^2). */
   accelFade: 0.55,
   /** Lateral acceleration toward the requested steering velocity = handling * this. */
@@ -80,14 +82,16 @@ export function stepVehicle(v: Vehicle, track: Track, dt: number, canDrive: bool
   if (v.stagger > 0) v.stagger = Math.max(0, v.stagger - dt);
 
   // --- longitudinal ---------------------------------------------------------
-  const target = v.throttle * st.topSpeed;
+  // A disabled car loses drive and rolls to a stop; the throttle setting is kept for recovery.
+  const disabled = v.combat.disabled;
+  const target = disabled ? 0 : v.throttle * st.topSpeed;
   if (v.speed < target) {
     const r = v.speed / st.topSpeed;
     const drive = v.stagger > 0 ? PHYS.staggerAccel : 1;
     const a = st.accel * (1 - PHYS.accelFade * r * r) * (0.4 + 0.6 * traction) * drive;
     v.speed = Math.min(target, v.speed + a * dt);
   } else if (v.speed > target) {
-    v.speed = Math.max(target, v.speed - st.brake * (0.4 + 0.6 * traction) * dt);
+    v.speed = Math.max(target, v.speed - st.brake * (disabled ? PHYS.disabledDrag : 1) * (0.4 + 0.6 * traction) * dt);
   }
 
   // --- cornering grip ---------------------------------------------------------
@@ -111,7 +115,7 @@ export function stepVehicle(v: Vehicle, track: Track, dt: number, canDrive: bool
   }
 
   // --- lateral steering -------------------------------------------------------
-  const steer = clamp(ctl.steer, -1, 1);
+  const steer = disabled ? 0 : clamp(ctl.steer, -1, 1); // steering has no effect while disabled
   if (Math.abs(steer) > 0.02) {
     v.latVel = approach(v.latVel, steer * st.handling, st.handling * PHYS.steerResponse * steerAuthority * dt);
   } else {

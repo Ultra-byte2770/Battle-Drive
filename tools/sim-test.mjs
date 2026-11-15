@@ -17,7 +17,7 @@ const fail = (msg) => { failures++; console.log("  FAIL: " + msg); };
 const LAPS = 5;
 
 function run(config, playerControl = null) {
-  const race = new Race({ trackId: "neon-circuit", laps: LAPS, ...config });
+  const race = new Race({ trackId: "neon-circuit", laps: LAPS, mode: "race", ...config });
   const track = race.track;
   const r = { race, steps: 0, contacts: 0, hard: 0, walls: 0, overtakes: 0, worstOverlap: 0, wallTime: 0 };
   let overlapRun = 0;

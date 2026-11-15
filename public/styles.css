@@ -55,6 +55,30 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .lg.fill { width: 12px; height: 6px; background: var(--cyan); }
 .lg.mark { width: 3px; height: 10px; background: #fff; }
 
+.panel.bl { left: 16px; bottom: 44px; width: 250px; border-left: 3px solid #4dff88; }
+.panel.br { right: 16px; bottom: 44px; display: flex; gap: 8px; padding: 10px; border-right: 3px solid var(--red); }
+.vrow { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: 0.16em; color: var(--dim); align-items: baseline; }
+.vrow b { font: 600 13px var(--mono); color: var(--text); letter-spacing: 0; }
+.vbar { height: 9px; margin: 4px 0 9px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--line); transform: skewX(-18deg); }
+.vbar i { display: block; height: 100%; }
+.vbar.health i { background: linear-gradient(90deg, #1fbf5f, #4dff88); }
+.vbar.energy i { background: linear-gradient(90deg, #1c7dff, var(--cyan)); }
+#hud-status { min-height: 15px; font-size: 10px; letter-spacing: 0.08em; color: var(--dim); text-transform: uppercase; }
+#hud-status .good { color: #4dff88; } #hud-status .bad { color: #ff5a5a; font-size: 12px; } #hud-status .info { color: var(--cyan); font-size: 12px; }
+.slot { width: 150px; padding: 8px 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.02); opacity: 0.62; }
+.slot.sel { opacity: 1; border-color: var(--cyan); box-shadow: inset 0 0 0 1px var(--cyan), 0 0 16px rgba(34, 230, 255, 0.25); background: rgba(34, 230, 255, 0.07); }
+.slot.switching { border-color: #ffd83a; box-shadow: inset 0 0 0 1px #ffd83a; }
+.slot.empty { opacity: 0.4; width: 130px; }
+.slot .tag { font-size: 9px; letter-spacing: 0.22em; color: var(--dim); }
+.slot.sel .tag { color: var(--cyan); }
+.slot .wname { margin-top: 3px; font: italic 800 14px var(--display); text-transform: uppercase; white-space: nowrap; }
+.slot .wmeta { font: 10px var(--mono); color: var(--dim); margin-top: 2px; white-space: nowrap; }
+.slot .wbar { height: 4px; margin-top: 6px; background: rgba(255, 255, 255, 0.08); }
+.slot .wbar i { display: block; height: 100%; background: var(--cyan); }
+.slot .wstate { margin-top: 5px; font: 700 10px var(--mono); letter-spacing: 0.1em; color: #aeb8cc; }
+.wstate.warn { color: #ffd83a; } .wstate.lock { color: #ff3340; } .wstate.bad { color: #ff5a5a; }
+#hud-feed { position: absolute; right: 16px; top: 176px; text-align: right; font-size: 11px; color: #aeb8cc; letter-spacing: 0.04em; line-height: 1.7; }
+#hud-banner.good { border-color: #4dff88; color: #b8ffd0; } #hud-banner.bad { border-color: #ff4d4d; color: #ffc0c0; }
 .bottom { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; gap: 18px; align-items: center;
   font-size: 11px; color: var(--dim); letter-spacing: 0.08em; }
 #hud-camera { font: italic 800 11px var(--display); letter-spacing: 0.2em; color: var(--cyan); padding: 4px 10px; border: 1px solid var(--line); background: var(--panel); }
@@ -132,11 +156,11 @@ kbd { font: 600 10px var(--mono); color: var(--text); border: 1px solid var(--li
 .overlay { display: grid; place-items: center; background: rgba(3, 4, 9, 0.66); backdrop-filter: blur(3px); }
 .box { background: rgba(9, 12, 22, 0.96); border: 1px solid var(--line); border-top: 3px solid var(--cyan); padding: 28px 34px; min-width: 320px;
   display: flex; flex-direction: column; gap: 12px; align-items: stretch; text-align: center; }
-.box.wide { min-width: min(680px, 92vw); text-align: left; }
+.box.wide { min-width: min(820px, 94vw); text-align: left; }
 .box h2 { margin: 0; font: italic 800 34px var(--display); letter-spacing: 0.06em; }
 .box p { margin: 0 0 6px; color: var(--dim); font-size: 13px; }
 .row-btns { display: flex; gap: 12px; margin-top: 8px; }
-.rrow { display: grid; grid-template-columns: 44px 1.3fr 1fr 1fr 1fr; gap: 10px; padding: 9px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); font-size: 14px; align-items: center; }
+.rrow { display: grid; grid-template-columns: 44px 1.3fr 1fr 1fr 1fr 0.6fr 0.6fr; gap: 10px; padding: 9px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); font-size: 14px; align-items: center; }
 .rrow.hdr { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); }
 .rrow.me { background: rgba(34, 230, 255, 0.08); font-weight: 700; }
 .rrow span:nth-child(n + 4) { font-family: var(--mono); font-size: 13px; }

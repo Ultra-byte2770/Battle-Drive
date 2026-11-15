@@ -24,6 +24,17 @@ export class Hud {
   private banner = $("hud-banner");
   private bannerTimer = 0;
   private lights = $("lights");
+  private combatPanels = [$("hud-vitals"), $("hud-loadout")];
+  private healthFill = $("hud-health-fill");
+  private healthText = $("hud-health");
+  private energyFill = $("hud-energy-fill");
+  private energyText = $("hud-energy");
+  private status = $("hud-status");
+  private slotEls = [$("hud-slot-0"), $("hud-slot-1")];
+  private feedEl = $("hud-feed");
+  private feedItems: { text: string; life: number }[] = [];
+  private lastSlotHtml = ["", ""];
+  private lastStatus = "";
   private standingsTimer = 0;
   private lastLights = -1;
   private lastCountdown = "";
@@ -32,10 +43,75 @@ export class Hud {
     this.root.classList.toggle("hidden", !visible);
   }
 
-  flash(text: string, seconds = 2): void {
+  flash(text: string, seconds = 2, tone: "" | "good" | "bad" = ""): void {
     this.banner.textContent = text;
-    this.banner.classList.add("show");
+    this.banner.className = "show " + tone;
     this.bannerTimer = seconds;
+  }
+
+  /** Small event log (takedowns between other drivers). */
+  feed(text: string): void {
+    this.feedItems.push({ text, life: 4 });
+    if (this.feedItems.length > 4) this.feedItems.shift();
+    this.renderFeed();
+  }
+
+  private renderFeed(): void {
+    this.feedEl.innerHTML = this.feedItems.map((f) => `<div>${f.text}</div>`).join("");
+  }
+
+  /** Show or hide the combat panels (hidden in plain Race mode). */
+  setMode(combat: boolean): void {
+    for (const el of this.combatPanels) el.classList.toggle("hidden", !combat);
+    this.feedItems.length = 0;
+    this.renderFeed();
+    this.banner.className = "";
+  }
+
+  private updateCombat(race: Race): void {
+    const c = race.player.combat;
+    this.healthFill.style.width = ((c.health / c.maxHealth) * 100).toFixed(1) + "%";
+    this.healthText.textContent = `${Math.ceil(c.health)} / ${c.maxHealth}`;
+    this.energyFill.style.width = ((c.energy / c.maxEnergy) * 100).toFixed(1) + "%";
+    this.energyText.textContent = `${Math.floor(c.energy)} / ${c.maxEnergy}`;
+
+    let status = "";
+    if (c.disabled) status = `<b class="bad">DISABLED ${c.disabledTimer.toFixed(1)}s</b>`;
+    else if (c.protectedNow) status = `<b class="info">PROTECTED ${c.protectTimer.toFixed(1)}s</b>`;
+    else {
+      const parts: string[] = [];
+      if (c.health < c.maxHealth) parts.push(c.sinceHealthDamage >= 5 ? '<span class="good">REPAIRING +2/s</span>' : `<span>repair in ${(5 - c.sinceHealthDamage).toFixed(0)}s</span>`);
+      if (c.energy < c.maxEnergy) parts.push(c.sinceCombat >= 3 ? '<span class="good">CHARGING +9/s</span>' : "<span>in combat +2/s</span>");
+      status = parts.join(" · ");
+    }
+    if (status !== this.lastStatus) {
+      this.lastStatus = status;
+      this.status.innerHTML = status;
+    }
+
+    c.slots.forEach((slot, i) => {
+      const def = slot.def;
+      const selected = c.active === i;
+      let state = "", cls = "";
+      if (c.disabled) state = "OFFLINE";
+      else if (selected && c.switching) { state = "SWITCHING"; cls = "warn"; }
+      else if (c.energy < def.energy) { state = "LOW ENERGY"; cls = "bad"; }
+      else if (slot.cooldown > 0.05 && def.interval > 0.5) state = slot.cooldown.toFixed(1) + "s";
+      else if (!selected) state = "READY";
+      else if (!c.target) state = "NO TARGET";
+      else if (!c.locked) { state = "ACQUIRING"; cls = "warn"; }
+      else { state = "LOCKED"; cls = "lock"; }
+      const cd = def.interval > 0.5 ? Math.max(0, 1 - slot.cooldown / def.interval) * 100 : 100;
+      const html =
+        `<div class="wname">${def.name}</div><div class="wmeta">${def.damage * def.rays} dmg · ${def.range} m · ${def.energy} en</div>` +
+        `<div class="wbar"><i style="width:${cd.toFixed(0)}%"></i></div><div class="wstate ${cls}">${state}</div>`;
+      const key = (selected ? "S" : "-") + html;
+      if (key !== this.lastSlotHtml[i]) {
+        this.lastSlotHtml[i] = key;
+        this.slotEls[i].className = "slot" + (selected ? " sel" : "") + (c.switching && selected ? " switching" : "");
+        this.slotEls[i].querySelector(".body")!.innerHTML = html;
+      }
+    });
   }
 
   update(race: Race, cameraMode: CameraMode, frameDt: number): void {
@@ -83,6 +159,15 @@ export class Hud {
       this.lights.querySelectorAll("i").forEach((el, i) => el.classList.toggle("on", lit === 4 || i < lit));
     }
 
+    if (race.combat.enabled) this.updateCombat(race);
+    if (this.feedItems.length) {
+      for (const f of this.feedItems) f.life -= frameDt;
+      if (this.feedItems.some((f) => f.life <= 0)) {
+        this.feedItems = this.feedItems.filter((f) => f.life > 0);
+        this.renderFeed();
+      }
+    }
+
     this.cameraLabel.textContent = cameraMode === "follow" ? "FOLLOW CAM" : "FULL-TRACK CAM";
 
     let cd = "";
@@ -98,7 +183,7 @@ export class Hud {
 
     if (this.bannerTimer > 0) {
       this.bannerTimer -= frameDt;
-      if (this.bannerTimer <= 0) this.banner.classList.remove("show");
+      if (this.bannerTimer <= 0) this.banner.className = "";
     }
   }
 }

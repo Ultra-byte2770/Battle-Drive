@@ -1,4 +1,6 @@
+import { CombatAI } from "../ai/CombatAI.js";
 import { Difficulty, DIFFICULTIES, DRIVER_STYLES, RacingAI } from "../ai/RacingAI.js";
+import { CombatSystem } from "../combat/CombatSystem.js";
 import { CARS, getCar } from "../data/cars.js";
 import { getTrack } from "../data/tracks.js";
 import { CarHit, resolveVehicleCollisions } from "../physics/Collision.js";
@@ -8,8 +10,12 @@ import { stepVehicle, WallHit } from "../vehicle/VehiclePhysics.js";
 
 export type RaceState = "countdown" | "racing" | "finished";
 
+export type GameMode = "battleRace" | "race";
+
 export interface RaceConfig {
   trackId: string;
+  /** "battleRace" (default): weapons and damage on. "race": no weapons, no health damage. */
+  mode?: GameMode;
   laps: number;
   playerCarId: string;
   /** AI decision quality. Default "standard". */
@@ -51,6 +57,9 @@ export class Race {
   readonly vehicles: Vehicle[] = [];
   readonly player: Vehicle;
   readonly drivers = new Map<Vehicle, RacingAI>();
+  readonly gunners = new Map<Vehicle, CombatAI>();
+  readonly combat: CombatSystem;
+  readonly mode: GameMode;
   state: RaceState = "countdown";
   /** Seconds until GO (counts down from COUNTDOWN_SECONDS). */
   countdown = COUNTDOWN_SECONDS;
@@ -79,10 +88,16 @@ export class Race {
       const car = new Vehicle(i, def, names[i % names.length], false);
       this.vehicles.push(car);
       this.drivers.set(car, new RacingAI(car, DRIVER_STYLES[i % DRIVER_STYLES.length], diff));
+      this.gunners.set(car, new CombatAI(car, diff, DRIVER_STYLES[i % DRIVER_STYLES.length]));
     });
     this.player = new Vehicle(rivals.length, playerDef, "You", true);
     this.vehicles.push(this.player);
-    if (config.autopilot) this.drivers.set(this.player, new RacingAI(this.player, DRIVER_STYLES[3], diff));
+    if (config.autopilot) {
+      this.drivers.set(this.player, new RacingAI(this.player, DRIVER_STYLES[3], diff));
+      this.gunners.set(this.player, new CombatAI(this.player, diff, DRIVER_STYLES[3]));
+    }
+    this.mode = config.mode ?? "battleRace";
+    this.combat = new CombatSystem(this.track, this.vehicles, this.mode === "battleRace");
 
     this.vehicles.forEach((car, slot) => {
       const back = GRID_FIRST_ROW + slot * GRID_ROW_SPACING;
@@ -127,6 +142,7 @@ export class Race {
     ev.finishers.length = 0;
     ev.overtakes.length = 0;
     ev.go = false;
+    this.combat.clearEvents();
 
     let canDrive = this.state !== "countdown";
     if (this.state === "countdown") {
@@ -150,10 +166,11 @@ export class Race {
           car.control.steer = 0;
           car.control.throttle = 1; // AI pre-loads its throttle on the grid, like the player can
         }
-      } else if (playerControl) {
-        car.control.throttle = playerControl.throttle;
-        car.control.steer = playerControl.steer;
+      } else if (car.isPlayer && playerControl) {
+        Object.assign(car.control, playerControl);
       }
+      const gunner = this.gunners.get(car);
+      if (gunner && canDrive && this.combat.enabled) gunner.update(this.track, this.vehicles, dt);
       if (car.finished && ai) {
         // Cool-down: ease off after the flag.
         if (car.throttle > 0.5) car.control.throttle = -1;
@@ -163,7 +180,12 @@ export class Race {
     // Physics.
     const before = this.vehicles.map((c) => c.totalDist);
     for (const car of this.vehicles) stepVehicle(car, this.track, dt, canDrive, ev.wallHits);
-    if (canDrive) resolveVehicleCollisions(this.vehicles, this.track, ev.carHits);
+    if (canDrive) {
+      resolveVehicleCollisions(this.vehicles, this.track, ev.carHits);
+      // Combat: collision damage, then resources, targeting and firing. Nothing can attack before GO.
+      this.combat.collisionDamage(ev.carHits, ev.wallHits);
+      this.combat.step(dt);
+    }
 
     // Laps, checkpoints, timing marks, standings.
     if (canDrive) {
@@ -208,6 +230,7 @@ export class Race {
           if (car.isPlayer && !this.drivers.has(car)) {
             // Hand the car to the AI for the cool-down so it keeps following the road sensibly.
             this.drivers.set(car, new RacingAI(car, DRIVER_STYLES[2], DIFFICULTIES.standard));
+            car.control.fire = car.control.swap = car.control.cycleTarget = false;
           }
           if (car.isPlayer || this.finishedCount === this.vehicles.length) this.state = "finished";
           return;

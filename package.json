@@ -1,7 +1,7 @@
 {
   "name": "battle-drive",
-  "version": "0.2.0",
-  "description": "Battle Drive - top-down autonomous combat racing (Milestone 2: racing foundation)",
+  "version": "0.3.0",
+  "description": "Battle Drive - top-down autonomous combat racing (Milestone 3: combat foundation)",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,9 @@
     "serve": "node tools/serve.mjs",
     "start": "npm run build && npm run serve",
     "watch": "tsc -p tsconfig.json --watch",
-    "test:sim": "node tools/sim-test.mjs"
+    "test:sim": "node tools/sim-test.mjs",
+    "test:combat": "node tools/combat-test.mjs",
+    "test": "node tools/sim-test.mjs && node tools/combat-test.mjs"
   },
   "devDependencies": {
     "typescript": ">=5.4"

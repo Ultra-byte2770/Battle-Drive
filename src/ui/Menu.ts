@@ -1,7 +1,7 @@
 import { formatTime, ordinal } from "../core/math.js";
 import { CARS, CarDef, STAT_BAR_MAX } from "../data/cars.js";
 import type { Difficulty } from "../ai/RacingAI.js";
-import { Race } from "../race/Race.js";
+import { GameMode, Race } from "../race/Race.js";
 import { assetUrl } from "../render/Assets.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -19,6 +19,7 @@ export interface RaceSetup {
   laps: number;
   difficulty: Difficulty;
   field: FieldType;
+  mode: GameMode;
 }
 
 const STAT_ROWS: { key: keyof CarDef["stats"]; label: string; unit?: string }[] = [
@@ -38,9 +39,10 @@ export class Menu {
   private laps = 5;
   private difficulty: Difficulty = "standard";
   private field: FieldType = "mixed";
+  private mode: GameMode = "battleRace";
 
   private get setup(): RaceSetup {
-    return { carId: this.selected, laps: this.laps, difficulty: this.difficulty, field: this.field };
+    return { carId: this.selected, laps: this.laps, difficulty: this.difficulty, field: this.field, mode: this.mode };
   }
 
   private segmented(id: string, onPick: (value: string) => void): void {
@@ -76,6 +78,7 @@ export class Menu {
         }),
       );
     this.segmented("difficulty-options", (v) => (this.difficulty = v as Difficulty));
+    this.segmented("mode-options", (v) => (this.mode = v as GameMode));
     this.segmented("field-options", (v) => (this.field = v as FieldType));
     $("btn-start").addEventListener("click", () => this.cb.onStart(this.setup));
     $("btn-resume").addEventListener("click", () => this.cb.onResume());
@@ -137,7 +140,7 @@ export class Menu {
       return i === 0 ? formatTime(v.finishTime) : "+" + (v.finishTime - winner.finishTime).toFixed(3);
     };
     $("results-table").innerHTML =
-      `<div class="rrow hdr"><span>Pos</span><span>Vehicle</span><span>Driver</span><span>Time / gap</span><span>Best lap</span></div>` +
+      `<div class="rrow hdr"><span>Pos</span><span>Vehicle</span><span>Driver</span><span>Time / gap</span><span>Best lap</span><span>${race.combat.enabled ? "Takedowns" : ""}</span><span>${race.combat.enabled ? "Disabled" : ""}</span></div>` +
       race.standings
         .map(
           (v, i) =>
@@ -145,7 +148,8 @@ export class Menu {
             `<span><i class="chip" style="background:${v.def.color}"></i>${v.def.name}</span>` +
             `<span>${v.isPlayer ? "You" : v.driverName}</span>` +
             `<span>${timeCell(v, i)}</span>` +
-            `<span class="${fastest && fastest.vehicle === v ? "fl" : ""}">${formatTime(v.bestLapTime)}</span></div>`,
+            `<span class="${fastest && fastest.vehicle === v ? "fl" : ""}">${formatTime(v.bestLapTime)}</span>` +
+            `<span>${race.combat.enabled ? v.combat.takedowns : ""}</span><span>${race.combat.enabled ? v.combat.timesDisabled : ""}</span></div>`,
         )
         .join("");
 

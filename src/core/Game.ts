@@ -5,7 +5,7 @@ import { Camera } from "../render/Camera.js";
 import { Renderer } from "../render/Renderer.js";
 import { Hud } from "../ui/Hud.js";
 import { Menu, RaceSetup } from "../ui/Menu.js";
-import type { ControlInput } from "../vehicle/Vehicle.js";
+import { ControlInput, newControl } from "../vehicle/Vehicle.js";
 import { formatTime, lerp, ordinal } from "./math.js";
 import { GameLoop } from "./GameLoop.js";
 
@@ -21,8 +21,8 @@ export class Game {
   private loop: GameLoop;
   race: Race | null = null;
   screen: Screen = "menu";
-  private lastSetup: RaceSetup = { carId: "razorvolt", laps: 5, difficulty: "standard", field: "mixed" };
-  private playerControl: ControlInput = { throttle: 0, steer: 0 };
+  private lastSetup: RaceSetup = { carId: "razorvolt", laps: 5, difficulty: "standard", field: "mixed", mode: "battleRace" };
+  private playerControl: ControlInput = newControl();
   private autopilot: boolean;
   private resultsRefresh = 0;
 
@@ -66,6 +66,7 @@ export class Game {
       laps: setup.laps,
       playerCarId: setup.carId,
       difficulty: setup.difficulty,
+      mode: setup.mode,
       opponentCarIds: setup.field === "mirror" ? [setup.carId, setup.carId, setup.carId] : undefined,
       autopilot: this.autopilot,
     });
@@ -75,6 +76,7 @@ export class Game {
     this.screen = "race";
     this.menu.showScreen(null);
     this.hud.show(true);
+    this.hud.setMode(this.race.combat.enabled);
   }
 
   toMenu(): void {
@@ -102,6 +104,10 @@ export class Game {
     const inp = this.input;
     this.playerControl.throttle = (inp.isDown("throttleUp") ? 1 : 0) - (inp.isDown("throttleDown") ? 1 : 0);
     this.playerControl.steer = (inp.isDown("steerRight") ? 1 : 0) - (inp.isDown("steerLeft") ? 1 : 0);
+    this.playerControl.fire = inp.isDown("fire");
+    this.playerControl.swap = inp.consume("swapWeapon"); // one-step edges
+    this.playerControl.cycleTarget = inp.consume("cycleTarget");
+    this.playerControl.equipment = inp.isDown("equipment");
     const wasFinished = race.state === "finished";
     race.step(dt, this.playerControl);
 
@@ -109,6 +115,16 @@ export class Game {
     const ev = race.events;
     for (const h of ev.carHits) this.renderer.addSparks(h.x, h.y, h.impact);
     for (const h of ev.wallHits) this.renderer.addSparks(h.x, h.y, h.impact, h.vehicle.wallSide < 0 ? "#7af0ff" : "#ff8ae6");
+    const cev = race.combat.events;
+    for (const s of cev.shots) this.renderer.addShot(s);
+    for (const t of cev.takedowns) {
+      this.renderer.addSparks(t.victim.x, t.victim.y, 9, "#ffffff");
+      const who = t.attacker ? (t.attacker.isPlayer ? "YOU" : t.attacker.driverName.toUpperCase()) : null;
+      const victim = t.victim.isPlayer ? "YOU" : t.victim.driverName.toUpperCase();
+      if (t.victim.isPlayer) this.hud.flash(who ? `DISABLED BY ${who}` : "DISABLED  ·  CRASH", 2.2, "bad");
+      else if (t.attacker?.isPlayer) this.hud.flash(`TAKEDOWN  ·  ${victim} DISABLED`, 2.2, "good");
+      else this.hud.feed(who ? `${who} disabled ${victim}` : `${victim} crashed out`);
+    }
     for (const l of ev.lapsCompleted) {
       if (l.vehicle.isPlayer && !l.vehicle.finished) {
         const best = l.time === l.vehicle.bestLapTime && l.vehicle.lapTimes.length > 1;

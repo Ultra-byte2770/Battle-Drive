@@ -1,6 +1,8 @@
 import { clamp } from "../core/math.js";
 import { kmhToMs } from "../core/units.js";
+import { CombatState } from "../combat/CombatState.js";
 import type { CarDef } from "../data/cars.js";
+import { getWeapon, WeaponDef } from "../data/weapons.js";
 import { newSample, Track } from "../track/Track.js";
 
 /** What a driver (human or AI) can ask a vehicle to do. Both use exactly this interface. */
@@ -9,7 +11,20 @@ export interface ControlInput {
   throttle: number;
   /** -1..1 : lateral steering request (A = -1 = left, D = +1 = right). */
   steer: number;
+  /** Held: fire the selected weapon. */
+  fire: boolean;
+  /** Pressed this step: switch to the other weapon slot. */
+  swap: boolean;
+  /** Pressed this step: cycle to the next eligible target. */
+  cycleTarget: boolean;
+  /** Held: activate equipment (Milestone 4). */
+  equipment: boolean;
 }
+
+export const newControl = (): ControlInput => ({ throttle: 0, steer: 0, fire: false, swap: false, cycleTarget: false, equipment: false });
+
+/** Default loadout until the garage exists (Milestone 6): the two Milestone 3 weapons. */
+export const DEFAULT_LOADOUT: [string, string] = ["pulse-carbine", "precision-rifle"];
 
 /** Stats converted to simulation units. Upgrades / status effects will rebuild or scale these. */
 export interface DerivedStats {
@@ -76,7 +91,9 @@ export class Vehicle {
   /** Elevation level, for overpasses. */
   level = 0;
 
-  control: ControlInput = { throttle: 0, steer: 0 };
+  control: ControlInput = newControl();
+  /** Health, energy, weapon slots and targeting state. */
+  readonly combat: CombatState;
 
   // --- world-space cache (derived from s, d every step) -------------------
   x = 0;
@@ -113,7 +130,7 @@ export class Vehicle {
   wallSide = 0;
   maxSpeedSeen = 0;
 
-  constructor(id: number, def: CarDef, driverName: string, isPlayer: boolean) {
+  constructor(id: number, def: CarDef, driverName: string, isPlayer: boolean, loadout: [string, string] = DEFAULT_LOADOUT) {
     this.id = id;
     this.def = def;
     this.stats = deriveStats(def);
@@ -121,6 +138,8 @@ export class Vehicle {
     this.halfWidth = def.hitbox.width / 2;
     this.driverName = driverName;
     this.isPlayer = isPlayer;
+    const weapons: [WeaponDef, WeaponDef] = [getWeapon(loadout[0]), getWeapon(loadout[1])];
+    this.combat = new CombatState(this.stats.maxHealth, this.stats.maxEnergy, weapons);
   }
 
   get lateralVelocity(): number {
