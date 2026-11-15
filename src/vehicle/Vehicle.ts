@@ -1,0 +1,190 @@
+import { clamp } from "../core/math.js";
+import { kmhToMs } from "../core/units.js";
+import type { CarDef } from "../data/cars.js";
+import { newSample, Track } from "../track/Track.js";
+
+/** What a driver (human or AI) can ask a vehicle to do. Both use exactly this interface. */
+export interface ControlInput {
+  /** -1..1 : rate of change of the persistent throttle setting (S .. W). */
+  throttle: number;
+  /** -1..1 : lateral steering request (A = -1 = left, D = +1 = right). */
+  steer: number;
+}
+
+/** Stats converted to simulation units. Upgrades / status effects will rebuild or scale these. */
+export interface DerivedStats {
+  topSpeed: number; // m/s
+  accel: number; // m/s^2
+  brake: number; // m/s^2
+  handling: number; // m/s max steering lateral speed
+  grip: number; // m/s^2 cornering grip before the car starts to slide wide
+  stability: number;
+  mass: number;
+  /** Effective inertia against collisions and external impulses (mass and stability). */
+  inertia: number;
+  maxHealth: number;
+  maxEnergy: number;
+}
+
+export function deriveStats(def: CarDef): DerivedStats {
+  const s = def.stats;
+  const stabilityFactor = s.stability / 70;
+  return {
+    topSpeed: kmhToMs(s.topSpeed),
+    accel: kmhToMs(s.acceleration),
+    brake: kmhToMs(s.braking),
+    handling: s.handling,
+    grip: 13.5 + s.handling * 0.9,
+    stability: s.stability,
+    mass: s.mass,
+    inertia: s.mass * (0.5 + 0.5 * stabilityFactor),
+    maxHealth: s.health,
+    maxEnergy: s.energy,
+  };
+}
+
+/** Hard cap on temporary external lateral velocity (design doc, section 16). */
+export const MAX_EXTERNAL_LATERAL = 7;
+
+export class Vehicle {
+  readonly id: number;
+  readonly def: CarDef;
+  readonly stats: DerivedStats;
+  readonly halfLength: number;
+  readonly halfWidth: number;
+  driverName: string;
+  isPlayer: boolean;
+
+  // --- track-space state -------------------------------------------------
+  /** Progress along the centreline, 0..track.length. */
+  s = 0;
+  /** Lateral offset from the centreline (positive = right). */
+  d = 0;
+  /** Forward speed along the road, m/s (never negative). */
+  speed = 0;
+  /** Steering-driven lateral velocity, m/s. */
+  latVel = 0;
+  /** Lateral velocity from sliding wide when cornering beyond the grip limit. */
+  slipVel = 0;
+  /** External impulses (collisions now; explosions, tractor beams, gravity wells later). */
+  extLat = 0;
+  extLong = 0;
+  /** Persistent throttle setting, 0..1. Target speed = throttle * top speed. */
+  throttle = 0;
+  /** 0..1 multiplier from road surface / status effects (oil, etc.). */
+  traction = 1;
+  /** Elevation level, for overpasses. */
+  level = 0;
+
+  control: ControlInput = { throttle: 0, steer: 0 };
+
+  // --- world-space cache (derived from s, d every step) -------------------
+  x = 0;
+  y = 0;
+  /** Unit tangent of the road under the car. */
+  tx = 1;
+  ty = 0;
+  /** Body heading in radians (road direction plus a small slip angle). */
+  heading = 0;
+  yaw = 0;
+  prevX = 0;
+  prevY = 0;
+  prevHeading = 0;
+
+  // --- race bookkeeping -----------------------------------------------------
+  /** Continuous distance travelled relative to the start line (negative on the grid). */
+  totalDist = 0;
+  lap = 0;
+  nextCheckpoint = 0;
+  lapStartTime = 0;
+  lastLapTime = NaN;
+  bestLapTime = NaN;
+  lapTimes: number[] = [];
+  finished = false;
+  finishTime = NaN;
+  place = 0;
+
+  // --- feedback for effects / HUD ----------------------------------------------
+  /** How far beyond the grip limit the car currently is (m/s^2). 0 = gripping. */
+  sliding = 0;
+  /** Seconds of reduced drive remaining after a hard barrier impact. */
+  stagger = 0;
+  /** -1 / +1 while scraping the left / right barrier, else 0. */
+  wallSide = 0;
+  maxSpeedSeen = 0;
+
+  constructor(id: number, def: CarDef, driverName: string, isPlayer: boolean) {
+    this.id = id;
+    this.def = def;
+    this.stats = deriveStats(def);
+    this.halfLength = def.hitbox.length / 2;
+    this.halfWidth = def.hitbox.width / 2;
+    this.driverName = driverName;
+    this.isPlayer = isPlayer;
+  }
+
+  get lateralVelocity(): number {
+    return this.latVel + this.slipVel + this.extLat;
+  }
+
+  /** Largest |d| the body may reach at the car's current position. */
+  lateralLimit(track: Track): number {
+    return Math.max(0.2, track.halfWidthAt(this.s) - this.halfWidth - BARRIER_THICKNESS);
+  }
+
+  place_on(track: Track, s: number, d: number): void {
+    this.s = track.wrap(s);
+    this.d = d;
+    this.syncWorld(track);
+    this.prevX = this.x;
+    this.prevY = this.y;
+    this.prevHeading = this.heading;
+  }
+
+  /** Recompute world position / heading from track-space state. */
+  syncWorld(track: Track): void {
+    const sm = track.sample(this.s, scratch);
+    this.tx = sm.tx;
+    this.ty = sm.ty;
+    this.x = sm.x - sm.ty * this.d;
+    this.y = sm.y + sm.tx * this.d;
+    this.heading = Math.atan2(sm.ty, sm.tx) + this.yaw;
+    this.level = track.elevationAt(this.s);
+  }
+
+  /**
+   * Move the car by a world-space displacement, expressed back in track space.
+   * Used by collision resolution so cars are pushed, never teleported off the road.
+   */
+  displace(track: Track, dx: number, dy: number): void {
+    const kappa = track.curvatureAt(this.s);
+    const denom = Math.max(0.35, 1 - this.d * kappa);
+    const ds = (dx * this.tx + dy * this.ty) / denom;
+    const dd = -dx * this.ty + dy * this.tx;
+    this.s = track.wrap(this.s + ds);
+    this.totalDist += ds;
+    const lim = this.lateralLimit(track);
+    this.d = clamp(this.d + dd, -lim, lim);
+    this.syncWorld(track);
+  }
+
+  /**
+   * Apply a world-space velocity change (already divided by inertia by the caller,
+   * or produced by a force integrator). Longitudinal part changes forward speed,
+   * lateral part goes into the decaying external-velocity channel.
+   */
+  applyVelocityChange(dvx: number, dvy: number): void {
+    const along = dvx * this.tx + dvy * this.ty;
+    const side = -dvx * this.ty + dvy * this.tx;
+    this.speed = Math.max(0, this.speed + along);
+    this.extLat = clamp(this.extLat + side, -MAX_EXTERNAL_LATERAL, MAX_EXTERNAL_LATERAL);
+  }
+
+  /** World-space impulse (e.g. explosion, tractor force * dt). Resisted by mass and stability. */
+  applyImpulse(jx: number, jy: number): void {
+    this.applyVelocityChange(jx / this.stats.inertia, jy / this.stats.inertia);
+  }
+}
+
+export const BARRIER_THICKNESS = 0.2;
+const scratch = newSample();

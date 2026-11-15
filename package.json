@@ -1,0 +1,17 @@
+{
+  "name": "battle-drive",
+  "version": "0.1.0",
+  "description": "Battle Drive - top-down autonomous combat racing (Milestone 1: driving prototype)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node tools/build.mjs",
+    "serve": "node tools/serve.mjs",
+    "start": "npm run build && npm run serve",
+    "watch": "tsc -p tsconfig.json --watch",
+    "test:sim": "node tools/sim-test.mjs"
+  },
+  "devDependencies": {
+    "typescript": ">=5.4"
+  }
+}

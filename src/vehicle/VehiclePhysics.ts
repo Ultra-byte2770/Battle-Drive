@@ -1,0 +1,164 @@
+import { approach, clamp, smoothing } from "../core/math.js";
+import { newSample, Track } from "../track/Track.js";
+import { MAX_EXTERNAL_LATERAL, Vehicle } from "./Vehicle.js";
+
+/** Tunable driving-model constants (identical for player and AI cars). */
+export const PHYS = {
+  /** Throttle setting change per second while W / S is held. */
+  throttleRate: 0.9,
+  /** Engine force fades toward top speed: accel * (1 - fade * (v/vmax)^2). */
+  accelFade: 0.55,
+  /** Lateral acceleration toward the requested steering velocity = handling * this. */
+  steerResponse: 4.5,
+  /** Lateral deceleration when steering is released = handling * this. */
+  steerSettle: 3.5,
+  /** Below this forward speed (m/s) steering authority fades to zero. */
+  steerMinSpeed: 6,
+  /** Outward acceleration per m/s^2 of grip deficit when cornering too fast. */
+  slidePush: 1.0,
+  /** Forward speed scrubbed per m/s^2 of grip deficit, capped at a fraction of grip
+   *  (sliding tyres decelerate the car, but never more than tyre friction allows). */
+  slideScrub: 0.5,
+  slideScrubMaxGrip: 0.8,
+  slideRecover: 5,
+  maxSlipVel: 16,
+  /** External velocity decay rates (1/s). */
+  extLatDecay: 3.2,
+  extLongDecay: 2.5,
+  /** Barrier contact. */
+  wallRestitution: 0.25,
+  wallImpactLoss: 0.11, // fraction of speed lost per m/s of impact velocity
+  wallMaxImpactLoss: 0.7,
+  /** A hard barrier hit unsettles the car: seconds of reduced drive per m/s of impact. */
+  wallStaggerPerMs: 0.2,
+  wallStaggerMax: 1.5,
+  staggerAccel: 0.3,
+  wallScrape: 9, // m/s^2 while pressed against a barrier
+  /** Extra scrape per m/s^2 of grip deficit: sliding into a barrier flat-out is very costly. */
+  wallScrapeSlide: 0.6,
+};
+
+export interface WallHit {
+  vehicle: Vehicle;
+  x: number;
+  y: number;
+  /** Lateral impact speed, m/s. */
+  impact: number;
+}
+
+const sm = newSample();
+
+/**
+ * Advance one vehicle by dt.
+ * `canDrive` is false during the countdown (and, later, while disabled): the
+ * persistent throttle can still be adjusted but the car does not move.
+ */
+export function stepVehicle(v: Vehicle, track: Track, dt: number, canDrive: boolean, wallHits: WallHit[]): void {
+  v.prevX = v.x;
+  v.prevY = v.y;
+  v.prevHeading = v.heading;
+
+  const st = v.stats;
+  const ctl = v.control;
+
+  // Persistent throttle: only changes while a throttle input is held.
+  v.throttle = clamp(v.throttle + clamp(ctl.throttle, -1, 1) * PHYS.throttleRate * dt, 0, 1);
+
+  if (!canDrive) {
+    v.speed = 0;
+    v.latVel = v.slipVel = v.extLat = v.extLong = 0;
+    v.sliding = 0;
+    v.wallSide = 0;
+    v.stagger = 0;
+    v.syncWorld(track);
+    return;
+  }
+
+  track.sample(v.s, sm);
+  const traction = clamp(v.traction, 0.05, 1);
+
+  if (v.stagger > 0) v.stagger = Math.max(0, v.stagger - dt);
+
+  // --- longitudinal ---------------------------------------------------------
+  const target = v.throttle * st.topSpeed;
+  if (v.speed < target) {
+    const r = v.speed / st.topSpeed;
+    const drive = v.stagger > 0 ? PHYS.staggerAccel : 1;
+    const a = st.accel * (1 - PHYS.accelFade * r * r) * (0.4 + 0.6 * traction) * drive;
+    v.speed = Math.min(target, v.speed + a * dt);
+  } else if (v.speed > target) {
+    v.speed = Math.max(target, v.speed - st.brake * (0.4 + 0.6 * traction) * dt);
+  }
+
+  // --- cornering grip ---------------------------------------------------------
+  // The car follows the road automatically, but the tyres can only supply so much
+  // centripetal acceleration. Beyond that the car slides toward the outside.
+  const denom0 = Math.max(0.35, 1 - v.d * sm.kappa);
+  const kEff = sm.kappa / denom0;
+  const demand = v.speed * v.speed * Math.abs(kEff);
+  const grip = st.grip * traction;
+  const deficit = demand - grip;
+  let steerAuthority = clamp(v.speed / PHYS.steerMinSpeed, 0, 1) * traction;
+  if (deficit > 0) {
+    const outward = sm.kappa > 0 ? -1 : 1;
+    v.slipVel = clamp(v.slipVel + outward * deficit * PHYS.slidePush * dt, -PHYS.maxSlipVel, PHYS.maxSlipVel);
+    v.speed = Math.max(0, v.speed - Math.min(deficit * PHYS.slideScrub, grip * PHYS.slideScrubMaxGrip) * dt);
+    steerAuthority *= clamp(1 - (deficit / grip) * 2, 0.2, 1);
+    v.sliding = deficit;
+  } else {
+    v.slipVel = approach(v.slipVel, 0, (PHYS.slideRecover + -deficit * 0.4) * traction * dt);
+    v.sliding = 0;
+  }
+
+  // --- lateral steering -------------------------------------------------------
+  const steer = clamp(ctl.steer, -1, 1);
+  if (Math.abs(steer) > 0.02) {
+    v.latVel = approach(v.latVel, steer * st.handling, st.handling * PHYS.steerResponse * steerAuthority * dt);
+  } else {
+    v.latVel = approach(v.latVel, 0, st.handling * PHYS.steerSettle * Math.max(0.25, traction) * dt);
+  }
+
+  // --- external impulses decay naturally ---------------------------------------
+  v.extLat = clamp(v.extLat, -MAX_EXTERNAL_LATERAL, MAX_EXTERNAL_LATERAL) * Math.exp(-PHYS.extLatDecay * dt);
+  v.extLong *= Math.exp(-PHYS.extLongDecay * dt);
+
+  // --- integrate in track space -------------------------------------------------
+  const lat = v.lateralVelocity;
+  v.d += lat * dt;
+  // A car on the inside of a bend covers centreline distance faster than one on the outside.
+  const denom = Math.max(0.35, 1 - v.d * sm.kappa);
+  const ds = (Math.max(0, v.speed + v.extLong) * dt) / denom;
+  v.s = track.wrap(v.s + ds);
+  v.totalDist += ds;
+
+  // --- barriers -------------------------------------------------------------------
+  const lim = v.lateralLimit(track);
+  v.wallSide = 0;
+  if (Math.abs(v.d) >= lim) {
+    const side = v.d > 0 ? 1 : -1;
+    v.d = side * lim;
+    const into = lat * side; // lateral speed into the barrier
+    if (into > 0) {
+      v.wallSide = side;
+      if (into > 1.2) {
+        v.speed *= 1 - Math.min(PHYS.wallMaxImpactLoss, into * PHYS.wallImpactLoss);
+        if (into > 3) v.stagger = Math.max(v.stagger, Math.min(PHYS.wallStaggerMax, into * PHYS.wallStaggerPerMs));
+        const p = track.toWorld(v.s, v.d + side * v.halfWidth, { x: 0, y: 0 });
+        wallHits.push({ vehicle: v, x: p.x, y: p.y, impact: into });
+      }
+      v.speed = Math.max(0, v.speed - (PHYS.wallScrape + v.sliding * PHYS.wallScrapeSlide) * dt);
+      // Kill velocity into the wall; bounce a fraction of it back as an external impulse.
+      if (v.latVel * side > 0) v.latVel = 0;
+      if (v.slipVel * side > 0) v.slipVel *= 0.5;
+      if (v.extLat * side > 0) v.extLat = 0;
+      if (into > 1.2) v.extLat -= side * into * PHYS.wallRestitution;
+    }
+  }
+
+  // --- visual slip angle (also orients the collision body) ---------------------------
+  const yawTarget = Math.atan2(v.lateralVelocity, Math.max(v.speed, 8)) * 0.9;
+  v.yaw += (yawTarget - v.yaw) * smoothing(10, dt);
+  if (v.speed > v.maxSpeedSeen) v.maxSpeedSeen = v.speed;
+
+  v.syncWorld(track);
+}
