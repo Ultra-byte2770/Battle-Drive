@@ -1,4 +1,4 @@
-# Battle Drive — Milestone 1 (Working Driving Prototype)
+# Battle Drive — Milestone 2 (Racing Foundation)
 
 Top-down 2D autonomous combat racing. Cars follow the circuit by themselves; you
 control a persistent throttle and your lateral position on the road.
@@ -43,6 +43,25 @@ Left/right mouse, Space and F are bound as actions in `src/input/Input.ts` but d
 nothing yet (weapons/equipment are Milestone 3+). The right-click context menu is
 already suppressed over the game.
 
+## New in Milestone 2
+
+- **AI difficulty: Rookie / Standard / Expert / Master** (menu selector). Difficulty changes
+  only decision quality: how much of the grip limit the driver uses, how late it brakes,
+  how often it looks at traffic (reaction time), how well it predicts closing cars, how good
+  its cornering lane is, and how often it misjudges a corner. Car statistics are untouched.
+- **Overtaking**: the AI predicts when it will reach a slower car, picks a side by available
+  room, prefers the inside of the next corner (better drivers more so), refuses a gap a third
+  car already occupies, and lifts to follow when there is no way through.
+- **Defending**: Standard and above make one covering move toward an attacker's side.
+- **Collision avoidance**: side-by-side spacing runs every step; traffic planning runs at
+  the driver's reaction rate.
+- **Rivals option**: race the other three cars, or three copies of your own car for equal
+  machinery (much closer racing).
+- **Start lights** with the 3-second countdown; cars are held until GO, throttle can be pre-set.
+- **Live standings** with time gaps to the leader (measured at timing marks every 10 m) and lapped-car display.
+- **Banners**: lap time, personal best, fastest lap, final lap, positions gained and lost.
+- **Results screen**: finishing gaps, best laps, and a lap-by-lap table for all four drivers.
+
 ## What is implemented
 
 - **Neon Circuit**: 650 m closed spline circuit with variable road width, kerbs,
@@ -79,29 +98,31 @@ in the design doc are already metres, so they will apply directly.
 
 ## Verified
 
-- `npm run test:sim`: all four AI cars complete 5 laps in every configuration, never
-  leave the road, never produce NaN, never remain overlapped.
-- Headless Chrome run of both the served build and the standalone file: menu, start,
-  W/S persistence, A/D movement, both cameras, zoom, pause freezing the simulation,
-  results screen; no console errors.
-- A driver who holds full throttle and never steers finishes about 2 s/lap slower than
-  the same car driven properly, so braking for corners pays off.
+- `npm run test:sim` runs 16 full five-lap races (4 difficulties x 4 fields) with every car
+  AI-driven: all cars finish, none leave the road or grind along barriers, none stay
+  overlapped. Best Razorvolt lap: Rookie 31.65 s, Standard 29.98 s, Expert 29.37 s, Master 29.20 s.
+  Overtakes per race range from 4 (mixed cars) to 20 (identical cars); car-to-car contacts 1-6.
+- The same test drives a solo car flat-out with no braking: 161.9 s for five laps against
+  152.5 s for the Standard AI in the same car, so braking for corners pays.
+- Headless Chrome run of the standalone file: menu options, start lights, HUD gaps, banners,
+  results and lap table; no console errors.
 
 ## Known limitations
 
-- I tested by simulation and scripted browser runs, not by hand with a keyboard, so
-  handling *feel* (throttle rate, slide severity, camera smoothing) is untuned by a human.
-- AI is "basic" as Milestone 1 specifies: one skill level, no difficulty or personality
-  settings, and it does not defend position. With cars this different in pace the AI
-  field tends to spread out rather than fight.
-- Health and energy stats are displayed in the garage cards but have no gameplay effect
-  yet; collisions report impact strength but deal no damage.
-- No audio, no saving, no rebinding UI (bindings are a data table, ready for one).
-- Elevation/overpass, line-of-sight obstacles, traction and external-impulse channels
-  exist in the data model and physics but nothing uses them yet.
-- Only Neon Circuit. Desktop keyboard only; no touch or gamepad.
-- Sprites were downscaled to 512 px tall for the game; the originals are untouched in
-  your uploads.
+- Tested by simulation and scripted browser runs, not by hand with a keyboard, so handling
+  *feel* (throttle rate, slide severity, camera smoothing) has not been tuned by a human.
+- The classic outside-apex-outside racing line gives no advantage in this driving model
+  (cars follow the road's curvature wherever they sit on it), so the AI uses the lane that
+  simulation sweeps showed to be fastest: a moderate cut toward the apex.
+- In the "same car" field all four cars share one colour; tell them apart by name tags.
+- The player always starts at the back of the grid. No grid-order option yet.
+- After you finish, slower AI cars keep racing and fill into the results live; there is no
+  time-out classification.
+- AI personalities (Defensive / Tactical / Aggressive / Reckless) are not exposed yet; each
+  rival has a fixed driving style (lane preference, aggression).
+- Health and energy are shown on the cards but have no gameplay effect; collisions report
+  impact strength but deal no damage. No audio, saving, rebinding UI, touch or gamepad.
+- Only Neon Circuit.
 
 ## Project layout
 
@@ -122,8 +143,8 @@ tools/       build.mjs, serve.mjs, sim-test.mjs
 dist/        prebuilt output + battle-drive-standalone.html
 ```
 
-## Next: Milestone 2 — Racing Foundation
+## Next: Milestone 3 — Combat Foundation
 
-Smarter overtaking and defending, AI difficulty levels, collision-avoidance
-refinement, a fuller results screen with lap tables, and handling tuning from
-your play-test feedback.
+Health, energy and regeneration, disablement and recovery, two weapon slots with the
+0.2-second switch, automatic targeting with markers, Pulse Carbine and Precision Rifle,
+and a first combat AI.

@@ -27,7 +27,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   backdrop-filter: blur(4px); }
 .panel.tl { top: 16px; left: 16px; min-width: 190px; border-left: 3px solid var(--cyan); }
 .panel.tr { top: 16px; right: 16px; width: 230px; border-right: 3px solid var(--red); text-align: right; }
-.panel.standings { top: 196px; left: 16px; min-width: 190px; padding: 8px 12px; }
+.panel.standings { top: 196px; left: 16px; min-width: 230px; padding: 8px 12px; }
 
 .pos { font: italic 800 44px/1 var(--display); letter-spacing: -0.01em; }
 .pos small { font-size: 16px; color: var(--dim); margin-left: 8px; font-weight: 700; }
@@ -39,8 +39,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .standings .row.me { color: #fff; font-weight: 700; }
 .standings .n { width: 12px; font: 700 12px var(--mono); color: var(--dim); }
 .standings .chip, .rrow .chip { width: 10px; height: 10px; display: inline-block; transform: skewX(-18deg); }
-.standings .name { flex: 1; font-style: italic; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
-.standings .drv { color: var(--dim); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; }
+.standings .name { flex: 1; font-style: italic; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+.standings .name small { margin-left: 6px; color: var(--dim); font-size: 9px; letter-spacing: 0.12em; font-style: normal; font-weight: 400; }
+.standings .gap { font: 600 11px var(--mono); color: #aeb8cc; min-width: 52px; text-align: right; }
 
 .speed { font: italic 800 52px/1 var(--display); }
 .speed small { font-size: 13px; color: var(--dim); margin-left: 8px; letter-spacing: 0.18em; }
@@ -59,6 +60,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #hud-camera { font: italic 800 11px var(--display); letter-spacing: 0.2em; color: var(--cyan); padding: 4px 10px; border: 1px solid var(--line); background: var(--panel); }
 kbd { font: 600 10px var(--mono); color: var(--text); border: 1px solid var(--line); border-bottom-width: 2px; padding: 1px 5px; margin: 0 2px 0 8px; background: rgba(255, 255, 255, 0.05); border-radius: 3px; }
 
+#lights { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); display: flex; gap: 14px; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); transition: opacity 0.4s; }
+#lights.off { opacity: 0; }
+#lights i { width: 26px; height: 26px; border-radius: 50%; background: #1a1d28; border: 1px solid #2a3044; }
+#lights i.on { background: #ff2b3a; box-shadow: 0 0 18px #ff2b3a; border-color: #ff8088; }
+#lights.green i.on { background: #b6ff1a; box-shadow: 0 0 18px #b6ff1a; border-color: #dcff8a; }
 #countdown { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); font: italic 800 150px/1 var(--display);
   color: #fff; text-shadow: 0 0 40px rgba(34, 230, 255, 0.8), 0 0 4px #000; opacity: 0; }
 #countdown.pop { animation: pop 0.95s ease-out forwards; }
@@ -107,12 +113,14 @@ kbd { font: 600 10px var(--mono); color: var(--text); border: 1px solid var(--li
 .stat .bar i { display: block; height: 100%; background: var(--c); box-shadow: 0 0 8px var(--c); }
 .stat .v { font: 600 11px var(--mono); color: var(--text); text-align: right; }
 
-#menu footer { display: flex; align-items: center; gap: 26px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+#menu footer { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 22px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .laps { display: flex; align-items: center; gap: 10px; font-size: 11px; letter-spacing: 0.24em; color: var(--dim); }
-#lap-options { display: flex; }
+#lap-options, .seg { display: flex; }
+.seg button { height: 34px; padding: 0 12px; background: transparent; border: 1px solid var(--line); margin-left: -1px; font: 700 11px var(--body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+.seg button.on { background: var(--cyan); color: #04121a; border-color: var(--cyan); }
 #lap-options button { width: 40px; height: 34px; background: transparent; border: 1px solid var(--line); margin-left: -1px; font: 700 14px var(--mono); color: var(--dim); }
 #lap-options button.on { background: var(--cyan); color: #04121a; border-color: var(--cyan); }
-.controls { flex: 1; font-size: 12px; color: var(--dim); line-height: 1.6; }
+.controls { flex: 1; min-width: 220px; font-size: 12px; color: var(--dim); line-height: 1.6; }
 .controls b { color: var(--text); font: 600 11px var(--mono); }
 .cta { background: var(--red); border: 0; color: #fff; font: italic 800 18px var(--display); letter-spacing: 0.12em; padding: 14px 34px;
   clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); transition: filter 0.15s, transform 0.15s; }
@@ -132,8 +140,17 @@ kbd { font: 600 10px var(--mono); color: var(--text); border: 1px solid var(--li
 .rrow.hdr { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); }
 .rrow.me { background: rgba(34, 230, 255, 0.08); font-weight: 700; }
 .rrow span:nth-child(n + 4) { font-family: var(--mono); font-size: 13px; }
+.rrow.me span:nth-child(n + 4) { font-weight: 600; }
 .rrow .chip { margin-right: 8px; }
 .rrow .fl { color: #d58bff; }
+#results-laps { margin-top: 6px; font: 12px var(--mono); color: #aeb8cc; }
+#results-laps table { width: 100%; border-collapse: collapse; }
+#results-laps th { font: 700 10px var(--body); letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); text-align: right; padding: 5px 6px; }
+#results-laps th:first-child, #results-laps td:first-child { text-align: left; color: var(--dim); }
+#results-laps td { text-align: right; padding: 3px 6px; border-top: 1px solid rgba(255,255,255,0.05); }
+#results-laps td.pb { color: #b6ff1a; }
+#results-laps td.fl { color: #d58bff; font-weight: 700; }
+#results-laps .legend { margin-top: 6px; font: 10px var(--body); color: var(--dim); letter-spacing: 0.06em; }
 
 @media (max-width: 1100px) { #car-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .controls { display: none; } }
 @media (max-height: 700px) { .car-card .role { display: none; } }

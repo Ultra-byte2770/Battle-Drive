@@ -33,6 +33,7 @@
     </div>
 
     <div id="hud-banner"></div>
+    <div id="lights" class="off"><i></i><i></i><i></i></div>
     <div id="countdown"></div>
     <div class="bottom">
       <span id="hud-camera">FOLLOW CAM</span>
@@ -44,7 +45,7 @@
   <div id="menu" class="screen hidden">
     <header>
       <div class="logo"><span class="mark"></span>BATTLE DRIVE <em>//</em> <span class="sub">SELECT VEHICLE</span></div>
-      <div class="strap">NEON CIRCUIT · 650 M · RACE VS 3 AI · MILESTONE 1 DRIVING PROTOTYPE</div>
+      <div class="strap">NEON CIRCUIT · 650 M · RACE VS 3 AI · MILESTONE 2 RACING FOUNDATION</div>
     </header>
     <div id="asset-warning" class="hidden"></div>
     <div id="car-cards"></div>
@@ -52,10 +53,15 @@
       <div class="laps"><span>LAPS</span>
         <div id="lap-options"><button data-laps="3">3</button><button data-laps="5" class="on">5</button><button data-laps="7">7</button></div>
       </div>
+      <div class="laps"><span>AI</span>
+        <div id="difficulty-options" class="seg"><button data-v="rookie">Rookie</button><button data-v="standard" class="on">Standard</button><button data-v="expert">Expert</button><button data-v="master">Master</button></div>
+      </div>
+      <div class="laps"><span>RIVALS</span>
+        <div id="field-options" class="seg"><button data-v="mixed" class="on" title="The three cars you did not pick">Other three cars</button><button data-v="mirror" title="Three copies of your own car: equal machinery">Same car as you</button></div>
+      </div>
       <div class="controls">
-        <b>W / S</b> raise / lower throttle (it stays where you leave it) · <b>A / D</b> move left / right across the road ·
-        <b>C</b> camera · <b>Wheel</b> zoom · <b>Home</b> reset zoom · <b>Esc</b> pause<br>
-        Cars follow the circuit by themselves. Carry too much speed into a corner and you slide wide into the barrier.
+        <b>W / S</b> throttle (persists) · <b>A / D</b> lane · <b>C</b> camera · <b>Wheel</b> zoom · <b>Esc</b> pause<br>
+        Too much speed into a corner slides you wide into the barrier.
       </div>
       <button id="btn-start" class="cta">START RACE</button>
     </footer>
@@ -77,6 +83,7 @@
     <div class="box wide">
       <h2 id="results-title">FINISHED</h2>
       <div id="results-table"></div>
+      <div id="results-laps"></div>
       <div class="row-btns">
         <button id="btn-again" class="cta">RACE AGAIN</button>
         <button id="btn-garage" class="ghost">CHANGE VEHICLE</button>

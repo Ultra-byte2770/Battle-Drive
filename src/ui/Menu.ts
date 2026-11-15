@@ -1,15 +1,24 @@
 import { formatTime, ordinal } from "../core/math.js";
 import { CARS, CarDef, STAT_BAR_MAX } from "../data/cars.js";
+import type { Difficulty } from "../ai/RacingAI.js";
 import { Race } from "../race/Race.js";
 import { assetUrl } from "../render/Assets.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 export interface MenuCallbacks {
-  onStart(carId: string, laps: number): void;
+  onStart(setup: RaceSetup): void;
   onResume(): void;
   onRestart(): void;
   onQuit(): void;
+}
+
+export type FieldType = "mixed" | "mirror";
+export interface RaceSetup {
+  carId: string;
+  laps: number;
+  difficulty: Difficulty;
+  field: FieldType;
 }
 
 const STAT_ROWS: { key: keyof CarDef["stats"]; label: string; unit?: string }[] = [
@@ -27,6 +36,22 @@ const STAT_ROWS: { key: keyof CarDef["stats"]; label: string; unit?: string }[] 
 export class Menu {
   private selected = CARS[0].id;
   private laps = 5;
+  private difficulty: Difficulty = "standard";
+  private field: FieldType = "mixed";
+
+  private get setup(): RaceSetup {
+    return { carId: this.selected, laps: this.laps, difficulty: this.difficulty, field: this.field };
+  }
+
+  private segmented(id: string, onPick: (value: string) => void): void {
+    const root = $(id);
+    root.querySelectorAll<HTMLButtonElement>("button").forEach((b) =>
+      b.addEventListener("click", () => {
+        onPick(b.dataset.v!);
+        root.querySelectorAll("button").forEach((o) => o.classList.toggle("on", o === b));
+      }),
+    );
+  }
 
   constructor(
     private readonly cb: MenuCallbacks,
@@ -36,7 +61,7 @@ export class Menu {
     cards.innerHTML = CARS.map((c) => this.cardHtml(c, failedArt.includes(c.id))).join("");
     cards.querySelectorAll<HTMLElement>(".car-card").forEach((el) => {
       el.addEventListener("click", () => this.select(el.dataset.car!));
-      el.addEventListener("dblclick", () => this.cb.onStart(this.selected, this.laps));
+      el.addEventListener("dblclick", () => this.cb.onStart(this.setup));
     });
     this.select(this.selected);
 
@@ -50,7 +75,9 @@ export class Menu {
             .forEach((o) => o.classList.toggle("on", o === b));
         }),
       );
-    $("btn-start").addEventListener("click", () => this.cb.onStart(this.selected, this.laps));
+    this.segmented("difficulty-options", (v) => (this.difficulty = v as Difficulty));
+    this.segmented("field-options", (v) => (this.field = v as FieldType));
+    $("btn-start").addEventListener("click", () => this.cb.onStart(this.setup));
     $("btn-resume").addEventListener("click", () => this.cb.onResume());
     $("btn-restart").addEventListener("click", () => this.cb.onRestart());
     $("btn-quit").addEventListener("click", () => this.cb.onQuit());
@@ -101,17 +128,41 @@ export class Menu {
   /** Called while the results screen is open so late finishers fill in live. */
   refreshResults(race: Race): void {
     const fastest = race.fastestLap;
+    const winner = race.standings[0];
+    const timeCell = (v: Race["standings"][number], i: number): string => {
+      if (!v.finished) {
+        const laps = race.lapsBehind(winner, v);
+        return laps > 0 ? `+${laps} lap${laps > 1 ? "s" : ""}` : "racing…";
+      }
+      return i === 0 ? formatTime(v.finishTime) : "+" + (v.finishTime - winner.finishTime).toFixed(3);
+    };
     $("results-table").innerHTML =
-      `<div class="rrow hdr"><span>Pos</span><span>Vehicle</span><span>Driver</span><span>Time</span><span>Best lap</span></div>` +
+      `<div class="rrow hdr"><span>Pos</span><span>Vehicle</span><span>Driver</span><span>Time / gap</span><span>Best lap</span></div>` +
       race.standings
         .map(
           (v, i) =>
             `<div class="rrow${v.isPlayer ? " me" : ""}"><span>${i + 1}</span>` +
             `<span><i class="chip" style="background:${v.def.color}"></i>${v.def.name}</span>` +
             `<span>${v.isPlayer ? "You" : v.driverName}</span>` +
-            `<span>${v.finished ? formatTime(v.finishTime) : "racing…"}</span>` +
+            `<span>${timeCell(v, i)}</span>` +
             `<span class="${fastest && fastest.vehicle === v ? "fl" : ""}">${formatTime(v.bestLapTime)}</span></div>`,
         )
         .join("");
+
+    // Lap-by-lap table.
+    const cars = race.standings;
+    let rows = "";
+    for (let lap = 0; lap < race.config.laps; lap++) {
+      rows += `<tr><td>Lap ${lap + 1}</td>`;
+      for (const v of cars) {
+        const t = v.lapTimes[lap];
+        const cls = t === undefined ? "" : fastest && fastest.vehicle === v && fastest.time === t ? "fl" : t === v.bestLapTime ? "pb" : "";
+        rows += `<td class="${cls}">${t === undefined ? "–" : t.toFixed(3)}</td>`;
+      }
+      rows += "</tr>";
+    }
+    $("results-laps").innerHTML =
+      `<table><tr><th>Lap times</th>${cars.map((v) => `<th style="color:${v.def.color}">${v.isPlayer ? "You" : v.driverName}</th>`).join("")}</tr>${rows}</table>` +
+      `<div class="legend">AI: ${race.difficulty.toUpperCase()} · <span style="color:#b6ff1a">green</span> personal best · <span style="color:#d58bff">purple</span> fastest lap of the race</div>`;
   }
 }

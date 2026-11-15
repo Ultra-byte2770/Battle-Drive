@@ -1,7 +1,7 @@
 {
   "name": "battle-drive",
-  "version": "0.1.0",
-  "description": "Battle Drive - top-down autonomous combat racing (Milestone 1: driving prototype)",
+  "version": "0.2.0",
+  "description": "Battle Drive - top-down autonomous combat racing (Milestone 2: racing foundation)",
   "private": true,
   "type": "module",
   "scripts": {

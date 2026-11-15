@@ -23,7 +23,9 @@ export class Hud {
   private countdown = $("countdown");
   private banner = $("hud-banner");
   private bannerTimer = 0;
-  private lastStandingsKey = "";
+  private lights = $("lights");
+  private standingsTimer = 0;
+  private lastLights = -1;
   private lastCountdown = "";
 
   show(visible: boolean): void {
@@ -50,17 +52,35 @@ export class Hud {
     this.speedFill.style.width = Math.min(100, (p.speed / p.stats.topSpeed) * 100).toFixed(1) + "%";
     this.throttleMark.style.left = (p.throttle * 100).toFixed(1) + "%";
 
-    const key = race.standings.map((v) => v.id + (v.finished ? "f" : "") + v.lap).join(",");
-    if (key !== this.lastStandingsKey) {
-      this.lastStandingsKey = key;
+    // Standings with live time gaps to the leader (refreshed a few times per second).
+    this.standingsTimer -= frameDt;
+    if (this.standingsTimer <= 0) {
+      this.standingsTimer = 0.2;
+      const leader = race.standings[0];
       this.standings.innerHTML = race.standings
-        .map(
-          (v, i) =>
+        .map((v, i) => {
+          let gap = "";
+          if (i === 0) gap = v.finished ? "FIN" : "LEADER";
+          else if (race.state !== "countdown") {
+            const laps = v.finished ? 0 : race.lapsBehind(leader, v);
+            const g = race.gapBetween(leader, v);
+            gap = laps > 0 ? `+${laps} LAP${laps > 1 ? "S" : ""}` : isFinite(g) ? "+" + g.toFixed(1) : "";
+          }
+          return (
             `<div class="row${v.isPlayer ? " me" : ""}"><span class="n">${i + 1}</span>` +
             `<span class="chip" style="background:${v.def.color}"></span>` +
-            `<span class="name">${v.def.name}</span><span class="drv">${v.finished ? "FIN" : v.isPlayer ? "YOU" : v.driverName}</span></div>`,
-        )
+            `<span class="name">${v.def.name}<small>${v.isPlayer ? "YOU" : v.driverName}</small></span><span class="gap">${gap}</span></div>`
+          );
+        })
         .join("");
+    }
+
+    // Start lights: one more red lamp each second, all green on GO.
+    const lit = race.state === "countdown" ? 4 - Math.ceil(race.countdown) : race.time < 0.9 ? 4 : 0;
+    if (lit !== this.lastLights) {
+      this.lastLights = lit;
+      this.lights.className = lit === 0 ? "off" : lit === 4 ? "green" : "";
+      this.lights.querySelectorAll("i").forEach((el, i) => el.classList.toggle("on", lit === 4 || i < lit));
     }
 
     this.cameraLabel.textContent = cameraMode === "follow" ? "FOLLOW CAM" : "FULL-TRACK CAM";

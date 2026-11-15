@@ -1,4 +1,4 @@
-import { DEFAULT_PROFILES, RacingAI } from "../ai/RacingAI.js";
+import { Difficulty, DIFFICULTIES, DRIVER_STYLES, RacingAI } from "../ai/RacingAI.js";
 import { CARS, getCar } from "../data/cars.js";
 import { getTrack } from "../data/tracks.js";
 import { CarHit, resolveVehicleCollisions } from "../physics/Collision.js";
@@ -12,6 +12,10 @@ export interface RaceConfig {
   trackId: string;
   laps: number;
   playerCarId: string;
+  /** AI decision quality. Default "standard". */
+  difficulty?: Difficulty;
+  /** Cars driven by the AI. Default: the three cars the player did not pick. May be empty (solo). */
+  opponentCarIds?: string[];
   /** When true the "player" car is driven by the racing AI (demo / automated tests). */
   autopilot?: boolean;
   /** Provisional rival names (campaign rivals arrive in a later milestone). */
@@ -23,6 +27,8 @@ export interface RaceEvents {
   wallHits: WallHit[];
   lapsCompleted: { vehicle: Vehicle; lap: number; time: number }[];
   finishers: Vehicle[];
+  /** Position changes between two cars that are both still racing. */
+  overtakes: { by: Vehicle; on: Vehicle }[];
   go: boolean;
 }
 
@@ -30,6 +36,8 @@ export const COUNTDOWN_SECONDS = 3;
 const GRID_ROW_SPACING = 7.5;
 const GRID_FIRST_ROW = 6;
 const GRID_LANE = 2.9;
+/** Distance between timing marks used for live gaps, metres. */
+const MARK_SPACING = 10;
 
 /**
  * One race: owns the track, the vehicles and their AI drivers and advances the
@@ -39,6 +47,7 @@ const GRID_LANE = 2.9;
 export class Race {
   readonly track: Track;
   readonly config: RaceConfig;
+  readonly difficulty: Difficulty;
   readonly vehicles: Vehicle[] = [];
   readonly player: Vehicle;
   readonly drivers = new Map<Vehicle, RacingAI>();
@@ -48,35 +57,40 @@ export class Race {
   /** Race clock, seconds since GO. */
   time = 0;
   standings: Vehicle[] = [];
-  fastestLap: { vehicle: Vehicle; time: number } | null = null;
+  fastestLap: { vehicle: Vehicle; time: number; lap: number } | null = null;
   private finishedCount = 0;
+  /** Per car: race time at which it passed each timing mark (index = mark number). */
+  private marks = new Map<Vehicle, number[]>();
   /** Events produced by the most recent step; consumed by effects / audio / HUD. */
-  events: RaceEvents = { carHits: [], wallHits: [], lapsCompleted: [], finishers: [], go: false };
+  events: RaceEvents = { carHits: [], wallHits: [], lapsCompleted: [], finishers: [], overtakes: [], go: false };
 
   constructor(config: RaceConfig) {
     this.config = config;
+    this.difficulty = config.difficulty ?? "standard";
     this.track = new Track(getTrack(config.trackId));
+    const diff = DIFFICULTIES[this.difficulty];
 
     const playerDef = getCar(config.playerCarId);
-    const rivals = CARS.filter((c) => c.id !== playerDef.id);
-    const names = config.rivalNames ?? ["Blitz", "Bulwark", "Cipher", "Riot"];
+    const rivals = config.opponentCarIds ? config.opponentCarIds.map(getCar) : CARS.filter((c) => c.id !== playerDef.id);
+    const names = config.rivalNames ?? ["Blitz", "Bulwark", "Cipher", "Riot", "Specter", "Vector"];
 
     // Grid: rivals first, the player starts at the back.
     rivals.forEach((def, i) => {
       const car = new Vehicle(i, def, names[i % names.length], false);
       this.vehicles.push(car);
-      this.drivers.set(car, new RacingAI(car, DEFAULT_PROFILES[i % DEFAULT_PROFILES.length]));
+      this.drivers.set(car, new RacingAI(car, DRIVER_STYLES[i % DRIVER_STYLES.length], diff));
     });
     this.player = new Vehicle(rivals.length, playerDef, "You", true);
     this.vehicles.push(this.player);
-    if (config.autopilot) this.drivers.set(this.player, new RacingAI(this.player, DEFAULT_PROFILES[3]));
+    if (config.autopilot) this.drivers.set(this.player, new RacingAI(this.player, DRIVER_STYLES[3], diff));
 
     this.vehicles.forEach((car, slot) => {
       const back = GRID_FIRST_ROW + slot * GRID_ROW_SPACING;
       car.totalDist = -back;
       car.place_on(this.track, this.track.length - back, slot % 2 === 0 ? -GRID_LANE : GRID_LANE);
+      this.marks.set(car, []);
     });
-    this.updateStandings();
+    this.updateStandings(false);
   }
 
   get gridSlots(): { back: number; d: number }[] {
@@ -86,6 +100,24 @@ export class Race {
     }));
   }
 
+  /**
+   * Time gap from `car` back to `ahead` (seconds): how long ago `ahead` passed the
+   * point on the road where `car` is now. Finished cars compare finish times.
+   */
+  gapBetween(ahead: Vehicle, car: Vehicle): number {
+    if (ahead === car) return 0;
+    if (ahead.finished && car.finished) return car.finishTime - ahead.finishTime;
+    const idx = Math.floor(car.totalDist / MARK_SPACING);
+    if (idx < 0) return NaN;
+    const t = this.marks.get(ahead)![idx];
+    return t === undefined ? NaN : this.time - t;
+  }
+
+  /** Whole laps `car` is behind `ahead` (0 when on the same lap). */
+  lapsBehind(ahead: Vehicle, car: Vehicle): number {
+    return Math.max(0, Math.floor((ahead.totalDist - car.totalDist) / this.track.length));
+  }
+
   /** Advance the simulation by one fixed step. `playerControl` is the human input for this step. */
   step(dt: number, playerControl: ControlInput | null): void {
     const ev = this.events;
@@ -93,6 +125,7 @@ export class Race {
     ev.wallHits.length = 0;
     ev.lapsCompleted.length = 0;
     ev.finishers.length = 0;
+    ev.overtakes.length = 0;
     ev.go = false;
 
     let canDrive = this.state !== "countdown";
@@ -122,8 +155,8 @@ export class Race {
         car.control.steer = playerControl.steer;
       }
       if (car.finished && ai) {
-        // Cool-down lap: ease off after the flag.
-        if (car.throttle > 0.55) car.control.throttle = -1;
+        // Cool-down: ease off after the flag.
+        if (car.throttle > 0.5) car.control.throttle = -1;
       }
     }
 
@@ -132,10 +165,17 @@ export class Race {
     for (const car of this.vehicles) stepVehicle(car, this.track, dt, canDrive, ev.wallHits);
     if (canDrive) resolveVehicleCollisions(this.vehicles, this.track, ev.carHits);
 
-    // Laps and checkpoints.
+    // Laps, checkpoints, timing marks, standings.
     if (canDrive) {
-      this.vehicles.forEach((car, i) => this.trackProgress(car, before[i]));
-      this.updateStandings();
+      this.vehicles.forEach((car, i) => {
+        this.trackProgress(car, before[i]);
+        if (!car.finished) {
+          const m = this.marks.get(car)!;
+          const idx = Math.floor(car.totalDist / MARK_SPACING);
+          while (m.length <= idx) m.push(this.time);
+        }
+      });
+      this.updateStandings(true);
     }
   }
 
@@ -154,7 +194,7 @@ export class Race {
           car.lastLapTime = t;
           car.lapTimes.push(t);
           if (!(car.bestLapTime <= t)) car.bestLapTime = t;
-          if (!this.fastestLap || t < this.fastestLap.time) this.fastestLap = { vehicle: car, time: t };
+          if (!this.fastestLap || t < this.fastestLap.time) this.fastestLap = { vehicle: car, time: t, lap: car.lap };
           this.events.lapsCompleted.push({ vehicle: car, lap: car.lap, time: t });
         }
         car.lapStartTime = this.time;
@@ -167,7 +207,7 @@ export class Race {
           this.events.finishers.push(car);
           if (car.isPlayer && !this.drivers.has(car)) {
             // Hand the car to the AI for the cool-down so it keeps following the road sensibly.
-            this.drivers.set(car, new RacingAI(car, DEFAULT_PROFILES[2]));
+            this.drivers.set(car, new RacingAI(car, DRIVER_STYLES[2], DIFFICULTIES.standard));
           }
           if (car.isPlayer || this.finishedCount === this.vehicles.length) this.state = "finished";
           return;
@@ -177,12 +217,23 @@ export class Race {
     }
   }
 
-  private updateStandings(): void {
+  private updateStandings(report: boolean): void {
+    const prev = this.standings;
     this.standings = [...this.vehicles].sort((a, b) => {
       if (a.finished && b.finished) return a.finishTime - b.finishTime;
       if (a.finished) return -1;
       if (b.finished) return 1;
       return b.totalDist - a.totalDist;
+    });
+    this.standings.forEach((car, i) => {
+      if (report && !car.finished && car.place > i + 1) {
+        // This car moved up: it overtook whoever used to hold a place it now has.
+        for (const other of prev) {
+          if (other !== car && !other.finished && other.place <= car.place && other.place >= i + 1 && this.standings.indexOf(other) > i) {
+            this.events.overtakes.push({ by: car, on: other });
+          }
+        }
+      }
     });
     this.standings.forEach((car, i) => {
       if (!car.finished) car.place = i + 1;

@@ -4,9 +4,9 @@ import { Assets } from "../render/Assets.js";
 import { Camera } from "../render/Camera.js";
 import { Renderer } from "../render/Renderer.js";
 import { Hud } from "../ui/Hud.js";
-import { Menu } from "../ui/Menu.js";
+import { Menu, RaceSetup } from "../ui/Menu.js";
 import type { ControlInput } from "../vehicle/Vehicle.js";
-import { formatTime, lerp } from "./math.js";
+import { formatTime, lerp, ordinal } from "./math.js";
 import { GameLoop } from "./GameLoop.js";
 
 type Screen = "menu" | "race" | "paused" | "results";
@@ -21,7 +21,7 @@ export class Game {
   private loop: GameLoop;
   race: Race | null = null;
   screen: Screen = "menu";
-  private lastConfig = { carId: "razorvolt", laps: 5 };
+  private lastSetup: RaceSetup = { carId: "razorvolt", laps: 5, difficulty: "standard", field: "mixed" };
   private playerControl: ControlInput = { throttle: 0, steer: 0 };
   private autopilot: boolean;
   private resultsRefresh = 0;
@@ -32,9 +32,9 @@ export class Game {
     this.renderer = new Renderer(canvas, assets);
     this.menu = new Menu(
       {
-        onStart: (carId, laps) => this.startRace(carId, laps),
+        onStart: (setup) => this.startRace(setup),
         onResume: () => this.setPaused(false),
-        onRestart: () => this.startRace(this.lastConfig.carId, this.lastConfig.laps),
+        onRestart: () => this.startRace(this.lastSetup),
         onQuit: () => this.toMenu(),
       },
       assets.failed,
@@ -59,9 +59,16 @@ export class Game {
     if (this.screen === "race" && this.race && this.race.state !== "finished") this.setPaused(true);
   }
 
-  startRace(carId: string, laps: number): void {
-    this.lastConfig = { carId, laps };
-    this.race = new Race({ trackId: "neon-circuit", laps, playerCarId: carId, autopilot: this.autopilot });
+  startRace(setup: RaceSetup): void {
+    this.lastSetup = setup;
+    this.race = new Race({
+      trackId: "neon-circuit",
+      laps: setup.laps,
+      playerCarId: setup.carId,
+      difficulty: setup.difficulty,
+      opponentCarIds: setup.field === "mirror" ? [setup.carId, setup.carId, setup.carId] : undefined,
+      autopilot: this.autopilot,
+    });
     this.renderer.setRace(this.race);
     this.camera.jump();
     this.input.clear();
@@ -105,8 +112,16 @@ export class Game {
     for (const l of ev.lapsCompleted) {
       if (l.vehicle.isPlayer && !l.vehicle.finished) {
         const best = l.time === l.vehicle.bestLapTime && l.vehicle.lapTimes.length > 1;
-        this.hud.flash(`LAP ${l.lap}  ${formatTime(l.time)}${best ? "  ·  PERSONAL BEST" : ""}`, 2.4);
+        const fastest = race.fastestLap?.vehicle === l.vehicle && race.fastestLap.time === l.time && race.time > 1;
+        const finalLap = l.lap === race.config.laps - 1;
+        const note = fastest ? "  ·  FASTEST LAP" : best ? "  ·  PERSONAL BEST" : "";
+        this.hud.flash(`${finalLap ? "FINAL LAP  ·  " : ""}LAP ${l.lap}  ${formatTime(l.time)}${note}`, 2.6);
       }
+    }
+    for (const o of ev.overtakes) {
+      if (race.time < 1.5) break; // ignore the grid shuffle right at the start
+      if (o.by.isPlayer) this.hud.flash(`UP TO ${ordinal(o.by.place).toUpperCase()}  ·  PASSED ${o.on.driverName.toUpperCase()}`, 1.8);
+      else if (o.on.isPlayer) this.hud.flash(`${o.by.driverName.toUpperCase()} PASSED YOU  ·  ${ordinal(o.on.place).toUpperCase()}`, 1.8);
     }
     if (!wasFinished && race.state === "finished") {
       this.screen = "results";
