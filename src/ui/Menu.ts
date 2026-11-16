@@ -1,7 +1,10 @@
 import { formatTime, ordinal } from "../core/math.js";
 import { CARS, CarDef, STAT_BAR_MAX } from "../data/cars.js";
 import type { Difficulty } from "../ai/RacingAI.js";
+import { DEFAULT_LOADOUT, EQUIPMENT, Loadout } from "../data/equipment.js";
+import { WEAPONS } from "../data/weapons.js";
 import { GameMode, Race } from "../race/Race.js";
+import { weaponSummary } from "./Hud.js";
 import { assetUrl } from "../render/Assets.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -20,6 +23,7 @@ export interface RaceSetup {
   difficulty: Difficulty;
   field: FieldType;
   mode: GameMode;
+  loadout: Loadout;
 }
 
 const STAT_ROWS: { key: keyof CarDef["stats"]; label: string; unit?: string }[] = [
@@ -40,9 +44,45 @@ export class Menu {
   private difficulty: Difficulty = "standard";
   private field: FieldType = "mixed";
   private mode: GameMode = "battleRace";
+  private loadout: Loadout = { weapons: [...DEFAULT_LOADOUT.weapons], equipment: DEFAULT_LOADOUT.equipment };
+
+  /** Simple loadout picker until the garage arrives (Milestone 6): every item is available. */
+  private buildLoadout(): void {
+    const w = [$<HTMLSelectElement>("sel-w0"), $<HTMLSelectElement>("sel-w1")];
+    const eq = $<HTMLSelectElement>("sel-eq");
+    const wOpts = WEAPONS.map((d) => `<option value="${d.id}">${d.name}</option>`).join("");
+    w[0].innerHTML = w[1].innerHTML = wOpts;
+    eq.innerHTML = `<option value="">None</option>` + EQUIPMENT.map((d) => `<option value="${d.id}">${d.name}</option>`).join("");
+    const sync = (): void => {
+      w[0].value = this.loadout.weapons[0];
+      w[1].value = this.loadout.weapons[1];
+      eq.value = this.loadout.equipment ?? "";
+      const info = this.loadout.weapons.map((id, i) => {
+        const d = WEAPONS.find((x) => x.id === id)!;
+        return `<b>${i + 1}. ${d.name}</b> ${weaponSummary(d)}, ${d.interval}s. ${d.blurb}`;
+      });
+      const e = EQUIPMENT.find((x) => x.id === this.loadout.equipment);
+      info.push(e ? `<b>Space. ${e.name}</b> ${e.energy}${e.energyPerSecond ? " + " + e.energyPerSecond + "/s" : ""} en, ${e.cooldown}s cooldown. ${e.blurb}` : "<b>Space.</b> No equipment.");
+      $("loadout-info").innerHTML = info.join("<br>");
+    };
+    w.forEach((sel, i) =>
+      sel.addEventListener("change", () => {
+        const other = 1 - i;
+        // Two different weapons: picking the one in the other slot swaps them.
+        if (sel.value === this.loadout.weapons[other]) this.loadout.weapons[other] = this.loadout.weapons[i];
+        this.loadout.weapons[i] = sel.value;
+        sync();
+      }),
+    );
+    eq.addEventListener("change", () => {
+      this.loadout.equipment = eq.value || null;
+      sync();
+    });
+    sync();
+  }
 
   private get setup(): RaceSetup {
-    return { carId: this.selected, laps: this.laps, difficulty: this.difficulty, field: this.field, mode: this.mode };
+    return { carId: this.selected, laps: this.laps, difficulty: this.difficulty, field: this.field, mode: this.mode, loadout: this.loadout };
   }
 
   private segmented(id: string, onPick: (value: string) => void): void {
@@ -78,6 +118,7 @@ export class Menu {
         }),
       );
     this.segmented("difficulty-options", (v) => (this.difficulty = v as Difficulty));
+    this.buildLoadout();
     this.segmented("mode-options", (v) => (this.mode = v as GameMode));
     this.segmented("field-options", (v) => (this.field = v as FieldType));
     $("btn-start").addEventListener("click", () => this.cb.onStart(this.setup));

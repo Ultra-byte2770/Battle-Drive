@@ -1,3 +1,4 @@
+import { DEFAULT_LOADOUT } from "../data/equipment.js";
 import { Input } from "../input/Input.js";
 import { Race } from "../race/Race.js";
 import { Assets } from "../render/Assets.js";
@@ -21,10 +22,11 @@ export class Game {
   private loop: GameLoop;
   race: Race | null = null;
   screen: Screen = "menu";
-  private lastSetup: RaceSetup = { carId: "razorvolt", laps: 5, difficulty: "standard", field: "mixed", mode: "battleRace" };
+  private lastSetup: RaceSetup = { carId: "razorvolt", laps: 5, difficulty: "standard", field: "mixed", mode: "battleRace", loadout: DEFAULT_LOADOUT };
   private playerControl: ControlInput = newControl();
   private autopilot: boolean;
   private resultsRefresh = 0;
+  private wasJammed = false;
 
   constructor(canvas: HTMLCanvasElement, assets: Assets) {
     this.autopilot = new URLSearchParams(location.search).has("autopilot");
@@ -67,6 +69,7 @@ export class Game {
       playerCarId: setup.carId,
       difficulty: setup.difficulty,
       mode: setup.mode,
+      playerLoadout: setup.loadout,
       opponentCarIds: setup.field === "mirror" ? [setup.carId, setup.carId, setup.carId] : undefined,
       autopilot: this.autopilot,
     });
@@ -117,6 +120,13 @@ export class Game {
     for (const h of ev.wallHits) this.renderer.addSparks(h.x, h.y, h.impact, h.vehicle.wallSide < 0 ? "#7af0ff" : "#ff8ae6");
     const cev = race.combat.events;
     for (const s of cev.shots) this.renderer.addShot(s);
+    for (const p of cev.pulses) this.renderer.addPulse(p.x, p.y, p.radius, p.kind);
+    for (const v of cev.shieldBreaks) {
+      this.renderer.addSparks(v.x, v.y, 6, "#8ad0ff");
+      if (v.isPlayer) this.hud.flash("SHIELD DOWN", 1.4, "bad");
+    }
+    if (race.player.combat.status.has("jam") && !this.wasJammed) this.hud.flash("JAMMED  ·  TARGET LOCKS LOST", 1.6, "bad");
+    this.wasJammed = race.player.combat.status.has("jam");
     for (const t of cev.takedowns) {
       this.renderer.addSparks(t.victim.x, t.victim.y, 9, "#ffffff");
       const who = t.attacker ? (t.attacker.isPlayer ? "YOU" : t.attacker.driverName.toUpperCase()) : null;

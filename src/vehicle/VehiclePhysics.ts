@@ -77,18 +77,22 @@ export function stepVehicle(v: Vehicle, track: Track, dt: number, canDrive: bool
   }
 
   track.sample(v.s, sm);
+  const m = v.mods;
+  v.traction = m.traction;
   const traction = clamp(v.traction, 0.05, 1);
+  const topSpeed = st.topSpeed * m.topSpeed;
+  const handling = st.handling * m.handling;
 
   if (v.stagger > 0) v.stagger = Math.max(0, v.stagger - dt);
 
   // --- longitudinal ---------------------------------------------------------
   // A disabled car loses drive and rolls to a stop; the throttle setting is kept for recovery.
   const disabled = v.combat.disabled;
-  const target = disabled ? 0 : v.throttle * st.topSpeed;
+  const target = disabled ? 0 : v.throttle * topSpeed;
   if (v.speed < target) {
-    const r = v.speed / st.topSpeed;
+    const r = Math.min(1, v.speed / topSpeed);
     const drive = v.stagger > 0 ? PHYS.staggerAccel : 1;
-    const a = st.accel * (1 - PHYS.accelFade * r * r) * (0.4 + 0.6 * traction) * drive;
+    const a = st.accel * m.accel * (1 - PHYS.accelFade * r * r) * (0.4 + 0.6 * traction) * drive;
     v.speed = Math.min(target, v.speed + a * dt);
   } else if (v.speed > target) {
     v.speed = Math.max(target, v.speed - st.brake * (disabled ? PHYS.disabledDrag : 1) * (0.4 + 0.6 * traction) * dt);
@@ -117,9 +121,9 @@ export function stepVehicle(v: Vehicle, track: Track, dt: number, canDrive: bool
   // --- lateral steering -------------------------------------------------------
   const steer = disabled ? 0 : clamp(ctl.steer, -1, 1); // steering has no effect while disabled
   if (Math.abs(steer) > 0.02) {
-    v.latVel = approach(v.latVel, steer * st.handling, st.handling * PHYS.steerResponse * steerAuthority * dt);
+    v.latVel = approach(v.latVel, steer * handling, handling * PHYS.steerResponse * steerAuthority * dt);
   } else {
-    v.latVel = approach(v.latVel, 0, st.handling * PHYS.steerSettle * Math.max(0.25, traction) * dt);
+    v.latVel = approach(v.latVel, 0, handling * PHYS.steerSettle * Math.max(0.25, traction) * dt);
   }
 
   // --- external impulses decay naturally ---------------------------------------

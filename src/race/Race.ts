@@ -2,6 +2,7 @@ import { CombatAI } from "../ai/CombatAI.js";
 import { Difficulty, DIFFICULTIES, DRIVER_STYLES, RacingAI } from "../ai/RacingAI.js";
 import { CombatSystem } from "../combat/CombatSystem.js";
 import { CARS, getCar } from "../data/cars.js";
+import { DEFAULT_LOADOUT, Loadout, RIVAL_LOADOUTS } from "../data/equipment.js";
 import { getTrack } from "../data/tracks.js";
 import { CarHit, resolveVehicleCollisions } from "../physics/Collision.js";
 import { Track } from "../track/Track.js";
@@ -18,6 +19,10 @@ export interface RaceConfig {
   mode?: GameMode;
   laps: number;
   playerCarId: string;
+  /** The player's two weapons and equipment. */
+  playerLoadout?: Loadout;
+  /** Loadouts for the AI cars, by grid slot. Default: the provisional rival loadouts. */
+  rivalLoadouts?: Loadout[];
   /** AI decision quality. Default "standard". */
   difficulty?: Difficulty;
   /** Cars driven by the AI. Default: the three cars the player did not pick. May be empty (solo). */
@@ -85,16 +90,19 @@ export class Race {
 
     // Grid: rivals first, the player starts at the back.
     rivals.forEach((def, i) => {
-      const car = new Vehicle(i, def, names[i % names.length], false);
+      const loadouts = config.rivalLoadouts ?? RIVAL_LOADOUTS;
+      const car = new Vehicle(i, def, names[i % names.length], false, loadouts[i % loadouts.length]);
       this.vehicles.push(car);
-      this.drivers.set(car, new RacingAI(car, DRIVER_STYLES[i % DRIVER_STYLES.length], diff));
-      this.gunners.set(car, new CombatAI(car, diff, DRIVER_STYLES[i % DRIVER_STYLES.length]));
+      const driver = new RacingAI(car, DRIVER_STYLES[i % DRIVER_STYLES.length], diff);
+      this.drivers.set(car, driver);
+      this.gunners.set(car, new CombatAI(car, diff, DRIVER_STYLES[i % DRIVER_STYLES.length], driver));
     });
-    this.player = new Vehicle(rivals.length, playerDef, "You", true);
+    this.player = new Vehicle(rivals.length, playerDef, "You", true, config.playerLoadout ?? DEFAULT_LOADOUT);
     this.vehicles.push(this.player);
     if (config.autopilot) {
-      this.drivers.set(this.player, new RacingAI(this.player, DRIVER_STYLES[3], diff));
-      this.gunners.set(this.player, new CombatAI(this.player, diff, DRIVER_STYLES[3]));
+      const driver = new RacingAI(this.player, DRIVER_STYLES[3], diff);
+      this.drivers.set(this.player, driver);
+      this.gunners.set(this.player, new CombatAI(this.player, diff, DRIVER_STYLES[3], driver));
     }
     this.mode = config.mode ?? "battleRace";
     this.combat = new CombatSystem(this.track, this.vehicles, this.mode === "battleRace");
@@ -230,7 +238,7 @@ export class Race {
           if (car.isPlayer && !this.drivers.has(car)) {
             // Hand the car to the AI for the cool-down so it keeps following the road sensibly.
             this.drivers.set(car, new RacingAI(car, DRIVER_STYLES[2], DIFFICULTIES.standard));
-            car.control.fire = car.control.swap = car.control.cycleTarget = false;
+            car.control.fire = car.control.swap = car.control.cycleTarget = car.control.equipment = false;
           }
           if (car.isPlayer || this.finishedCount === this.vehicles.length) this.state = "finished";
           return;

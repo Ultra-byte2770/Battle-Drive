@@ -1,9 +1,27 @@
 import { formatTime, ordinal } from "../core/math.js";
 import { msToKmh } from "../core/units.js";
+import { isTargeted } from "../data/equipment.js";
+import { needsLock, WeaponDef } from "../data/weapons.js";
 import { Race } from "../race/Race.js";
 import { CameraMode } from "../render/Camera.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+/** One-line description of a weapon's numbers, by kind. */
+export function weaponSummary(def: WeaponDef): string {
+  switch (def.kind) {
+    case "mine":
+      return `${def.damage} dmg · ${def.triggerRadius} m trigger · ${def.energy} en`;
+    case "charge":
+      return `${def.damage} dmg · ${def.blastRadius} m blast · ${def.energy} en`;
+    case "radial":
+      return `${def.damage} dmg · ${def.range} m radius · ${def.energy} en`;
+    case "projectile":
+      return `${def.damage} dmg · ${def.range} m · ${def.energy} en`;
+    default:
+      return `${def.rays > 1 ? def.rays + "×" : ""}${def.damage} dmg · ${def.range} m · ${def.energy} en`;
+  }
+}
 
 /** In-race HUD (HTML/CSS overlay). Works identically in both camera modes. */
 export class Hud {
@@ -35,6 +53,11 @@ export class Hud {
   private feedItems: { text: string; life: number }[] = [];
   private lastSlotHtml = ["", ""];
   private lastStatus = "";
+  private shieldRow = $("hud-shield-row");
+  private shieldFill = $("hud-shield-fill");
+  private shieldText = $("hud-shield");
+  private equipEl = $("hud-equip");
+  private lastEquipHtml = "";
   private standingsTimer = 0;
   private lastLights = -1;
   private lastCountdown = "";
@@ -75,35 +98,52 @@ export class Hud {
     this.energyFill.style.width = ((c.energy / c.maxEnergy) * 100).toFixed(1) + "%";
     this.energyText.textContent = `${Math.floor(c.energy)} / ${c.maxEnergy}`;
 
+    // Shield durability is its own resource: the row only appears while a shield is up.
+    this.shieldRow.classList.toggle("hidden", c.shield <= 0);
+    if (c.shield > 0) {
+      this.shieldFill.style.width = ((c.shield / Math.max(1, c.shieldMax)) * 100).toFixed(1) + "%";
+      this.shieldText.textContent = `${Math.ceil(c.shield)} · ${c.shieldTimer.toFixed(1)}s`;
+    }
+
     let status = "";
-    if (c.disabled) status = `<b class="bad">DISABLED ${c.disabledTimer.toFixed(1)}s</b>`;
+    if (c.disabled) status = `<b class="bad">DISABLED ${c.disabledTimer.toFixed(1)}s · INTANGIBLE</b>`;
     else if (c.protectedNow) status = `<b class="info">PROTECTED ${c.protectTimer.toFixed(1)}s</b>`;
     else {
       const parts: string[] = [];
+      const st = c.status;
+      if (st.has("jam")) parts.push(`<span class="chip bad">JAMMED ${st.remaining("jam").toFixed(1)}s</span>`);
+      if (c.tractored > 0) parts.push('<span class="chip bad">TRACTOR PULL</span>');
+      if (st.has("boostSpeed")) parts.push(`<span class="chip good">SPEED +${Math.round(st.strongest("boostSpeed") * 100)}%</span>`);
+      if (st.has("boostAccel")) parts.push(`<span class="chip good">ACCEL +${Math.round(st.strongest("boostAccel") * 100)}%</span>`);
+      if (st.has("boostHandling")) parts.push(`<span class="chip good">HANDLING +${Math.round(st.strongest("boostHandling") * 100)}%</span>`);
       if (c.health < c.maxHealth) parts.push(c.sinceHealthDamage >= 5 ? '<span class="good">REPAIRING +2/s</span>' : `<span>repair in ${(5 - c.sinceHealthDamage).toFixed(0)}s</span>`);
       if (c.energy < c.maxEnergy) parts.push(c.sinceCombat >= 3 ? '<span class="good">CHARGING +9/s</span>' : "<span>in combat +2/s</span>");
-      status = parts.join(" · ");
+      status = parts.join(" ");
     }
     if (status !== this.lastStatus) {
       this.lastStatus = status;
       this.status.innerHTML = status;
     }
 
+    const jammed = c.status.has("jam");
     c.slots.forEach((slot, i) => {
       const def = slot.def;
       const selected = c.active === i;
+      const lockWeapon = needsLock(def);
       let state = "", cls = "";
       if (c.disabled) state = "OFFLINE";
       else if (selected && c.switching) { state = "SWITCHING"; cls = "warn"; }
+      else if (slot.charge) { state = selected ? "RELEASE TO DETONATE" : "ARMED"; cls = "lock"; }
       else if (c.energy < def.energy) { state = "LOW ENERGY"; cls = "bad"; }
       else if (slot.cooldown > 0.05 && def.interval > 0.5) state = slot.cooldown.toFixed(1) + "s";
-      else if (!selected) state = "READY";
+      else if (!selected || !lockWeapon) state = "READY";
+      else if (jammed) { state = "JAMMED"; cls = "bad"; }
       else if (!c.target) state = "NO TARGET";
       else if (!c.locked) { state = "ACQUIRING"; cls = "warn"; }
       else { state = "LOCKED"; cls = "lock"; }
       const cd = def.interval > 0.5 ? Math.max(0, 1 - slot.cooldown / def.interval) * 100 : 100;
       const html =
-        `<div class="wname">${def.name}</div><div class="wmeta">${def.damage * def.rays} dmg · ${def.range} m · ${def.energy} en</div>` +
+        `<div class="wname">${def.name}</div><div class="wmeta">${weaponSummary(def)}</div>` +
         `<div class="wbar"><i style="width:${cd.toFixed(0)}%"></i></div><div class="wstate ${cls}">${state}</div>`;
       const key = (selected ? "S" : "-") + html;
       if (key !== this.lastSlotHtml[i]) {
@@ -112,6 +152,36 @@ export class Hud {
         this.slotEls[i].querySelector(".body")!.innerHTML = html;
       }
     });
+
+    // Equipment slot: independent of the selected weapon.
+    const eq = c.equip;
+    let html: string, cls = "slot equip";
+    if (!eq) {
+      html = '<div class="wname">None</div><div class="wmeta">no equipment installed</div>';
+      cls += " empty";
+    } else {
+      const def = eq.def;
+      let state = "", scls = "";
+      const active = eq.engaged || (def.kind === "boost" && c.status.has(def.boost!.stat)) || (def.kind === "shield" && c.shield > 0);
+      if (c.disabled) state = "OFFLINE";
+      else if (eq.engaged) { state = "ENGAGED"; scls = "eq"; }
+      else if (active) { state = "ACTIVE"; scls = "eq"; }
+      else if (eq.cooldown > 0.05) state = eq.cooldown.toFixed(1) + "s";
+      else if (c.energy < def.energy) { state = "LOW ENERGY"; scls = "bad"; }
+      else if (isTargeted(def) && jammed) { state = "JAMMED"; scls = "bad"; }
+      else if (isTargeted(def) && !eq.target) state = "NO TARGET";
+      else { state = "READY · SPACE"; scls = "eq"; }
+      if (active) cls += " on";
+      const cd = Math.max(0, 1 - eq.cooldown / def.cooldown) * 100;
+      const cost = def.energyPerSecond ? `${def.energy} + ${def.energyPerSecond}/s en` : `${def.energy} en`;
+      html = `<div class="wname">${def.name}</div><div class="wmeta">${cost} · ${def.cooldown}s</div>` +
+        `<div class="wbar"><i style="width:${cd.toFixed(0)}%"></i></div><div class="wstate ${scls}">${state}</div>`;
+    }
+    if (cls + html !== this.lastEquipHtml) {
+      this.lastEquipHtml = cls + html;
+      this.equipEl.className = cls;
+      this.equipEl.querySelector(".body")!.innerHTML = html;
+    }
   }
 
   update(race: Race, cameraMode: CameraMode, frameDt: number): void {

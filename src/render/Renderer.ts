@@ -1,4 +1,4 @@
-import type { ShotEvent } from "../combat/CombatSystem.js";
+import type { PulseKind, ShotEvent } from "../combat/CombatSystem.js";
 import { lerp, lerpAngle } from "../core/math.js";
 import { Race } from "../race/Race.js";
 import { Vehicle } from "../vehicle/Vehicle.js";
@@ -15,6 +15,15 @@ interface Tracer {
   max: number;
   color: string;
   width: number;
+}
+
+interface Pulse {
+  x: number;
+  y: number;
+  radius: number;
+  kind: PulseKind;
+  life: number;
+  max: number;
 }
 
 interface Spark {
@@ -36,6 +45,7 @@ export class Renderer {
   private layer: TrackLayer | null = null;
   private sparks: Spark[] = [];
   private tracers: Tracer[] = [];
+  private pulses: Pulse[] = [];
   private clock = 0;
   viewW = 0;
   viewH = 0;
@@ -62,6 +72,14 @@ export class Renderer {
     this.layer = new TrackLayer(race.track, race.gridSlots);
     this.sparks.length = 0;
     this.tracers.length = 0;
+    this.pulses.length = 0;
+  }
+
+  /** Area effect: explosion, shock pulse or jammer pulse. */
+  addPulse(x: number, y: number, radius: number, kind: PulseKind): void {
+    const max = kind === "explosion" ? 0.45 : 0.35;
+    this.pulses.push({ x, y, radius, kind, life: max, max });
+    if (kind === "explosion") this.addSparks(x, y, 8, "#ffb347");
   }
 
   /** Weapon fire: a brief tracer along the ray, a muzzle flash, and sparks where it lands. */
@@ -103,13 +121,47 @@ export class Renderer {
       ctx.drawImage(l.canvas, l.originX, l.originY, l.width, l.height);
     }
 
+    if (!simPaused) this.clock += frameDt;
+    this.drawHazards(ctx, race, z);
+
     // Draw back-to-front by elevation so overpass traffic layers correctly later.
     const cars = [...race.vehicles].sort((a, b) => a.level - b.level);
     for (const car of cars) this.drawCar(ctx, car, alpha, z);
+    this.drawBeams(ctx, race, alpha);
+    this.drawProjectiles(ctx, race, alpha, z);
+
+    // Area effects: expanding rings.
+    if (!simPaused) {
+      for (const p of this.pulses) p.life -= frameDt;
+      this.pulses = this.pulses.filter((p) => p.life > 0);
+    }
+    for (const p of this.pulses) {
+      const t = 1 - p.life / p.max; // 0 -> 1
+      const r = p.radius * (0.25 + 0.75 * Math.sqrt(t));
+      const col = p.kind === "explosion" ? "255,150,60" : p.kind === "shock" ? "120,210,255" : "200,120,255";
+      if (p.kind === "explosion") {
+        ctx.fillStyle = `rgba(255,200,120,${0.35 * (1 - t)})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (p.kind === "jam") ctx.setLineDash([0.9, 0.6]);
+      ctx.strokeStyle = `rgba(${col},${0.9 * (1 - t)})`;
+      ctx.lineWidth = 0.35 * (1 - t) + 0.08;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Faint outline of the true radius so the reach of the effect is readable.
+      ctx.strokeStyle = `rgba(${col},${0.25 * (1 - t)})`;
+      ctx.lineWidth = 0.08;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Tracers (drawn separately from the vehicle sprites).
     if (!simPaused) {
-      this.clock += frameDt;
       for (const t of this.tracers) t.life -= frameDt;
       this.tracers = this.tracers.filter((t) => t.life > 0);
     }
@@ -200,7 +252,37 @@ export class Renderer {
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    if (cs.disabled) ctx.globalAlpha = 0.45 + 0.12 * Math.sin(this.clock * 30);
+    if (cs.shield > 0) {
+      // Conventional shield: a visible field around the car, fading as it weakens.
+      const f = cs.shield / Math.max(1, cs.shieldMax);
+      ctx.fillStyle = `rgba(90,170,255,${0.1 + 0.14 * f})`;
+      ctx.strokeStyle = `rgba(150,210,255,${0.5 + 0.4 * f})`;
+      ctx.lineWidth = 0.12;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, len * 0.66, len * 0.5, p.h, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Boost trails behind the car.
+    const st = cs.status;
+    const boost = st.has("boostSpeed") ? "#ffb347" : st.has("boostAccel") ? "#b6ff1a" : st.has("boostHandling") ? "#22e6ff" : null;
+    if (boost) {
+      ctx.save();
+      ctx.rotate(p.h);
+      ctx.strokeStyle = boost;
+      ctx.lineCap = "round";
+      for (const o of [-0.55, 0, 0.55]) {
+        ctx.globalAlpha = 0.5 + 0.3 * Math.sin(this.clock * 40 + o * 5);
+        ctx.lineWidth = 0.16;
+        ctx.beginPath();
+        ctx.moveTo(-len * 0.5, o);
+        ctx.lineTo(-len * (0.85 + 0.25 * Math.random()), o);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // Disabled cars are intangible: drawn as a flickering ghost.
+    if (car.intangible) ctx.globalAlpha = cs.disabled ? 0.32 + 0.1 * Math.sin(this.clock * 30) : 0.55;
 
     // The sprite files have the nose pointing DOWN (+y). Rotating by (heading - 90deg)
     // maps image +y onto the direction of travel.
@@ -232,6 +314,106 @@ export class Renderer {
     ctx.restore();
   }
 
+  /** Mines and charges on the road. Never drawn smaller than a few pixels, so they stay visible in the full-track view. */
+  private drawHazards(ctx: CanvasRenderingContext2D, race: Race, zoom: number): void {
+    for (const h of race.combat.hazards) {
+      const r = Math.max(0.55, 4.5 / zoom);
+      const armed = h.age >= (h.def.armTime ?? 0);
+      if (h.def.kind === "mine") {
+        if (armed) {
+          ctx.strokeStyle = "rgba(255,90,90,0.16)";
+          ctx.lineWidth = 0.08;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.def.triggerRadius!, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#151821";
+        ctx.strokeStyle = "#8a93a8";
+        ctx.lineWidth = r * 0.22;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = !armed ? "#ffd83a" : Math.sin(this.clock * 12) > 0 ? "#ff3340" : "#7a1a20";
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, r * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Timed charge: a yellow diamond with a ring that drains as its life runs out.
+        ctx.strokeStyle = "rgba(255,216,58,0.14)";
+        ctx.lineWidth = 0.08;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.def.blastRadius!, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "#ffd83a";
+        ctx.beginPath();
+        ctx.moveTo(h.x, h.y - r);
+        ctx.lineTo(h.x + r, h.y);
+        ctx.lineTo(h.x, h.y + r);
+        ctx.lineTo(h.x - r, h.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#ff8a3a";
+        ctx.lineWidth = r * 0.25;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, r * 1.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, 1 - h.age / h.def.lifetime!));
+        ctx.stroke();
+      }
+    }
+  }
+
+  /** Rockets: a visible moving projectile with a short exhaust trail. */
+  private drawProjectiles(ctx: CanvasRenderingContext2D, race: Race, alpha: number, zoom: number): void {
+    for (const p of race.combat.projectiles) {
+      const x = lerp(p.prevX, p.x, alpha), y = lerp(p.prevY, p.y, alpha);
+      const s = Math.max(1, 5 / zoom / 0.9);
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "rgba(255,170,70,0.55)";
+      ctx.lineWidth = 0.3 * s;
+      ctx.beginPath();
+      ctx.moveTo(x - p.dx * 0.6 * s, y - p.dy * 0.6 * s);
+      ctx.lineTo(x - p.dx * 3.2 * s, y - p.dy * 3.2 * s);
+      ctx.stroke();
+      ctx.strokeStyle = "#f4f6fb";
+      ctx.lineWidth = 0.34 * s;
+      ctx.beginPath();
+      ctx.moveTo(x - p.dx * 0.6 * s, y - p.dy * 0.6 * s);
+      ctx.lineTo(x + p.dx * 0.6 * s, y + p.dy * 0.6 * s);
+      ctx.stroke();
+      ctx.fillStyle = "#ff5a3a";
+      ctx.beginPath();
+      ctx.arc(x + p.dx * 0.6 * s, y + p.dy * 0.6 * s, 0.2 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /** Tractor Beams: a sustained connection between the two cars. */
+  private drawBeams(ctx: CanvasRenderingContext2D, race: Race, alpha: number): void {
+    for (const car of race.vehicles) {
+      const eq = car.combat.equip;
+      if (!eq || !eq.engaged || !eq.target) continue;
+      const a = this.carPos(car, alpha), b = this.carPos(eq.target, alpha);
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len, ny = dx / len;
+      ctx.lineCap = "round";
+      for (const [w, al, amp] of [[0.7, 0.18, 0], [0.16, 0.9, 0.28], [0.16, 0.9, -0.28]] as const) {
+        ctx.strokeStyle = `rgba(90,230,255,${al})`;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        const N = 14;
+        for (let i = 0; i <= N; i++) {
+          const t = i / N;
+          const wob = Math.sin(t * Math.PI * 4 - this.clock * 14) * amp * Math.sin(t * Math.PI);
+          const x = a.x + dx * t + nx * wob, y = a.y + dy * t + ny * wob;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    }
+  }
+
   private drawMarkers(ctx: CanvasRenderingContext2D, race: Race, camera: Camera, alpha: number): void {
     const full = camera.mode === "full";
     const combat = race.combat.enabled;
@@ -251,10 +433,15 @@ export class Renderer {
         const f = cs.health / cs.maxHealth;
         ctx.fillStyle = cs.disabled ? "#5a6072" : f > 0.5 ? "#4dff88" : f > 0.25 ? "#ffcf3a" : "#ff4d4d";
         ctx.fillRect(sx - w / 2, hy, w * (cs.disabled ? 1 - cs.disabledTimer / 2.5 : f), 3);
-        if (cs.disabled) {
+        if (cs.shield > 0) {
+          ctx.fillStyle = "#6ab8ff";
+          ctx.fillRect(sx - w / 2, hy - 4, w * (cs.shield / Math.max(1, cs.shieldMax)), 2);
+        }
+        const tag = cs.disabled ? "DISABLED" : cs.status.has("jam") ? "JAMMED" : "";
+        if (tag) {
           ctx.font = "italic 800 10px 'Segoe UI', system-ui, sans-serif";
-          ctx.fillStyle = "#ff6b6b";
-          ctx.fillText("DISABLED", sx, hy + 12);
+          ctx.fillStyle = cs.disabled ? "#ff6b6b" : "#d08bff";
+          ctx.fillText(tag, sx, hy + 12);
         }
       }
       if (full || carPx < 40) {
@@ -316,6 +503,28 @@ export class Renderer {
         ctx.arc(sx, sy, 2.5, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+
+    // Equipment target: cyan. When it is the same car as the weapon target the two
+    // markers combine: the cyan one is drawn as small ticks inside the weapon brackets.
+    const eq = pc.equip;
+    if (combat && eq && eq.target) {
+      const t = eq.target;
+      const p = this.carPos(t, alpha);
+      const sx = camera.worldToScreenX(p.x, this.viewW);
+      const sy = camera.worldToScreenY(p.y, this.viewH);
+      const base = Math.max(14, t.def.visualLength * camera.zoom * 0.62);
+      const same = pc.target === t && !pc.switching;
+      const r = same ? base * 0.72 : base * 1.05;
+      ctx.strokeStyle = "#35e8ff";
+      ctx.lineWidth = eq.engaged ? 3 : 2;
+      ctx.beginPath();
+      for (const [ax, ay] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+        // four short ticks: top, right, bottom, left
+        ctx.moveTo(sx + ax * r - ay * r * 0.28, sy + ay * r - ax * r * 0.28);
+        ctx.lineTo(sx + ax * r + ay * r * 0.28, sy + ay * r + ax * r * 0.28);
+      }
+      ctx.stroke();
     }
   }
 }

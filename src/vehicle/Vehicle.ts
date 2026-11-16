@@ -2,7 +2,9 @@ import { clamp } from "../core/math.js";
 import { kmhToMs } from "../core/units.js";
 import { CombatState } from "../combat/CombatState.js";
 import type { CarDef } from "../data/cars.js";
+import { DEFAULT_LOADOUT, getEquipment, Loadout } from "../data/equipment.js";
 import { getWeapon, WeaponDef } from "../data/weapons.js";
+import { Mods, neutralMods } from "../combat/StatusEffects.js";
 import { newSample, Track } from "../track/Track.js";
 
 /** What a driver (human or AI) can ask a vehicle to do. Both use exactly this interface. */
@@ -22,9 +24,6 @@ export interface ControlInput {
 }
 
 export const newControl = (): ControlInput => ({ throttle: 0, steer: 0, fire: false, swap: false, cycleTarget: false, equipment: false });
-
-/** Default loadout until the garage exists (Milestone 6): the two Milestone 3 weapons. */
-export const DEFAULT_LOADOUT: [string, string] = ["pulse-carbine", "precision-rifle"];
 
 /** Stats converted to simulation units. Upgrades / status effects will rebuild or scale these. */
 export interface DerivedStats {
@@ -88,6 +87,8 @@ export class Vehicle {
   throttle = 0;
   /** 0..1 multiplier from road surface / status effects (oil, etc.). */
   traction = 1;
+  /** Stat multipliers from status effects (boosts, slows...), refreshed by the combat system. */
+  mods: Mods = neutralMods();
   /** Elevation level, for overpasses. */
   level = 0;
 
@@ -130,7 +131,7 @@ export class Vehicle {
   wallSide = 0;
   maxSpeedSeen = 0;
 
-  constructor(id: number, def: CarDef, driverName: string, isPlayer: boolean, loadout: [string, string] = DEFAULT_LOADOUT) {
+  constructor(id: number, def: CarDef, driverName: string, isPlayer: boolean, loadout: Loadout = DEFAULT_LOADOUT) {
     this.id = id;
     this.def = def;
     this.stats = deriveStats(def);
@@ -138,8 +139,18 @@ export class Vehicle {
     this.halfWidth = def.hitbox.width / 2;
     this.driverName = driverName;
     this.isPlayer = isPlayer;
-    const weapons: [WeaponDef, WeaponDef] = [getWeapon(loadout[0]), getWeapon(loadout[1])];
-    this.combat = new CombatState(this.stats.maxHealth, this.stats.maxEnergy, weapons);
+    const weapons: [WeaponDef, WeaponDef] = [getWeapon(loadout.weapons[0]), getWeapon(loadout.weapons[1])];
+    const equipment = loadout.equipment ? getEquipment(loadout.equipment) : null;
+    this.combat = new CombatState(this.stats.maxHealth, this.stats.maxEnergy, weapons, equipment);
+  }
+
+  /**
+   * Intangible cars do not collide with other cars, let ordinary fire pass through and do
+   * not trigger hazards. They still follow the road and stay inside the barriers.
+   * True while disabled, and after recovery until the car is clear of other cars.
+   */
+  get intangible(): boolean {
+    return this.combat.disabledTimer > 0 || this.combat.ghost;
   }
 
   get lateralVelocity(): number {

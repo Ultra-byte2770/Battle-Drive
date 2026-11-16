@@ -54,9 +54,14 @@ function obbOverlap(a: Vehicle, b: Vehicle, out: Mtv): boolean {
   return true;
 }
 
-/** True when two vehicles are able to touch at all (same elevation; later: neither is phased). */
+/** True when two vehicles are able to touch at all: same elevation and neither is intangible. */
 function canCollide(a: Vehicle, b: Vehicle): boolean {
-  return a.level === b.level;
+  return a.level === b.level && !a.intangible && !b.intangible;
+}
+
+/** Do two vehicle bodies overlap right now, ignoring intangibility? (Used to re-solidify safely.) */
+export function bodiesOverlap(a: Vehicle, b: Vehicle): boolean {
+  return a.level === b.level && obbOverlap(a, b, mtv);
 }
 
 /**

@@ -97,6 +97,8 @@ export class RacingAI {
   private passSide = 0;
   private passTimer = 0;
   private defendTarget: number | null = null;
+  /** Lane requested by the combat controller to line up a shot (used only on straights with no traffic issue). */
+  tacticalLane: number | null = null;
 
   constructor(
     readonly vehicle: Vehicle,
@@ -124,8 +126,9 @@ export class RacingAI {
     // ---- 1. corner-speed planning + next-corner detection -------------------------
     const brake = st.brake * diff.brakeTrust;
     const commit = st.grip * v.traction * diff.cornerCommit * this.judge;
+    const topSpeed = st.topSpeed * v.mods.topSpeed;
     const horizon = Math.max((v.speed * v.speed) / (2 * brake) + 30, 70);
-    let allowed = st.topSpeed;
+    let allowed = topSpeed;
     // First significant corner ahead: sign, where it starts, how sharp it gets.
     let cornerSign = 0, cornerStart = 0, cornerPeak = 0, cornerDone = false;
     for (let dist = 0; dist <= horizon; dist += SCAN_STEP) {
@@ -169,6 +172,7 @@ export class RacingAI {
       const cornerD = lerp(apexD, entryD, t);
       desiredD = cornerD * strength + this.style.straightLane * (1 - strength);
     }
+    if (this.tacticalLane !== null && cornerSign === 0) desiredD = this.tacticalLane;
     const lineD = desiredD;
 
     // ---- 3. traffic ---------------------------------------------------------------------
@@ -183,7 +187,8 @@ export class RacingAI {
     // Alongside checks run every step: this is car control, not planning.
     let squeezed = false;
     for (const o of others) {
-      if (o === v || o.level !== v.level) continue;
+      // Intangible cars (disabled) can be driven straight through: not traffic.
+      if (o === v || o.level !== v.level || o.intangible || v.intangible) continue;
       const ahead = track.delta(v.s, o.s);
       const side = o.d - v.d;
       const lengthGap = v.halfLength + o.halfLength;
@@ -197,8 +202,9 @@ export class RacingAI {
     }
 
     const blocker = this.blocker;
-    if (blocker && !squeezed) {
-      const o = blocker;
+    if (blocker && blocker.intangible) this.blocker = null;
+    if (this.blocker && !squeezed) {
+      const o = this.blocker;
       const ahead = track.delta(v.s, o.s);
       const lengthGap = v.halfLength + o.halfLength;
       if (ahead < -lengthGap || ahead > 60) {
@@ -216,7 +222,7 @@ export class RacingAI {
           if (follow < allowed) allowed = follow;
         }
       }
-    } else if (!blocker && !squeezed && this.defendTarget !== null) {
+    } else if (!this.blocker && !squeezed && this.defendTarget !== null) {
       desiredD = this.defendTarget;
     }
 
@@ -230,7 +236,7 @@ export class RacingAI {
     let steer = clamp((wantLat - (v.latVel + v.slipVel * 0.6)) / (st.handling * 0.5), -1, 1);
     if (Math.abs(err) < 0.12 && Math.abs(v.latVel) < 0.3) steer = 0;
 
-    const wantThrottle = clamp(allowed / st.topSpeed, 0, 1);
+    const wantThrottle = clamp(allowed / topSpeed, 0, 1);
     v.control.steer = steer;
     v.control.throttle = clamp((wantThrottle - v.throttle) * 12, -1, 1);
   }
@@ -248,7 +254,7 @@ export class RacingAI {
     let attackerGap = Infinity;
 
     for (const o of others) {
-      if (o === v || o.level !== v.level) continue;
+      if (o === v || o.level !== v.level || o.intangible) continue;
       const ahead = track.delta(v.s, o.s);
       const lengthGap = v.halfLength + o.halfLength;
       const closing = v.speed - o.speed;

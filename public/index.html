@@ -38,13 +38,17 @@
       <div class="vbar health"><i id="hud-health-fill"></i></div>
       <div class="vrow"><span>ENERGY</span><b id="hud-energy">100 / 100</b></div>
       <div class="vbar energy"><i id="hud-energy-fill"></i></div>
+      <div id="hud-shield-row" class="hidden">
+        <div class="vrow"><span>SHIELD</span><b id="hud-shield">0</b></div>
+        <div class="vbar shield"><i id="hud-shield-fill"></i></div>
+      </div>
       <div id="hud-status"></div>
     </div>
     <!-- lower right: weapon 1, weapon 2, equipment -->
     <div class="panel br" id="hud-loadout">
       <div class="slot" id="hud-slot-0"><div class="tag">WEAPON 1</div><div class="body"></div></div>
       <div class="slot" id="hud-slot-1"><div class="tag">WEAPON 2</div><div class="body"></div></div>
-      <div class="slot empty"><div class="tag">EQUIPMENT</div><div class="body"><div class="wname">None installed</div><div class="wmeta">Milestone 4</div></div></div>
+      <div class="slot equip" id="hud-equip"><div class="tag">EQUIPMENT</div><div class="body"></div></div>
     </div>
     <div id="hud-feed"></div>
     <div id="hud-banner"></div>
@@ -52,7 +56,7 @@
     <div id="countdown"></div>
     <div class="bottom">
       <span id="hud-camera">FOLLOW CAM</span>
-      <span class="keys"><kbd>W</kbd><kbd>S</kbd> throttle <kbd>A</kbd><kbd>D</kbd> lane <kbd>LMB</kbd> fire <kbd>RMB</kbd> swap <kbd>F</kbd> target <kbd>C</kbd> camera <kbd>Esc</kbd> pause</span>
+      <span class="keys"><kbd>W</kbd><kbd>S</kbd> throttle <kbd>A</kbd><kbd>D</kbd> lane <kbd>LMB</kbd> fire <kbd>RMB</kbd> swap <kbd>Space</kbd> equipment <kbd>F</kbd> target <kbd>C</kbd> camera <kbd>Esc</kbd> pause</span>
     </div>
   </div>
 
@@ -60,10 +64,17 @@
   <div id="menu" class="screen hidden">
     <header>
       <div class="logo"><span class="mark"></span>BATTLE DRIVE <em>//</em> <span class="sub">SELECT VEHICLE</span></div>
-      <div class="strap">NEON CIRCUIT · 650 M · RACE VS 3 AI · MILESTONE 3 COMBAT FOUNDATION</div>
+      <div class="strap">NEON CIRCUIT · 650 M · RACE VS 3 AI · MILESTONE 4 UNIVERSAL COMBAT</div>
     </header>
     <div id="asset-warning" class="hidden"></div>
     <div id="car-cards"></div>
+    <div id="loadout">
+      <span class="lbl">LOADOUT</span>
+      <label>Weapon 1<select id="sel-w0"></select></label>
+      <label>Weapon 2<select id="sel-w1"></select></label>
+      <label>Equipment<select id="sel-eq"></select></label>
+      <div id="loadout-info"></div>
+    </div>
     <footer>
       <div class="laps"><span>LAPS</span>
         <div id="lap-options"><button data-laps="3">3</button><button data-laps="5" class="on">5</button><button data-laps="7">7</button></div>
@@ -78,7 +89,7 @@
         <div id="field-options" class="seg"><button data-v="mixed" class="on" title="The three cars you did not pick">Other three cars</button><button data-v="mirror" title="Three copies of your own car: equal machinery">Same car as you</button></div>
       </div>
       <div class="controls">
-        <b>W/S</b> throttle · <b>A/D</b> lane · <b>LMB</b> (or J) fire · <b>RMB</b> (or K) swap weapon · <b>F</b> next target
+        <b>W/S</b> throttle · <b>A/D</b> lane · <b>LMB</b>/J fire · <b>RMB</b>/K swap · <b>Space</b> equipment · <b>F</b> target
       </div>
       <button id="btn-start" class="cta">START RACE</button>
     </footer>

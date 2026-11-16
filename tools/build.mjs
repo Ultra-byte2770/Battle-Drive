@@ -34,6 +34,7 @@ for (const file of walk(jsDir)) {
     return `const { ${list.join(", ")} } = __req(${JSON.stringify(target)});`;
   });
   code = code.replace(/^import\s*["'][^"']+["'];?[ \t]*$/gm, "");
+  code = code.replace(/^export\s*\{\s*\};?[ \t]*$/gm, ""); // type-only modules compile to `export {}`
   code = code.replace(/^export\s+(async\s+function|function|class|const)\s+([A-Za-z0-9_$]+)/gm, (_, kind, name) => {
     exported.push(name);
     return `${kind} ${name}`;

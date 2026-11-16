@@ -1,5 +1,4 @@
 import { angleDelta } from "../core/math.js";
-import type { WeaponDef } from "../data/weapons.js";
 import { Track } from "../track/Track.js";
 import type { Vehicle } from "../vehicle/Vehicle.js";
 
@@ -32,14 +31,20 @@ export function roadExitDistance(track: Track, x1: number, y1: number, x2: numbe
 
 /** Can `target` be damaged / targeted at all right now? */
 export function isVulnerable(target: Vehicle): boolean {
-  return !target.combat.disabled && !target.combat.protectedNow && !target.finished;
+  return !target.intangible && !target.combat.protectedNow && !target.finished;
+}
+
+/** Range and cone of a weapon or of targeted equipment. */
+export interface TargetGeometry {
+  range: number;
+  cone: number;
 }
 
 /**
  * Full target-validity test for one weapon: range, firing cone, line of sight,
  * elevation and target vulnerability. (Team restrictions join in a later milestone.)
  */
-export function isValidTarget(track: Track, shooter: Vehicle, target: Vehicle, weapon: WeaponDef): boolean {
+export function isValidTarget(track: Track, shooter: Vehicle, target: Vehicle, weapon: TargetGeometry): boolean {
   if (target === shooter || target.level !== shooter.level || !isVulnerable(target)) return false;
   const dx = target.x - shooter.x, dy = target.y - shooter.y;
   const dist = Math.hypot(dx, dy);
@@ -49,7 +54,7 @@ export function isValidTarget(track: Track, shooter: Vehicle, target: Vehicle, w
 }
 
 /** Valid targets for a weapon, best first (near and close to the centre of the cone). */
-export function findTargets(track: Track, shooter: Vehicle, vehicles: Vehicle[], weapon: WeaponDef): Vehicle[] {
+export function findTargets(track: Track, shooter: Vehicle, vehicles: Vehicle[], weapon: TargetGeometry): Vehicle[] {
   const scored: { v: Vehicle; score: number }[] = [];
   for (const o of vehicles) {
     if (!isValidTarget(track, shooter, o, weapon)) continue;
@@ -107,7 +112,8 @@ export function castRay(track: Track, shooter: Vehicle, vehicles: Vehicle[], ox:
   let best = range;
   let hit: Vehicle | null = null;
   for (const v of vehicles) {
-    if (v === shooter || v.level !== shooter.level) continue;
+    // Intangible cars (disabled, phased) let ordinary fire pass through.
+    if (v === shooter || v.level !== shooter.level || v.intangible) continue;
     const t = rayVehicle(ox, oy, dx, dy, v);
     if (t < best) {
       best = t;
@@ -117,4 +123,30 @@ export function castRay(track: Track, shooter: Vehicle, vehicles: Vehicle[], ox:
   const wall = roadExitDistance(track, ox, oy, ox + dx * best, oy + dy * best);
   if (wall < best) return { x: ox + dx * wall, y: oy + dy * wall, hit: null, blocked: true };
   return { x: ox + dx * best, y: oy + dy * best, hit, blocked: false };
+}
+
+export interface PierceResult {
+  x: number;
+  y: number;
+  /** Every vehicle on the line, nearest first. */
+  hits: Vehicle[];
+  blocked: boolean;
+}
+
+/**
+ * Cast a penetrating ray (Railgun). The straight line decides which cars are hit:
+ * it passes through every tangible vehicle on it but still stops at barriers.
+ */
+export function castPiercingRay(track: Track, shooter: Vehicle, vehicles: Vehicle[], ox: number, oy: number, angle: number, range: number): PierceResult {
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  const wall = roadExitDistance(track, ox, oy, ox + dx * range, oy + dy * range);
+  const reach = Math.min(range, wall);
+  const found: { v: Vehicle; t: number }[] = [];
+  for (const v of vehicles) {
+    if (v === shooter || v.level !== shooter.level || v.intangible) continue;
+    const t = rayVehicle(ox, oy, dx, dy, v);
+    if (t < reach) found.push({ v, t });
+  }
+  found.sort((a, b) => a.t - b.t);
+  return { x: ox + dx * reach, y: oy + dy * reach, hits: found.map((f) => f.v), blocked: wall < range };
 }

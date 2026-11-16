@@ -1,71 +1,123 @@
 /** Data-driven weapon definitions (Level 1 values from the design document). */
 
 export type WeaponCategory = "short" | "medium" | "long" | "deployable" | "aoe" | "projectile" | "explosive";
-export type WeaponKind = "hitscan"; // Milestone 4 adds: projectile, deployable, radial
+/**
+ * hitscan    instant rays (optionally a fan of several, optionally piercing)
+ * projectile a physical rocket that flies through the world and can miss
+ * mine       dropped behind the car, detonates on proximity
+ * charge     dropped behind the car, detonates when the trigger is released
+ * radial     instant area effect around the car, no target lock
+ */
+export type WeaponKind = "hitscan" | "projectile" | "mine" | "charge" | "radial";
 
 export interface WeaponDef {
   id: string;
   name: string;
-  short: string;
   category: WeaponCategory;
   kind: WeaponKind;
   /** null = generic (fits every car); otherwise a manufacturer id. */
   manufacturer: string | null;
-  /** Health damage per ray that connects. */
+  /** Health damage per ray / per target / maximum at the centre of a blast. */
   damage: number;
-  /** Rays fired per trigger pull (1 for single-shot weapons). */
+  /** Rays fired per trigger pull (hitscan only). */
   rays: number;
-  /** Metres. */
+  /** Metres: firing range, or blast / trigger reach for area weapons. */
   range: number;
-  /** Energy per shot / volley. */
+  /** Energy per shot / volley / deployment. */
   energy: number;
   /** Seconds between shots (firing interval or cooldown). */
   interval: number;
-  /** Half-angle of the invisible targeting cone, radians. */
+  /** Half-angle of the invisible targeting cone, radians (lock weapons). */
   cone: number;
   /** Seconds a target must stay valid before the weapon can fire at it. */
   lockTime: number;
-  /** Random aim error (radians, +/-). Automatic targeting does not guarantee a hit. */
+  /** Random aim error per ray (radians, +/-). Automatic targeting does not guarantee a hit. */
   spread: number;
+  /** Half-angle over which the rays of one volley are evenly fanned out. */
+  fan?: number;
+  /** Ray continues through every vehicle on its line (Railgun). */
+  pierce?: boolean;
+  /** Damage skips conventional shields without breaking them (Railgun). */
+  ignoresShield?: boolean;
+  /** Rocket: flight speed m/s. */
+  projectileSpeed?: number;
+  /** Explosion radius, metres (rocket, mine, charge). */
+  blastRadius?: number;
+  /** Explosion knockback impulse at the centre. */
+  knockback?: number;
+  /** Mine: proximity trigger radius, metres. */
+  triggerRadius?: number;
+  /** Mine / charge: seconds before it becomes live. */
+  armTime?: number;
+  /** Mine / charge: seconds before it expires (charge: detonates). */
+  lifetime?: number;
   tracer: { color: string; width: number; life: number };
+  blurb: string;
 }
+
+/** True for weapons that need a target lock before firing. */
+export const needsLock = (w: WeaponDef): boolean => w.kind === "hitscan" || w.kind === "projectile";
 
 const DEG = Math.PI / 180;
 
 export const WEAPONS: WeaponDef[] = [
   {
-    id: "pulse-carbine",
-    name: "Pulse Carbine",
-    short: "CARBINE",
-    category: "medium",
-    kind: "hitscan",
-    manufacturer: null,
-    damage: 4,
-    rays: 1,
-    range: 30,
-    energy: 2,
-    interval: 0.2,
-    cone: 22 * DEG,
-    lockTime: 0.15,
-    spread: 3.2 * DEG,
+    id: "pulse-carbine", name: "Pulse Carbine", category: "medium", kind: "hitscan", manufacturer: null,
+    damage: 4, rays: 1, range: 30, energy: 2, interval: 0.2, cone: 22 * DEG, lockTime: 0.15, spread: 3.2 * DEG,
     tracer: { color: "#7fe9ff", width: 0.16, life: 0.07 },
+    blurb: "Reliable, cheap, hold to fire.",
   },
   {
-    id: "precision-rifle",
-    name: "Precision Rifle",
-    short: "RIFLE",
-    category: "long",
-    kind: "hitscan",
-    manufacturer: null,
-    damage: 25,
-    rays: 1,
-    range: 60,
-    energy: 12,
-    interval: 2.5,
-    cone: 7 * DEG,
-    lockTime: 0.35,
-    spread: 0.8 * DEG,
+    id: "scattergun", name: "Scattergun", category: "short", kind: "hitscan", manufacturer: null,
+    damage: 5, rays: 6, range: 12, energy: 10, interval: 1.2, cone: 28 * DEG, lockTime: 0.1, spread: 2 * DEG, fan: 8 * DEG,
+    tracer: { color: "#ffb347", width: 0.12, life: 0.09 },
+    blurb: "Six pellets. Brutal up close, weak at range.",
+  },
+  {
+    id: "vulcan-cannon", name: "Vulcan Cannon", category: "medium", kind: "hitscan", manufacturer: null,
+    damage: 4, rays: 3, range: 25, energy: 8, interval: 0.35, cone: 30 * DEG, lockTime: 0.15, spread: 1.5 * DEG, fan: 9 * DEG,
+    tracer: { color: "#ff7a5c", width: 0.15, life: 0.07 },
+    blurb: "Three rays across a wide cone. Hungry.",
+  },
+  {
+    id: "precision-rifle", name: "Precision Rifle", category: "long", kind: "hitscan", manufacturer: null,
+    damage: 25, rays: 1, range: 60, energy: 12, interval: 2.5, cone: 7 * DEG, lockTime: 0.35, spread: 0.8 * DEG,
     tracer: { color: "#fff3b0", width: 0.26, life: 0.22 },
+    blurb: "Long range, narrow cone, 0.35 s lock.",
+  },
+  {
+    id: "proximity-mine", name: "Proximity Mine", category: "deployable", kind: "mine", manufacturer: null,
+    damage: 25, rays: 0, range: 3, energy: 12, interval: 5, cone: 0, lockTime: 0, spread: 0,
+    triggerRadius: 3, blastRadius: 5, knockback: 5, armTime: 0.5, lifetime: 40,
+    tracer: { color: "#ff5a5a", width: 0, life: 0 },
+    blurb: "Drops behind you. Arms in 0.5 s.",
+  },
+  {
+    id: "timed-charge", name: "Timed Charge", category: "deployable", kind: "charge", manufacturer: null,
+    damage: 30, rays: 0, range: 5, energy: 15, interval: 5, cone: 0, lockTime: 0, spread: 0,
+    blastRadius: 5, knockback: 6, armTime: 0.3, lifetime: 10,
+    tracer: { color: "#ffd83a", width: 0, life: 0 },
+    blurb: "Press to drop, hold, release to detonate.",
+  },
+  {
+    id: "shock-pulse", name: "Shock Pulse", category: "aoe", kind: "radial", manufacturer: null,
+    damage: 15, rays: 0, range: 9, energy: 18, interval: 4, cone: 0, lockTime: 0, spread: 0,
+    tracer: { color: "#8ad7ff", width: 0, life: 0 },
+    blurb: "Hits everyone within 9 m. No lock.",
+  },
+  {
+    id: "rocket-launcher", name: "Rocket Launcher", category: "explosive", kind: "projectile", manufacturer: null,
+    damage: 35, rays: 0, range: 45, energy: 22, interval: 5, cone: 16 * DEG, lockTime: 0.3, spread: 0.6 * DEG,
+    projectileSpeed: 62, blastRadius: 6, knockback: 7,
+    tracer: { color: "#ff9a3a", width: 0, life: 0 },
+    blurb: "Unguided rocket. Explodes on impact.",
+  },
+  {
+    id: "railgun", name: "Railgun", category: "projectile", kind: "hitscan", manufacturer: null,
+    damage: 45, rays: 1, range: 60, energy: 35, interval: 7, cone: 6 * DEG, lockTime: 0.5, spread: 0.3 * DEG,
+    pierce: true, ignoresShield: true,
+    tracer: { color: "#e6c8ff", width: 0.5, life: 0.4 },
+    blurb: "Pierces cars and shields. 0.5 s lock.",
   },
 ];
 
@@ -75,7 +127,7 @@ export const getWeapon = (id: string): WeaponDef => {
   return w;
 };
 
-/** Combat constants shared by every vehicle (design document, section 8 and 9). */
+/** Combat constants shared by every vehicle. */
 export const COMBAT = {
   weaponSwitchTime: 0.2,
   healthRegen: 2,
@@ -87,6 +139,16 @@ export const COMBAT = {
   recoverHealthFraction: 0.6,
   recoverEnergyFraction: 0.4,
   recoverProtection: 1.5,
+  /** Shield durability lost per point of incoming ordinary damage. */
+  shieldDamageFactor: 0.9,
+  /** Explosion damage at the outer edge, as a fraction of the centre (linear in between). */
+  blastEdgeFraction: 2 / 3,
+  /** Share of a blast's along-the-road push that is kept (knockback is mainly sideways). */
+  blastLongitudinal: 0.35,
+  /** Railgun: full damage to this many cars, then 20% less per further car. */
+  pierceFullDamageCars: 3,
+  pierceFalloff: 0.8,
+  maxMinesPerCar: 3,
   /** Collision damage: HP per m/s of impact speed above the threshold. */
   carImpactThreshold: 4,
   carImpactDamage: 2.2,
