@@ -1,5 +1,5 @@
 import { findTargets, isVulnerable } from "../combat/Targeting.js";
-import { needsLock, WeaponDef } from "../data/weapons.js";
+import { isDeployable, needsLock, WeaponDef } from "../data/weapons.js";
 import { Track } from "../track/Track.js";
 import { Vehicle } from "../vehicle/Vehicle.js";
 import type { DifficultyDef, DriverStyle, RacingAI } from "./RacingAI.js";
@@ -30,6 +30,9 @@ export class CombatAI {
   private wantSlot = 0;
   private wantEquip = false;
   private pulseToggle = false;
+  private decoyTimer = 0;
+  /** Holograms this driver has already seen through. */
+  private knownDecoys = new WeakSet<Vehicle>();
   private ahead: Neighbour | null = null;
   private behind: Neighbour | null = null;
 
@@ -149,18 +152,27 @@ export class CombatAI {
       return score;
     }
     if (slot.cooldown > 0.3) return -Infinity;
-    switch (def.kind) {
-      case "mine":
-      case "charge": {
-        const ch = this.chaser();
-        if (!ch || !reserveLeft) return -Infinity;
-        return 12 + (ch.gap < 18 ? 8 : 0);
+    if (def.kind === "flame") {
+      // Anything inside the cone burns: worth two seconds of flame per car in it.
+      const burning = findTargets(track, v, vehicles, { range: def.range + 1, cone: def.cone });
+      if (!burning.length || this.recharging) return -Infinity;
+      return Math.min(def.damage * 2, burning[0].combat.health + 5) * burning.length;
+    }
+    if (isDeployable(def)) {
+      const ch = this.chaser();
+      if (!ch || !reserveLeft) return -Infinity;
+      return 12 + (ch.gap < 18 ? 8 : 0);
+    }
+    if (def.kind === "radial") {
+      let n = 0, shields = 0;
+      for (const o of vehicles) {
+        if (o === v || o.level !== v.level || !isVulnerable(o) || Math.hypot(o.x - v.x, o.y - v.y) > def.range * 0.85) continue;
+        n++;
+        if (o.combat.shielded) shields++;
       }
-      case "radial": {
-        let n = 0;
-        for (const o of vehicles) if (o !== v && o.level === v.level && isVulnerable(o) && Math.hypot(o.x - v.x, o.y - v.y) < def.range * 0.85) n++;
-        return n ? 13 * n : -Infinity;
-      }
+      if (!n) return -Infinity;
+      // An energy pulse is the answer to a raised shield; a shove is worth more than its damage.
+      return (def.damage + (def.shove ? 8 : 0) + (def.energyDrain ? 6 : 0)) * n + (def.energyDrain ? shields * 14 : 0);
     }
     return -Infinity;
   }
@@ -176,6 +188,16 @@ export class CombatAI {
     if (c.switching) return;
 
     if (needsLock(def)) {
+      // Seeing through a Holo Decoy takes time that depends on the driver; rookies never do.
+      if (c.target && c.target.isDecoy) {
+        this.decoyTimer += dt;
+        if (this.decoyTimer >= diff.decoySense) this.knownDecoys.add(c.target);
+      } else this.decoyTimer = 0;
+      if (c.target && this.knownDecoys.has(c.target)) {
+        ctl.cycleTarget = true; // look for the real car; hold fire meanwhile
+        this.lockedFor = 0;
+        return;
+      }
       if (c.locked && c.target) {
         this.lockedFor += dt;
         const finishing = c.target.combat.health <= def.damage * Math.max(1, def.rays) * 3; // worth emptying the tank for
@@ -189,7 +211,13 @@ export class CombatAI {
     }
     this.lockedFor = 0;
     switch (def.kind) {
+      case "flame":
+        // Hold the trigger only while someone is actually in the flames.
+        ctl.fire = !this.recharging && [this.ahead, this.behind].some((n) => n !== null && n.dist < def.range + 1 && this.inCone(n.v, def.cone));
+        break;
       case "mine":
+      case "strip":
+      case "slick":
         ctl.fire = this.chaser() !== null && !this.recharging;
         break;
       case "charge": {
@@ -214,6 +242,13 @@ export class CombatAI {
     }
   }
 
+  private inCone(o: Vehicle, cone: number): boolean {
+    const v = this.vehicle;
+    let a = Math.atan2(o.y - v.y, o.x - v.x) - v.heading;
+    a = Math.atan2(Math.sin(a), Math.cos(a));
+    return Math.abs(a) <= cone;
+  }
+
   // ------------------------------------------------------------------ equipment
   /** Decide whether the equipment is worth its energy right now. Never "use it because it is off cooldown". */
   private decideEquipment(track: Track): boolean {
@@ -224,12 +259,22 @@ export class CombatAI {
     const def = eq.def;
     const frac = c.energy / c.maxEnergy;
     if (c.energy < def.energy) return false;
+    if (eq.hook) return true; // hook in flight: keep holding so it can reel when it lands
     if (!eq.engaged && eq.cooldown > 0) return false;
 
     switch (def.kind) {
-      case "tractor": {
+      case "decoy":
+        // Throw a hologram when someone has just hit us and there is no decoy out yet.
+        return c.decoy === null && c.sinceAttacked < 0.5 && frac > 0.25;
+      case "phase":
+        // Go intangible when under fire and hurt: the attack simply passes through.
+        return c.sinceAttacked < 0.35 && c.health / c.maxHealth < 0.65;
+      case "tractor":
+      case "grapple": {
         const t = eq.target;
-        if (!t) return false;
+        if (!t || this.knownDecoys.has(t)) return false;
+        // A hook cannot attach to a shielded car: do not waste it.
+        if (def.kind === "grapple" && t.combat.shielded) return false;
         const dist = Math.hypot(t.x - v.x, t.y - v.y);
         // The beam exists to bring a car inside the reach of the shortest weapon carried.
         let reach = Infinity;
@@ -240,7 +285,7 @@ export class CombatAI {
         return dist > comfortable && frac > 0.4;
       }
       case "boost": {
-        const stat = def.boost!.stat;
+        const stat = def.boosts![0].stat;
         const speedFrac = v.speed / v.stats.topSpeed;
         let maxK = 0;
         for (let d = 0; d <= 70; d += 5) maxK = Math.max(maxK, Math.abs(track.curvatureAt(v.s + d)));
@@ -276,7 +321,7 @@ export class CombatAI {
     const c = this.vehicle.combat;
     const eq = c.equip;
     if (!eq) return;
-    if (eq.def.kind === "tractor") {
+    if (eq.def.kind === "tractor" || eq.def.kind === "grapple") {
       // Held equipment: keep the decision until the next look.
       this.vehicle.control.equipment = this.wantEquip;
     } else if (this.wantEquip) {

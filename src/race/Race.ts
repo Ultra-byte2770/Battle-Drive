@@ -2,7 +2,7 @@ import { CombatAI } from "../ai/CombatAI.js";
 import { Difficulty, DIFFICULTIES, DRIVER_STYLES, RacingAI } from "../ai/RacingAI.js";
 import { CombatSystem } from "../combat/CombatSystem.js";
 import { CARS, getCar } from "../data/cars.js";
-import { DEFAULT_LOADOUT, Loadout, RIVAL_LOADOUTS } from "../data/equipment.js";
+import { DEFAULT_LOADOUT, Loadout, MANUFACTURER_LOADOUTS } from "../data/equipment.js";
 import { getTrack } from "../data/tracks.js";
 import { CarHit, resolveVehicleCollisions } from "../physics/Collision.js";
 import { Track } from "../track/Track.js";
@@ -21,7 +21,7 @@ export interface RaceConfig {
   playerCarId: string;
   /** The player's two weapons and equipment. */
   playerLoadout?: Loadout;
-  /** Loadouts for the AI cars, by grid slot. Default: the provisional rival loadouts. */
+  /** Loadouts for the AI cars, by grid slot. Default: builds around each car's own manufacturer technology. */
   rivalLoadouts?: Loadout[];
   /** AI decision quality. Default "standard". */
   difficulty?: Difficulty;
@@ -89,9 +89,14 @@ export class Race {
     const names = config.rivalNames ?? ["Blitz", "Bulwark", "Cipher", "Riot", "Specter", "Vector"];
 
     // Grid: rivals first, the player starts at the back.
+    const builtPerMake = new Map<string, number>();
     rivals.forEach((def, i) => {
-      const loadouts = config.rivalLoadouts ?? RIVAL_LOADOUTS;
-      const car = new Vehicle(i, def, names[i % names.length], false, loadouts[i % loadouts.length]);
+      // Several cars of one make each get a different build from that manufacturer's list.
+      const nth = builtPerMake.get(def.manufacturer) ?? 0;
+      builtPerMake.set(def.manufacturer, nth + 1);
+      const makeList = MANUFACTURER_LOADOUTS[def.manufacturer];
+      const loadout = config.rivalLoadouts ? config.rivalLoadouts[i % config.rivalLoadouts.length] : makeList[nth % makeList.length];
+      const car = new Vehicle(i, def, names[i % names.length], false, loadout);
       this.vehicles.push(car);
       const driver = new RacingAI(car, DRIVER_STYLES[i % DRIVER_STYLES.length], diff);
       this.drivers.set(car, driver);

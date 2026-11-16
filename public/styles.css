@@ -79,7 +79,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .slot .tag { font-size: 9px; letter-spacing: 0.22em; color: var(--dim); }
 .slot.sel .tag { color: var(--cyan); }
 .slot .wname { margin-top: 3px; font: italic 800 13px var(--display); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.slot .wmeta { font: 10px var(--mono); color: var(--dim); margin-top: 2px; white-space: nowrap; }
+.slot .wmeta { font: 10px var(--mono); color: var(--dim); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slot .wbar { height: 4px; margin-top: 6px; background: rgba(255, 255, 255, 0.08); }
 .slot .wbar i { display: block; height: 100%; background: var(--cyan); }
 .slot .wstate { margin-top: 5px; font: 700 10px var(--mono); letter-spacing: 0.1em; color: #aeb8cc; }
@@ -155,6 +155,8 @@ kbd { font: 600 10px var(--mono); color: var(--text); border: 1px solid var(--li
 #loadout select:focus-visible { outline: 2px solid var(--cyan); }
 #loadout-info { flex: 1; min-width: 240px; font-size: 12px; color: #aeb8cc; line-height: 1.5; }
 #loadout-info b { color: var(--text); }
+#loadout-info .excl { font-style: normal; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cyan); border: 1px solid currentColor; padding: 0 4px; margin: 0 2px; }
+#loadout-note { flex-basis: 100%; font-size: 10px; letter-spacing: 0.08em; color: var(--dim); margin-top: -6px; }
 #menu footer { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 22px; padding-top: 14px; border-top: 1px solid var(--line); }
 .laps { display: flex; align-items: center; gap: 10px; font-size: 11px; letter-spacing: 0.24em; color: var(--dim); }
 #lap-options, .seg { display: flex; }

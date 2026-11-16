@@ -123,10 +123,13 @@ export class Renderer {
 
     if (!simPaused) this.clock += frameDt;
     this.drawHazards(ctx, race, z);
+    this.drawFields(ctx, race);
 
     // Draw back-to-front by elevation so overpass traffic layers correctly later.
     const cars = [...race.vehicles].sort((a, b) => a.level - b.level);
     for (const car of cars) this.drawCar(ctx, car, alpha, z);
+    for (const d of race.combat.decoys) this.drawCar(ctx, d, alpha, z);
+    this.drawFlames(ctx, race, alpha);
     this.drawBeams(ctx, race, alpha);
     this.drawProjectiles(ctx, race, alpha, z);
 
@@ -138,14 +141,14 @@ export class Renderer {
     for (const p of this.pulses) {
       const t = 1 - p.life / p.max; // 0 -> 1
       const r = p.radius * (0.25 + 0.75 * Math.sqrt(t));
-      const col = p.kind === "explosion" ? "255,150,60" : p.kind === "shock" ? "120,210,255" : "200,120,255";
+      const col = PULSE_COLORS[p.kind];
       if (p.kind === "explosion") {
         ctx.fillStyle = `rgba(255,200,120,${0.35 * (1 - t)})`;
         ctx.beginPath();
         ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
         ctx.fill();
       }
-      if (p.kind === "jam") ctx.setLineDash([0.9, 0.6]);
+      if (p.kind === "jam" || p.kind === "emp") ctx.setLineDash([0.9, 0.6]);
       ctx.strokeStyle = `rgba(${col},${0.9 * (1 - t)})`;
       ctx.lineWidth = 0.35 * (1 - t) + 0.08;
       ctx.beginPath();
@@ -281,8 +284,10 @@ export class Renderer {
       }
       ctx.restore();
     }
-    // Disabled cars are intangible: drawn as a flickering ghost.
-    if (car.intangible) ctx.globalAlpha = cs.disabled ? 0.32 + 0.1 * Math.sin(this.clock * 30) : 0.55;
+    // Intangible cars are drawn as ghosts: flickering while disabled, steady while phased.
+    if (car.intangible) ctx.globalAlpha = cs.disabled ? 0.32 + 0.1 * Math.sin(this.clock * 30) : st.has("phase") ? 0.36 : 0.55;
+    // A hologram looks almost like the real car: slightly translucent with a faint shimmer.
+    if (car.isDecoy) ctx.globalAlpha = 0.72 + 0.1 * Math.sin(this.clock * 23);
 
     // The sprite files have the nose pointing DOWN (+y). Rotating by (heading - 90deg)
     // maps image +y onto the direction of travel.
@@ -319,6 +324,47 @@ export class Renderer {
     for (const h of race.combat.hazards) {
       const r = Math.max(0.55, 4.5 / zoom);
       const armed = h.age >= (h.def.armTime ?? 0);
+      if (h.def.kind === "strip") {
+        // Spike strip: a row of teeth across part of the road.
+        const tx = h.tx ?? 1, ty = h.ty ?? 0, half = h.def.size!;
+        ctx.strokeStyle = "#20242e";
+        ctx.lineWidth = Math.max(0.5, 3 / zoom);
+        ctx.beginPath();
+        ctx.moveTo(h.x + ty * half, h.y - tx * half);
+        ctx.lineTo(h.x - ty * half, h.y + tx * half);
+        ctx.stroke();
+        ctx.fillStyle = armed ? "#d7ff5a" : "#7c8a52";
+        const tooth = Math.max(0.28, 2.2 / zoom);
+        for (let o = -half; o <= half + 0.01; o += tooth * 1.9) {
+          const cx = h.x - ty * o, cy = h.y + tx * o;
+          ctx.beginPath();
+          ctx.moveTo(cx + tx * tooth, cy + ty * tooth);
+          ctx.lineTo(cx - ty * tooth * 0.6 - tx * tooth * 0.5, cy + tx * tooth * 0.6 - ty * tooth * 0.5);
+          ctx.lineTo(cx + ty * tooth * 0.6 - tx * tooth * 0.5, cy - tx * tooth * 0.6 - ty * tooth * 0.5);
+          ctx.closePath();
+          ctx.fill();
+        }
+        continue;
+      }
+      if (h.def.kind === "slick") {
+        // Oil: a dark reflective patch.
+        const R = h.def.size! * Math.min(1, 0.4 + h.age * 2);
+        const g = ctx.createRadialGradient(h.x - R * 0.25, h.y - R * 0.3, R * 0.05, h.x, h.y, R);
+        g.addColorStop(0, "rgba(120,140,200,0.55)");
+        g.addColorStop(0.25, "rgba(20,22,40,0.92)");
+        g.addColorStop(0.85, "rgba(6,7,14,0.9)");
+        g.addColorStop(1, "rgba(6,7,14,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(h.x, h.y, R, R * 0.82, Math.atan2(h.ty ?? 0, h.tx ?? 1), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(150,120,255,0.35)";
+        ctx.lineWidth = 0.1;
+        ctx.beginPath();
+        ctx.ellipse(h.x, h.y, R * 0.62, R * 0.5, Math.atan2(h.ty ?? 0, h.tx ?? 1), 0.4, 2.2);
+        ctx.stroke();
+        continue;
+      }
       if (h.def.kind === "mine") {
         if (armed) {
           ctx.strokeStyle = "rgba(255,90,90,0.16)";
@@ -334,7 +380,8 @@ export class Renderer {
         ctx.arc(h.x, h.y, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = !armed ? "#ffd83a" : Math.sin(this.clock * 12) > 0 ? "#ff3340" : "#7a1a20";
+        const sensor = h.def.seesThroughDecoys;
+        ctx.fillStyle = !armed ? "#ffd83a" : Math.sin(this.clock * 12) > 0 ? (sensor ? "#4d9bff" : "#ff3340") : sensor ? "#18335e" : "#7a1a20";
         ctx.beginPath();
         ctx.arc(h.x, h.y, r * 0.42, 0, Math.PI * 2);
         ctx.fill();
@@ -368,6 +415,38 @@ export class Renderer {
       const x = lerp(p.prevX, p.x, alpha), y = lerp(p.prevY, p.y, alpha);
       const s = Math.max(1, 5 / zoom / 0.9);
       ctx.lineCap = "round";
+      const payload = p.def.payload ?? "rocket";
+      if (payload === "gravity") {
+        // Gravity Well charge: a dark orb with a violet halo.
+        ctx.fillStyle = "rgba(162,59,255,0.35)";
+        ctx.beginPath();
+        ctx.arc(x, y, 0.9 * s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#12041f";
+        ctx.strokeStyle = "#c58bff";
+        ctx.lineWidth = 0.12 * s;
+        ctx.beginPath();
+        ctx.arc(x, y, 0.45 * s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        continue;
+      }
+      if (payload === "snare") {
+        // Snare Lance: a long thin green dart.
+        ctx.strokeStyle = "rgba(182,255,26,0.35)";
+        ctx.lineWidth = 0.22 * s;
+        ctx.beginPath();
+        ctx.moveTo(x - p.dx * 3.4 * s, y - p.dy * 3.4 * s);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+        ctx.strokeStyle = "#e4ff9a";
+        ctx.lineWidth = 0.16 * s;
+        ctx.beginPath();
+        ctx.moveTo(x - p.dx * 1.1 * s, y - p.dy * 1.1 * s);
+        ctx.lineTo(x + p.dx * 1.1 * s, y + p.dy * 1.1 * s);
+        ctx.stroke();
+        continue;
+      }
       ctx.strokeStyle = "rgba(255,170,70,0.55)";
       ctx.lineWidth = 0.3 * s;
       ctx.beginPath();
@@ -387,11 +466,94 @@ export class Renderer {
     }
   }
 
-  /** Tractor Beams: a sustained connection between the two cars. */
+  /** Gravity Well fields: rotating violet rings around a dark core. */
+  private drawFields(ctx: CanvasRenderingContext2D, race: Race): void {
+    for (const f of race.combat.fields) {
+      const fade = Math.min(1, f.life / 0.5, (f.max - f.life) / 0.3);
+      const g = ctx.createRadialGradient(f.x, f.y, 0.2, f.x, f.y, f.radius);
+      g.addColorStop(0, `rgba(10,2,20,${0.85 * fade})`);
+      g.addColorStop(0.25, `rgba(90,30,170,${0.3 * fade})`);
+      g.addColorStop(1, "rgba(90,30,170,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 0.12;
+      for (let i = 0; i < 4; i++) {
+        // Rings shrink toward the centre to show which way the pull goes.
+        const t = (this.clock * 0.55 + i / 4) % 1;
+        const r = f.radius * (1 - t);
+        ctx.strokeStyle = `rgba(190,130,255,${0.55 * fade * (1 - t * 0.6)})`;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, r, this.clock * 2 + i, this.clock * 2 + i + Math.PI * 1.5);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = `rgba(190,130,255,${0.3 * fade})`;
+      ctx.setLineDash([0.6, 0.6]);
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  /** Flamethrower: a continuous flame cone that covers exactly the area that burns. */
+  private drawFlames(ctx: CanvasRenderingContext2D, race: Race, alpha: number): void {
+    for (const car of race.vehicles) {
+      const c = car.combat;
+      if (c.flame <= 0) continue;
+      const def = c.weapon.def;
+      if (def.kind !== "flame") continue;
+      const p = this.carPos(car, alpha);
+      const ox = p.x + Math.cos(p.h) * car.halfLength, oy = p.y + Math.sin(p.h) * car.halfLength;
+      const R = def.range;
+      const g = ctx.createRadialGradient(ox, oy, 0.3, ox, oy, R);
+      g.addColorStop(0, "rgba(255,250,200,0.85)");
+      g.addColorStop(0.35, "rgba(255,170,50,0.6)");
+      g.addColorStop(0.8, "rgba(255,80,20,0.32)");
+      g.addColorStop(1, "rgba(255,60,10,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+      const N = 14;
+      for (let i = 0; i <= N; i++) {
+        const a = p.h - def.cone + (2 * def.cone * i) / N;
+        const flick = 0.86 + 0.14 * Math.sin(this.clock * 31 + i * 1.7) * Math.cos(this.clock * 17 + i);
+        ctx.lineTo(ox + Math.cos(a) * R * flick, oy + Math.sin(a) * R * flick);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  /** Tractor Beams and Grappling Hooks: a sustained connection between the two cars. */
   private drawBeams(ctx: CanvasRenderingContext2D, race: Race, alpha: number): void {
     for (const car of race.vehicles) {
       const eq = car.combat.equip;
-      if (!eq || !eq.engaged || !eq.target) continue;
+      if (!eq) continue;
+      if (eq.def.kind === "grapple" && (eq.hook || (eq.engaged && eq.target))) {
+        // A physical cable: straight, with a hook head at the end.
+        const a = this.carPos(car, alpha);
+        const end = eq.hook ? { x: eq.hook.x, y: eq.hook.y } : this.carPos(eq.target!, alpha);
+        ctx.lineCap = "round";
+        ctx.strokeStyle = "rgba(20,24,30,0.9)";
+        ctx.lineWidth = 0.3;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(end.x, end.y);
+        ctx.stroke();
+        ctx.strokeStyle = eq.engaged ? "#d7ff5a" : "#aab4c8";
+        ctx.lineWidth = 0.13;
+        ctx.setLineDash([0.5, 0.25]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#e9edf5";
+        ctx.beginPath();
+        ctx.arc(end.x, end.y, 0.38, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+      if (!eq.engaged || !eq.target) continue;
       const a = this.carPos(car, alpha), b = this.carPos(eq.target, alpha);
       const dx = b.x - a.x, dy = b.y - a.y;
       const len = Math.hypot(dx, dy) || 1;
@@ -419,7 +581,8 @@ export class Renderer {
     const combat = race.combat.enabled;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    for (const car of race.vehicles) {
+    // Holograms carry the same tags as the car they copy; that is the point of them.
+    for (const car of race.combat.decoys.length ? race.vehicles.concat(race.combat.decoys) : race.vehicles) {
       const p = this.carPos(car, alpha);
       const sx = camera.worldToScreenX(p.x, this.viewW);
       const sy = camera.worldToScreenY(p.y, this.viewH);
@@ -437,10 +600,10 @@ export class Renderer {
           ctx.fillStyle = "#6ab8ff";
           ctx.fillRect(sx - w / 2, hy - 4, w * (cs.shield / Math.max(1, cs.shieldMax)), 2);
         }
-        const tag = cs.disabled ? "DISABLED" : cs.status.has("jam") ? "JAMMED" : "";
+        const tag = cs.disabled ? "DISABLED" : cs.status.has("phase") ? "PHASED" : cs.status.has("jam") ? "JAMMED" : cs.status.has("snare") ? "SNARED" : cs.status.has("slow") ? "SLOWED" : cs.status.has("tractionLoss") ? "SLIDING" : "";
         if (tag) {
           ctx.font = "italic 800 10px 'Segoe UI', system-ui, sans-serif";
-          ctx.fillStyle = cs.disabled ? "#ff6b6b" : "#d08bff";
+          ctx.fillStyle = cs.disabled ? "#ff6b6b" : cs.status.has("phase") ? "#6ae8ff" : "#d08bff";
           ctx.fillText(tag, sx, hy + 12);
         }
       }
@@ -454,7 +617,7 @@ export class Renderer {
         ctx.globalAlpha = car.isPlayer ? 1 : 0.8;
         ctx.stroke();
         ctx.globalAlpha = 1;
-        const label = car.isPlayer ? `P${car.place} YOU` : `P${car.place}`;
+        const label = car.isPlayer || car.decoyOf?.isPlayer ? `P${car.place} YOU` : `P${car.place}`;
         ctx.font = "italic 700 11px 'Segoe UI', system-ui, sans-serif";
         const tw = ctx.measureText(label).width + 10;
         const ly = sy - r - 11;
@@ -463,7 +626,7 @@ export class Renderer {
         ctx.fill();
         ctx.fillStyle = car.isPlayer ? "#ffffff" : car.def.color;
         ctx.fillText(label, sx, ly + 0.5);
-      } else if (!car.isPlayer) {
+      } else if (!car.isPlayer && !car.decoyOf?.isPlayer) {
         const ly = sy - carPx * 0.62 - 10;
         const label = `P${car.place}  ${car.driverName.toUpperCase()}`;
         ctx.font = "italic 700 11px 'Segoe UI', system-ui, sans-serif";
@@ -528,6 +691,15 @@ export class Renderer {
     }
   }
 }
+
+const PULSE_COLORS: Record<PulseKind, string> = {
+  explosion: "255,150,60",
+  shock: "120,210,255",
+  jam: "200,120,255",
+  emp: "110,160,255",
+  vector: "255,90,110",
+  displace: "60,230,255",
+};
 
 const SPRITE_ROTATION = { down: -Math.PI / 2, up: Math.PI / 2, right: 0, left: Math.PI } as const;
 

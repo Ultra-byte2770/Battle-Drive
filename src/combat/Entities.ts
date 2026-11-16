@@ -18,6 +18,7 @@ export interface Projectile {
   dead: boolean;
 }
 
+
 /** Something left on the road: Proximity Mine or Timed Charge. */
 export interface Hazard {
   def: WeaponDef;
@@ -32,4 +33,30 @@ export interface Hazard {
   /** When set, the hazard explodes once this reaches zero (chain reactions, release-to-detonate). */
   fuse: number | null;
   dead: boolean;
+  /** Road direction where it lies (spike strips are drawn and tested across it). */
+  tx?: number;
+  ty?: number;
+  /** Cars already caught by this spike strip (each car is hit once). */
+  hit?: Set<Vehicle>;
+}
+
+/** A persistent area effect: the Gravity Well's field. */
+export interface Field {
+  owner: Vehicle;
+  x: number;
+  y: number;
+  radius: number;
+  pull: number;
+  life: number;
+  max: number;
+  level: number;
+}
+
+/** Grappling Hook in flight. */
+export interface Hook {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  travelled: number;
 }

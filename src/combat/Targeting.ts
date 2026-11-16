@@ -60,7 +60,8 @@ export function findTargets(track: Track, shooter: Vehicle, vehicles: Vehicle[],
     if (!isValidTarget(track, shooter, o, weapon)) continue;
     const dx = o.x - shooter.x, dy = o.y - shooter.y;
     const off = Math.abs(angleDelta(shooter.heading, Math.atan2(dy, dx))) / weapon.cone;
-    scored.push({ v: o, score: Math.hypot(dx, dy) * (1 + off * 0.6) });
+    // A hologram reads as a slightly stronger signature than the real car.
+    scored.push({ v: o, score: Math.hypot(dx, dy) * (1 + off * 0.6) * (o.isDecoy ? 0.85 : 1) });
   }
   scored.sort((a, b) => a.score - b.score);
   return scored.map((s) => s.v);

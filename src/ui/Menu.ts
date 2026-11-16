@@ -1,7 +1,8 @@
 import { formatTime, ordinal } from "../core/math.js";
 import { CARS, CarDef, STAT_BAR_MAX } from "../data/cars.js";
 import type { Difficulty } from "../ai/RacingAI.js";
-import { DEFAULT_LOADOUT, EQUIPMENT, Loadout } from "../data/equipment.js";
+import { DEFAULT_LOADOUT, EQUIPMENT, isCompatible, Loadout, MANUFACTURER_NAMES } from "../data/equipment.js";
+import { getCar } from "../data/cars.js";
 import { WEAPONS } from "../data/weapons.js";
 import { GameMode, Race } from "../race/Race.js";
 import { weaponSummary } from "./Hud.js";
@@ -50,19 +51,35 @@ export class Menu {
   private buildLoadout(): void {
     const w = [$<HTMLSelectElement>("sel-w0"), $<HTMLSelectElement>("sel-w1")];
     const eq = $<HTMLSelectElement>("sel-eq");
-    const wOpts = WEAPONS.map((d) => `<option value="${d.id}">${d.name}</option>`).join("");
-    w[0].innerHTML = w[1].innerHTML = wOpts;
-    eq.innerHTML = `<option value="">None</option>` + EQUIPMENT.map((d) => `<option value="${d.id}">${d.name}</option>`).join("");
     const sync = (): void => {
+      // Generic items fit every car; exclusive items only fit cars from their manufacturer.
+      const make = getCar(this.selected).manufacturer;
+      const fits = WEAPONS.filter((d) => isCompatible(d, make));
+      const fitsEq = EQUIPMENT.filter((d) => isCompatible(d, make));
+      for (let i = 0; i < 2; i++) {
+        if (!fits.some((d) => d.id === this.loadout.weapons[i])) {
+          this.loadout.weapons[i] = fits.find((d) => d.id !== this.loadout.weapons[1 - i])!.id;
+        }
+      }
+      if (this.loadout.equipment && !fitsEq.some((d) => d.id === this.loadout.equipment)) this.loadout.equipment = DEFAULT_LOADOUT.equipment;
+      const group = (label: string, items: { id: string; name: string }[]): string =>
+        items.length ? `<optgroup label="${label}">${items.map((d) => `<option value="${d.id}">${d.name}</option>`).join("")}</optgroup>` : "";
+      const exclusive = `${MANUFACTURER_NAMES[make]} exclusive`;
+      const wOpts = group(exclusive, fits.filter((d) => d.manufacturer)) + group("Generic", fits.filter((d) => !d.manufacturer));
+      w[0].innerHTML = w[1].innerHTML = wOpts;
+      eq.innerHTML = `<option value="">None</option>` + group(exclusive, fitsEq.filter((d) => d.manufacturer)) + group("Generic", fitsEq.filter((d) => !d.manufacturer));
       w[0].value = this.loadout.weapons[0];
       w[1].value = this.loadout.weapons[1];
       eq.value = this.loadout.equipment ?? "";
+      $("loadout-note").textContent = `Exclusive ${MANUFACTURER_NAMES[make]} items fit any ${MANUFACTURER_NAMES[make]} car. Generic items fit every car.`;
       const info = this.loadout.weapons.map((id, i) => {
         const d = WEAPONS.find((x) => x.id === id)!;
-        return `<b>${i + 1}. ${d.name}</b> ${weaponSummary(d)}, ${d.interval}s. ${d.blurb}`;
+        const tag = d.manufacturer ? ` <i class="excl">${MANUFACTURER_NAMES[d.manufacturer]}</i>` : "";
+        return `<b>${i + 1}. ${d.name}</b>${tag} ${weaponSummary(d)}${d.interval ? `, ${d.interval}s` : ""}. ${d.blurb}`;
       });
       const e = EQUIPMENT.find((x) => x.id === this.loadout.equipment);
-      info.push(e ? `<b>Space. ${e.name}</b> ${e.energy}${e.energyPerSecond ? " + " + e.energyPerSecond + "/s" : ""} en, ${e.cooldown}s cooldown. ${e.blurb}` : "<b>Space.</b> No equipment.");
+      const etag = e?.manufacturer ? ` <i class="excl">${MANUFACTURER_NAMES[e.manufacturer]}</i>` : "";
+      info.push(e ? `<b>Space. ${e.name}</b>${etag} ${e.energy}${e.energyPerSecond ? " + " + e.energyPerSecond + "/s" : ""} en, ${e.cooldown}s cooldown. ${e.blurb}` : "<b>Space.</b> No equipment.");
       $("loadout-info").innerHTML = info.join("<br>");
     };
     w.forEach((sel, i) =>
@@ -78,8 +95,11 @@ export class Menu {
       this.loadout.equipment = eq.value || null;
       sync();
     });
+    this.syncLoadout = sync;
     sync();
   }
+
+  private syncLoadout: () => void = () => {};
 
   private get setup(): RaceSetup {
     return { carId: this.selected, laps: this.laps, difficulty: this.difficulty, field: this.field, mode: this.mode, loadout: this.loadout };
@@ -155,6 +175,7 @@ export class Menu {
 
   private select(id: string): void {
     this.selected = id;
+    this.syncLoadout(); // a different manufacturer changes which exclusive items fit
     document.querySelectorAll<HTMLElement>(".car-card").forEach((el) => el.classList.toggle("sel", el.dataset.car === id));
   }
 

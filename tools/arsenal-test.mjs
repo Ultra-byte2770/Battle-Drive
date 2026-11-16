@@ -6,6 +6,7 @@
 import { Race } from "../dist/js/race/Race.js";
 import { SIM_DT } from "../dist/js/core/units.js";
 import { getWeapon } from "../dist/js/data/weapons.js";
+import { GENERIC_RIVAL_LOADOUTS } from "../dist/js/data/equipment.js";
 import { castRay } from "../dist/js/combat/Targeting.js";
 import { StatusSet, neutralMods } from "../dist/js/combat/StatusEffects.js";
 
@@ -392,7 +393,7 @@ console.log("\nFull AI Battle Races with rival loadouts (4 cars, 5 laps)");
 const used = new Map();
 for (const difficulty of ["rookie", "standard", "expert", "master"]) {
   for (const field of [undefined, ["vexridge", "vexridge", "vexridge"]]) {
-    const race = new Race({ trackId: "neon-circuit", laps: 5, playerCarId: field ? "vexridge" : "razorvolt", opponentCarIds: field, difficulty, autopilot: true,
+    const race = new Race({ trackId: "neon-circuit", laps: 5, playerCarId: field ? "vexridge" : "razorvolt", opponentCarIds: field, difficulty, autopilot: true, rivalLoadouts: GENERIC_RIVAL_LOADOUTS,
       playerLoadout: field ? L("vulcan-cannon", "timed-charge", "energy-disruptor") : L("precision-rifle", "shock-pulse", "signal-jammer") });
     let n = 0, bad = false, contacts = 0;
     while (!race.vehicles.every((v) => v.finished) && n < 60 * 900) {

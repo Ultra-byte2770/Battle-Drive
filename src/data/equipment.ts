@@ -1,6 +1,6 @@
 /** Data-driven equipment definitions (generic items; manufacturer items arrive in Milestone 5). */
 
-export type EquipmentKind = "tractor" | "boost" | "shield" | "jammer" | "disruptor";
+export type EquipmentKind = "tractor" | "boost" | "shield" | "jammer" | "disruptor" | "grapple" | "decoy" | "phase";
 
 export interface EquipmentDef {
   id: string;
@@ -14,8 +14,12 @@ export interface EquipmentDef {
   cooldown: number;
   /** Effect duration, seconds. */
   duration?: number;
-  /** Boosts: which stat, and by how much (0.2 = +20%). */
-  boost?: { stat: "boostSpeed" | "boostHandling" | "boostAccel"; amount: number };
+  /** Boosts: which stats, and by how much (0.2 = +20%). */
+  boosts?: { stat: "boostSpeed" | "boostHandling" | "boostAccel"; amount: number }[];
+  /** Shields: fraction of knockback that still gets through (default 0.8). */
+  knockbackTaken?: number;
+  /** Grappling Hook: flight speed of the hook, m/s. */
+  hookSpeed?: number;
   /** Shield durability. */
   shieldHp?: number;
   /** Reach in metres (tractor range, jammer radius, disruptor range). */
@@ -32,7 +36,7 @@ export interface EquipmentDef {
 }
 
 /** Equipment that keeps its own target lock (shown with a cyan marker). */
-export const isTargeted = (e: EquipmentDef): boolean => e.kind === "tractor" || e.kind === "disruptor";
+export const isTargeted = (e: EquipmentDef): boolean => e.kind === "tractor" || e.kind === "disruptor" || e.kind === "grapple";
 
 const DEG = Math.PI / 180;
 
@@ -44,17 +48,17 @@ export const EQUIPMENT: EquipmentDef[] = [
   },
   {
     id: "overdrive", name: "Overdrive", kind: "boost", manufacturer: null,
-    energy: 20, cooldown: 7, duration: 3, boost: { stat: "boostSpeed", amount: 0.2 },
+    energy: 20, cooldown: 7, duration: 3, boosts: [{ stat: "boostSpeed", amount: 0.2 }],
     blurb: "+20% top speed for 3 s.",
   },
   {
     id: "active-suspension", name: "Active Suspension", kind: "boost", manufacturer: null,
-    energy: 15, cooldown: 6, duration: 4, boost: { stat: "boostHandling", amount: 0.35 },
+    energy: 15, cooldown: 6, duration: 4, boosts: [{ stat: "boostHandling", amount: 0.35 }],
     blurb: "+35% lateral performance for 4 s.",
   },
   {
     id: "dynamic-gearing", name: "Dynamic Gearing", kind: "boost", manufacturer: null,
-    energy: 15, cooldown: 6, duration: 4, boost: { stat: "boostAccel", amount: 0.3 },
+    energy: 15, cooldown: 6, duration: 4, boosts: [{ stat: "boostAccel", amount: 0.3 }],
     blurb: "+30% acceleration for 4 s.",
   },
   {
@@ -72,6 +76,35 @@ export const EQUIPMENT: EquipmentDef[] = [
     energy: 18, cooldown: 5, range: 22, cone: 30 * DEG, drain: 25,
     blurb: "Drains 25 energy and destroys shields.",
   },
+  // ---- Redline Dynamics
+  {
+    id: "boost-core", name: "Boost Core", kind: "boost", manufacturer: "redline",
+    energy: 25, cooldown: 8, duration: 2.5, boosts: [{ stat: "boostSpeed", amount: 0.35 }, { stat: "boostAccel", amount: 0.25 }],
+    blurb: "+35% top speed and +25% acceleration for 2.5 s.",
+  },
+  // ---- Bastion Systems
+  {
+    id: "barrier-grid", name: "Barrier Grid", kind: "shield", manufacturer: "bastion",
+    energy: 25, cooldown: 10, duration: 5, shieldHp: 50, knockbackTaken: 0.4,
+    blurb: "50 shield HP for up to 5 s. Resists knockback.",
+  },
+  // ---- Vantage Industries
+  {
+    id: "grappling-hook", name: "Grappling Hook", kind: "grapple", manufacturer: "vantage",
+    energy: 8, energyPerSecond: 12, cooldown: 6, range: 22, cone: 35 * DEG, pull: 13 * 1.6, safeDistance: 6, hookSpeed: 60,
+    blurb: "Hook that reels harder than a beam. Blocked by shields.",
+  },
+  // ---- Parallax Labs
+  {
+    id: "holo-decoy", name: "Holo Decoy", kind: "decoy", manufacturer: "parallax",
+    energy: 18, cooldown: 9, duration: 5,
+    blurb: "Hologram of your car that draws target locks.",
+  },
+  {
+    id: "phase-shield", name: "Phase Shield", kind: "phase", manufacturer: "parallax",
+    energy: 22, cooldown: 10, duration: 1.5,
+    blurb: "Intangible for 1.5 s. Cannot fire while phased.",
+  },
 ];
 
 export const getEquipment = (id: string): EquipmentDef => {
@@ -88,12 +121,55 @@ export interface Loadout {
 
 export const DEFAULT_LOADOUT: Loadout = { weapons: ["pulse-carbine", "precision-rifle"], equipment: "tractor-beam" };
 
-/** Provisional rival loadouts, each built around a weapon / equipment pairing. */
-export const RIVAL_LOADOUTS: Loadout[] = [
-  { weapons: ["scattergun", "rocket-launcher"], equipment: "tractor-beam" }, // Blitz: reel them in
-  { weapons: ["pulse-carbine", "proximity-mine"], equipment: "standard-barrier" }, // Bulwark: sustained fire behind a shield
-  { weapons: ["railgun", "vulcan-cannon"], equipment: "active-suspension" }, // Cipher: line up the long shot
+/** Generic loadouts (used when a test asks for manufacturer-neutral rivals). */
+export const GENERIC_RIVAL_LOADOUTS: Loadout[] = [
+  { weapons: ["scattergun", "rocket-launcher"], equipment: "tractor-beam" },
+  { weapons: ["pulse-carbine", "proximity-mine"], equipment: "standard-barrier" },
+  { weapons: ["railgun", "vulcan-cannon"], equipment: "active-suspension" },
   { weapons: ["precision-rifle", "shock-pulse"], equipment: "signal-jammer" },
   { weapons: ["vulcan-cannon", "timed-charge"], equipment: "energy-disruptor" },
   { weapons: ["pulse-carbine", "rocket-launcher"], equipment: "overdrive" },
 ];
+
+/**
+ * Provisional rival loadouts by manufacturer. The first entry is the signature build
+ * around that manufacturer's exclusive technology; later entries mix in generic items
+ * so several cars of one make do not all carry the same thing.
+ */
+export const MANUFACTURER_LOADOUTS: Record<string, Loadout[]> = {
+  redline: [
+    { weapons: ["razor-darts", "vector-field"], equipment: "boost-core" },
+    { weapons: ["scattergun", "razor-darts"], equipment: "tractor-beam" },
+    { weapons: ["razor-darts", "proximity-mine"], equipment: "overdrive" },
+    { weapons: ["pulse-carbine", "vector-field"], equipment: "boost-core" },
+  ],
+  bastion: [
+    { weapons: ["pulse-carbine", "emp-pulse"], equipment: "barrier-grid" },
+    { weapons: ["precision-rifle", "sensor-mine"], equipment: "signal-jammer" },
+    { weapons: ["vulcan-cannon", "emp-pulse"], equipment: "barrier-grid" },
+    { weapons: ["railgun", "sensor-mine"], equipment: "energy-disruptor" },
+  ],
+  vantage: [
+    { weapons: ["flamethrower", "spike-strip"], equipment: "grappling-hook" },
+    { weapons: ["scattergun", "oil-slick"], equipment: "grappling-hook" },
+    { weapons: ["snare-lance", "flamethrower"], equipment: "active-suspension" },
+    { weapons: ["snare-lance", "timed-charge"], equipment: "dynamic-gearing" },
+  ],
+  parallax: [
+    { weapons: ["gravity-well", "displacement-pulse"], equipment: "phase-shield" },
+    { weapons: ["railgun", "vulcan-cannon"], equipment: "holo-decoy" },
+    { weapons: ["gravity-well", "pulse-carbine"], equipment: "holo-decoy" },
+    { weapons: ["rocket-launcher", "displacement-pulse"], equipment: "phase-shield" },
+  ],
+};
+
+export const MANUFACTURER_NAMES: Record<string, string> = {
+  redline: "Redline Dynamics",
+  bastion: "Bastion Systems",
+  vantage: "Vantage Industries",
+  parallax: "Parallax Labs",
+};
+
+/** Generic items fit every car; exclusive items fit any car built by that manufacturer. */
+export const isCompatible = (item: { manufacturer: string | null }, carManufacturer: string): boolean =>
+  item.manufacturer === null || item.manufacturer === carManufacturer;

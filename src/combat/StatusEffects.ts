@@ -9,7 +9,8 @@ export type StatusType =
   | "slow" // reduces top speed
   | "snare" // reduces acceleration and lateral handling
   | "tractionLoss"
-  | "jam"; // no target locks, no targeted equipment
+  | "jam" // no target locks, no targeted equipment
+  | "phase"; // intangible (Phase Shield)
 
 interface Effect {
   type: StatusType;

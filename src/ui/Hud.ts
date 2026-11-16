@@ -16,6 +16,12 @@ export function weaponSummary(def: WeaponDef): string {
       return `${def.damage} dmg · ${def.blastRadius} m blast · ${def.energy} en`;
     case "radial":
       return `${def.damage} dmg · ${def.range} m radius · ${def.energy} en`;
+    case "flame":
+      return `${def.damage} dmg/s · ${def.range} m · ${def.energy} en/s`;
+    case "strip":
+      return `${def.damage} dmg · ${def.size! * 2} m wide · ${def.energy} en`;
+    case "slick":
+      return `${def.size} m patch · ${def.energy} en`;
     case "projectile":
       return `${def.damage} dmg · ${def.range} m · ${def.energy} en`;
     default:
@@ -112,7 +118,13 @@ export class Hud {
       const parts: string[] = [];
       const st = c.status;
       if (st.has("jam")) parts.push(`<span class="chip bad">JAMMED ${st.remaining("jam").toFixed(1)}s</span>`);
-      if (c.tractored > 0) parts.push('<span class="chip bad">TRACTOR PULL</span>');
+      if (c.tractored > 0) parts.push('<span class="chip bad">BEING PULLED</span>');
+      if (c.gravity > 0) parts.push('<span class="chip bad">GRAVITY WELL</span>');
+      if (st.has("slow")) parts.push(`<span class="chip bad">SLOWED ${st.remaining("slow").toFixed(1)}s</span>`);
+      if (st.has("snare")) parts.push(`<span class="chip bad">SNARED ${st.remaining("snare").toFixed(1)}s</span>`);
+      if (st.has("tractionLoss")) parts.push('<span class="chip bad">NO GRIP</span>');
+      if (st.has("phase")) parts.push(`<span class="chip good">PHASED ${st.remaining("phase").toFixed(1)}s</span>`);
+      else if (c.ghost) parts.push('<span class="chip good">INTANGIBLE</span>');
       if (st.has("boostSpeed")) parts.push(`<span class="chip good">SPEED +${Math.round(st.strongest("boostSpeed") * 100)}%</span>`);
       if (st.has("boostAccel")) parts.push(`<span class="chip good">ACCEL +${Math.round(st.strongest("boostAccel") * 100)}%</span>`);
       if (st.has("boostHandling")) parts.push(`<span class="chip good">HANDLING +${Math.round(st.strongest("boostHandling") * 100)}%</span>`);
@@ -136,6 +148,7 @@ export class Hud {
       else if (slot.charge) { state = selected ? "RELEASE TO DETONATE" : "ARMED"; cls = "lock"; }
       else if (c.energy < def.energy) { state = "LOW ENERGY"; cls = "bad"; }
       else if (slot.cooldown > 0.05 && def.interval > 0.5) state = slot.cooldown.toFixed(1) + "s";
+      else if (selected && c.flame > 0) { state = "BURNING"; cls = "lock"; }
       else if (!selected || !lockWeapon) state = "READY";
       else if (jammed) { state = "JAMMED"; cls = "bad"; }
       else if (!c.target) state = "NO TARGET";
@@ -162,9 +175,10 @@ export class Hud {
     } else {
       const def = eq.def;
       let state = "", scls = "";
-      const active = eq.engaged || (def.kind === "boost" && c.status.has(def.boost!.stat)) || (def.kind === "shield" && c.shield > 0);
+      const active = eq.engaged || (def.kind === "boost" && c.status.has(def.boosts![0].stat)) || (def.kind === "decoy" && c.decoy !== null) || (def.kind === "phase" && c.status.has("phase")) || eq.hook !== null || (def.kind === "shield" && c.shield > 0);
       if (c.disabled) state = "OFFLINE";
       else if (eq.engaged) { state = "ENGAGED"; scls = "eq"; }
+      else if (eq.hook) { state = "HOOK AWAY"; scls = "eq"; }
       else if (active) { state = "ACTIVE"; scls = "eq"; }
       else if (eq.cooldown > 0.05) state = eq.cooldown.toFixed(1) + "s";
       else if (c.energy < def.energy) { state = "LOW ENERGY"; scls = "bad"; }

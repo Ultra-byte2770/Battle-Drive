@@ -1,4 +1,4 @@
-# Battle Drive — Milestone 4 (Universal Combat)
+# Battle Drive — Milestone 5 (Manufacturer Technology)
 
 Top-down 2D autonomous combat racing. Cars follow the circuit by themselves; you
 control a persistent throttle and your lateral position on the road.
@@ -20,7 +20,7 @@ npm run serve          # serves the prebuilt dist/ at http://localhost:5173/
 npm install            # only installs TypeScript
 npm run build          # tsc -> dist/js, then tools/build.mjs copies assets and writes the standalone file
 npm run serve
-npm test               # headless: racing regression, combat rules, arsenal rules (120+ checks, 32 races)
+npm test               # headless: racing, combat, arsenal and manufacturer-tech suites (48 full races)
 ```
 
 The build is `tsc` plus two small zero-dependency Node scripts (`tools/build.mjs`,
@@ -45,7 +45,50 @@ sources are plain ES modules and will drop into Vite unchanged if you prefer it.
 
 The right-click context menu is suppressed over the game.
 
-## New in Milestone 4
+## New in Milestone 5
+
+**Compatibility.** Exclusive items fit any car built by their manufacturer (the check is on
+the manufacturer, not the model); generic items fit every car. The loadout picker only
+offers what fits the selected car and swaps out anything that stops fitting when you
+change car. Installing an incompatible item is refused by the simulation itself.
+
+| Manufacturer | Weapons | Equipment |
+|---|---|---|
+| Redline Dynamics (Razorvolt) | Razor Darts, Vector Field | Boost Core |
+| Bastion Systems (Aegisfall) | EMP Pulse, Sensor Mine | Barrier Grid |
+| Vantage Industries (Vexridge) | Flamethrower, Snare Lance, Spike Strip, Oil Slick | Grappling Hook |
+| Parallax Labs (Quantumis) | Gravity Well, Displacement Pulse | Holo Decoy, Phase Shield |
+
+- **Razor Darts**: 3 x 7, 35 m, 15 energy, 1.8 s, 0.2 s lock; spread shrinks to a fifth at top speed.
+- **Vector Field**: 10 damage within 8 m plus a sideways shove that grows with your speed.
+- **Boost Core**: +35% top speed and +25% acceleration for 2.5 s; 25 energy, 8 s.
+- **EMP Pulse**: 8 HP, 18 energy, 1.25 s jam within 9 m for 28 energy; destroys shields first.
+- **Sensor Mine**: damages and slows (top speed -30%); ignores Holo Decoys, which do set off ordinary mines.
+- **Barrier Grid**: 50 shield HP for 5 s; lets only 40% of knockback through (Standard Barrier 80%).
+- **Flamethrower**: 20 HP/s to every valid enemy in a 75 degree, 10 m cone for 15 energy/s; no lock.
+- **Snare Lance**: physical projectile; 12 damage and -40% acceleration and handling for 3 s on a direct hit.
+- **Spike Strip**: 5.2 m wide (under a third of the road); 12 damage and poor handling, once per car.
+- **Oil Slick**: no damage; traction -55% while on it and briefly after.
+- **Grappling Hook**: a physical hook that must reach the target; pulls 60% harder than the
+  Tractor Beam, 22 m, 8 + 12/s energy; blocked by shields, and thrown off if the target raises one.
+- **Gravity Well**: projectile that opens a 9 m field for 4 s, dragging opponents toward its centre.
+- **Holo Decoy**: a hologram of your car that breaks existing locks and attracts new ones for
+  5 s; it has no body, cannot be damaged and is not in the race.
+- **Phase Shield**: intangible for 1.5 s: attacks, blasts and cars pass through, hazards do
+  not trigger, barriers still hold; you cannot fire or lock while phased; afterwards the car
+  stays intangible until clear of other cars.
+- **Displacement Pulse**: 4 damage and a strong sideways shove within 9 m.
+
+Stats the design document left open (Vector Field, Sensor Mine, Snare Lance, Spike Strip,
+Oil Slick, Gravity Well, Holo Decoy, Phase Shield cost, Displacement Pulse) are my proposals,
+all in `src/data/weapons.ts` and `src/data/equipment.ts`.
+
+**AI.** Rivals now carry builds around their own manufacturer's technology. They burn only
+while someone is in the cone, drop strips and oil on chasers, do not throw a hook at a
+shielded car, pulse EMP at shields, phase or throw a decoy when under fire, and see through
+a decoy after a delay that depends on difficulty (rookies never do).
+
+## From Milestone 4
 
 - **Disabled cars are intangible** (your request). While disabled a car does not collide
   with other cars, weapon fire passes through it, and it does not trigger mines. It still
@@ -167,27 +210,27 @@ in the design doc are already metres, so they will apply directly.
 
 ## Verified
 
-- `npm run test:arsenal`: 82 rule checks covering intangibility, each new weapon, blast
-  falloff and knockback, every shield rule, the Disruptor, the Tractor Beam example from
-  the design document, boosts, the jammer and the status caps, then eight full AI Battle
-  Races in which every weapon and equipment item the rivals carry was used.
-- `npm run test:combat` (Milestone 3 rules) and `npm run test:sim` (racing) still pass.
-- Headless Chrome on the standalone file: loadout picker, Space equipment, beam held while
-  firing, weapon switch, rocket launch, effects, results; no console errors.
+- `npm run test:tech`: 87 rule checks covering compatibility and every exclusive item, then
+  16 full AI Battle Races (four difficulties, mixed field and three single-make fields) in
+  which every one of the 15 exclusive items was used by the AI and all cars finished.
+- The earlier suites (`test:sim`, `test:combat`, `test:arsenal`) still pass.
+- Headless Chrome on the standalone file: manufacturer filtering in the loadout picker,
+  hook plus Flamethrower held together, effects, results; no console errors.
 
 ## Known limitations
 
 - Tested by simulation and scripted browser runs, not by hand. Handling feel and combat
-  balance are untuned. In AI races the Scattergun + Tractor Beam rival scores the most
-  takedowns, and the Rocket Launcher and Timed Charge are used rarely.
-- Barriers block shots and rockets, so long-range weapons mostly work on straights.
-- Overdrive was not carried by any rival in the automated races, so its AI use is covered
-  only by the rule test, not by a race.
-- AI personalities are still not selectable. Rival loadouts are fixed per grid slot.
-- No self-damage from your own explosions.
-- In the "same car" field all four cars share one colour.
+  balance are untuned. In AI races Boost Core, Dynamic Gearing and the Grappling Hook are
+  used rarely, and the Bastion car scores the most takedowns in mixed fields.
+- Barriers block shots, rockets, lances, hooks and gravity charges.
+- The Holo Decoy is drawn slightly translucent, so an attentive player can tell it apart;
+  target locks cannot.
+- Oil affects every car except the one that dropped it.
+- No self-damage from your own explosions. AI personalities are not selectable.
+- Aero Blades and Jam Pulse (mentioned as later concepts) are not implemented.
+- In single-make fields all four cars share one colour.
 - The player always starts at the back. No audio, saving, rebinding UI, touch or gamepad.
-- Only Neon Circuit. Manufacturer-exclusive items are Milestone 5.
+- Only Neon Circuit.
 
 ## Project layout
 
@@ -205,12 +248,12 @@ src/
   render/    Camera, Renderer, TrackRenderer, Assets
   ui/        Hud.ts, Menu.ts
 public/      index.html, styles.css, assets/cars/*.png, assets/ui/*
-tools/       build.mjs, serve.mjs, sim-test.mjs, combat-test.mjs, arsenal-test.mjs
+tools/       build.mjs, serve.mjs, sim-test.mjs, combat-test.mjs, arsenal-test.mjs, tech-test.mjs
 dist/        prebuilt output + battle-drive-standalone.html
 ```
 
-## Next: Milestone 5 — Manufacturer Technology
+## Next: Milestone 6 — Garage and Progression
 
-Manufacturer-exclusive items with compatibility by manufacturer: Flamethrower, Grappling
-Hook, EMP Pulse, Barrier Grid, Gravity Well, Holo Decoy, Phase Shield, Spike Strip, Oil
-Slick and the rest of the Redline, Bastion, Vantage and Parallax ranges.
+Vehicle selection in a garage, shop, permanent inventory, five saved presets per car,
+equipment and vehicle upgrades (Level 1-5), credits and race rewards, and save data with
+export / import.

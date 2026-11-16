@@ -2,7 +2,7 @@ import { clamp } from "../core/math.js";
 import { kmhToMs } from "../core/units.js";
 import { CombatState } from "../combat/CombatState.js";
 import type { CarDef } from "../data/cars.js";
-import { DEFAULT_LOADOUT, getEquipment, Loadout } from "../data/equipment.js";
+import { DEFAULT_LOADOUT, getEquipment, isCompatible, Loadout } from "../data/equipment.js";
 import { getWeapon, WeaponDef } from "../data/weapons.js";
 import { Mods, neutralMods } from "../combat/StatusEffects.js";
 import { newSample, Track } from "../track/Track.js";
@@ -68,6 +68,10 @@ export class Vehicle {
   readonly halfWidth: number;
   driverName: string;
   isPlayer: boolean;
+  /** Holo Decoy: a hologram of `decoyOf`. Not part of the race, cannot be hit, only fools targeting. */
+  isDecoy = false;
+  decoyOf: Vehicle | null = null;
+  decoyLife = 0;
 
   // --- track-space state -------------------------------------------------
   /** Progress along the centreline, 0..track.length. */
@@ -141,16 +145,21 @@ export class Vehicle {
     this.isPlayer = isPlayer;
     const weapons: [WeaponDef, WeaponDef] = [getWeapon(loadout.weapons[0]), getWeapon(loadout.weapons[1])];
     const equipment = loadout.equipment ? getEquipment(loadout.equipment) : null;
+    // Manufacturer-exclusive hardware only fits cars built by that manufacturer (any model of theirs).
+    for (const item of [...weapons, equipment]) {
+      if (item && !isCompatible(item, def.manufacturer)) throw new Error(`${item.name} cannot be installed on ${def.name} (${def.manufacturerName})`);
+    }
+    if (weapons[0] === weapons[1]) throw new Error("The two weapon slots must hold different weapons");
     this.combat = new CombatState(this.stats.maxHealth, this.stats.maxEnergy, weapons, equipment);
   }
 
   /**
    * Intangible cars do not collide with other cars, let ordinary fire pass through and do
    * not trigger hazards. They still follow the road and stay inside the barriers.
-   * True while disabled, and after recovery until the car is clear of other cars.
+   * True while disabled or phased, and afterwards until the car is clear of other cars.
    */
   get intangible(): boolean {
-    return this.combat.disabledTimer > 0 || this.combat.ghost;
+    return this.combat.disabledTimer > 0 || this.combat.ghost || this.combat.status.has("phase");
   }
 
   get lateralVelocity(): number {

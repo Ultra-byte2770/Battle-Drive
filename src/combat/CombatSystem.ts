@@ -1,12 +1,13 @@
 import { clamp, makeRng } from "../core/math.js";
 import { EquipmentDef, isTargeted } from "../data/equipment.js";
 import { COMBAT, needsLock, WeaponDef } from "../data/weapons.js";
+import { Vehicle as VehicleClass } from "../vehicle/Vehicle.js";
 import { bodiesOverlap, CarHit } from "../physics/Collision.js";
 import { Track } from "../track/Track.js";
 import type { Vehicle } from "../vehicle/Vehicle.js";
 import type { WallHit } from "../vehicle/VehiclePhysics.js";
 import { EquipmentSlot, WeaponSlot } from "./CombatState.js";
-import type { Hazard, Projectile } from "./Entities.js";
+import type { Field, Hazard, Projectile } from "./Entities.js";
 import { castPiercingRay, castRay, findTargets, isValidTarget, isVulnerable, rayVehicle, roadExitDistance } from "./Targeting.js";
 
 export interface ShotEvent {
@@ -20,7 +21,7 @@ export interface ShotEvent {
   blocked: boolean;
 }
 
-export type PulseKind = "shock" | "jam" | "explosion";
+export type PulseKind = "shock" | "jam" | "explosion" | "emp" | "vector" | "displace";
 
 export interface CombatEvents {
   shots: ShotEvent[];
@@ -57,7 +58,18 @@ export class CombatSystem {
   };
   readonly projectiles: Projectile[] = [];
   readonly hazards: Hazard[] = [];
+  /** Gravity Well fields. */
+  readonly fields: Field[] = [];
+  /** Holo Decoys: holograms that only exist for targeting systems. */
+  readonly decoys: Vehicle[] = [];
   private rng = makeRng(0xc0ffee);
+  private wasPhased = new Set<Vehicle>();
+
+  /** What a car's targeting systems can see: every other car, plus other drivers' holograms. */
+  private targetables(v: Vehicle): Vehicle[] {
+    if (!this.decoys.length) return this.vehicles;
+    return this.vehicles.concat(this.decoys.filter((d) => d.decoyOf !== v));
+  }
 
   constructor(
     private readonly track: Track,
@@ -78,6 +90,8 @@ export class CombatSystem {
     this.resolveShotsOnHazards();
     this.updateProjectiles(dt);
     this.updateHazards(dt);
+    this.updateFields(dt);
+    this.updateDecoys(dt);
     for (const v of this.vehicles) v.combat.status.apply(v.mods);
   }
 
@@ -90,6 +104,13 @@ export class CombatSystem {
     c.status.step(dt);
     if (c.hitFlash > 0) c.hitFlash -= dt;
     if (c.tractored > 0) c.tractored -= dt;
+    if (c.gravity > 0) c.gravity -= dt;
+    if (c.flame > 0) c.flame -= dt;
+    // When a Phase Shield runs out the car stays intangible until it is clear of other cars.
+    const phased = c.status.has("phase");
+    if (this.wasPhased.has(v) && !phased) c.ghost = true;
+    if (phased) this.wasPhased.add(v);
+    else this.wasPhased.delete(v);
     if (c.protectTimer > 0) c.protectTimer = Math.max(0, c.protectTimer - dt);
     if (c.shield > 0) {
       c.shieldTimer -= dt;
@@ -133,8 +154,11 @@ export class CombatSystem {
     const pressed = held && !eq.wasHeld;
     eq.wasHeld = held;
 
-    if (c.disabled || v.finished) {
+    // Phased (or not yet solid again) cars cannot use offensive targeting equipment.
+    const blocked = c.disabled || v.finished || (v.intangible && isTargeted(def));
+    if (blocked) {
       this.releaseTractor(eq);
+      eq.hook = null;
       eq.target = null;
       eq.lock = 0;
       return;
@@ -144,7 +168,9 @@ export class CombatSystem {
     if (isTargeted(def)) {
       const geo = { range: def.range!, cone: def.cone! };
       const jammed = c.status.has("jam");
-      if (eq.target && (jammed || !isValidTarget(this.track, v, eq.target, geo))) {
+      // An attached hook is a physical tether: it holds at any angle, a little beyond launch range.
+      const keep = def.kind === "grapple" && eq.engaged ? { range: def.range! * 1.2, cone: Math.PI } : geo;
+      if (eq.target && (jammed || !isValidTarget(this.track, v, eq.target, keep))) {
         eq.target = null;
         eq.lock = 0;
         this.releaseTractor(eq); // beam breaks when the target becomes invalid or leaves range
@@ -156,7 +182,7 @@ export class CombatSystem {
       }
       if (!eq.target && !jammed) {
         // Prefer the car the weapon is already aimed at, so beam and gun work together.
-        const list = findTargets(this.track, v, this.vehicles, geo);
+        const list = findTargets(this.track, v, this.targetables(v), geo);
         eq.target = c.target && list.includes(c.target) ? c.target : (list[0] ?? null);
         eq.lock = 0;
       }
@@ -185,7 +211,7 @@ export class CombatSystem {
       case "boost": {
         if (pressed && eq.cooldown <= 0 && c.energy >= def.energy) {
           this.spend(v, eq);
-          c.status.add(def.boost!.stat, def.duration!, def.boost!.amount);
+          for (const b of def.boosts!) c.status.add(b.stat, def.duration!, b.amount);
           this.events.equipment.push({ vehicle: v, def, target: null });
         }
         break;
@@ -195,6 +221,12 @@ export class CombatSystem {
           this.spend(v, eq);
           c.shield = c.shieldMax = def.shieldHp!;
           c.shieldTimer = def.duration!;
+          c.shieldKnockTaken = def.knockbackTaken ?? 0.8;
+          // Raising a shield throws off any Grappling Hook attached to this car.
+          for (const o of this.vehicles) {
+            const oe = o.combat.equip;
+            if (oe && oe.def.kind === "grapple" && oe.engaged && oe.target === v) this.releaseTractor(oe);
+          }
           this.events.equipment.push({ vehicle: v, def, target: null });
         }
         break;
@@ -217,6 +249,28 @@ export class CombatSystem {
           this.spend(v, eq);
           this.events.equipment.push({ vehicle: v, def, target: eq.target });
           this.attack(eq.target, 0, v, { energyDrain: def.drain! });
+        }
+        break;
+      }
+      case "grapple":
+        this.updateGrapple(v, eq, held, pressed, dt);
+        break;
+      case "decoy": {
+        if (pressed && eq.cooldown <= 0 && c.energy >= def.energy) {
+          this.spend(v, eq);
+          this.spawnDecoy(v, def.duration!);
+          this.events.equipment.push({ vehicle: v, def, target: null });
+        }
+        break;
+      }
+      case "phase": {
+        if (pressed && eq.cooldown <= 0 && c.energy >= def.energy) {
+          this.spend(v, eq);
+          c.status.add("phase", def.duration!);
+          // Becoming intangible drops this car's own locks; locks on it break by themselves.
+          c.target = null;
+          c.lock = 0;
+          this.events.equipment.push({ vehicle: v, def, target: null });
         }
         break;
       }
@@ -252,6 +306,7 @@ export class CombatSystem {
     const tvx = target.tx * target.speed - target.ty * target.lateralVelocity, tvy = target.ty * target.speed + target.tx * target.lateralVelocity;
     const closing = ((tvx - uvx) * dx + (tvy - uvy) * dy) / dist;
     const ease = clamp(1 - closing / Math.max(0.5, room * 1.1), 0, 1);
+    if (target.isDecoy) return; // nothing to pull: the energy is simply wasted
     const shield = target.combat.shielded ? 0.5 : 1;
     const j = def.pull! * near * ease * shield * dt;
     target.applyImpulse((dx / dist) * j, (dy / dist) * j);
@@ -259,6 +314,145 @@ export class CombatSystem {
     target.combat.sinceCombat = 0;
     target.combat.sinceAttacked = 0;
     target.combat.lastAttacker = user;
+  }
+
+  /**
+   * Grappling Hook: a physical hook is fired at the target. If it reaches an unshielded
+   * car it attaches and reels with 60% more force than a Tractor Beam; a conventional
+   * shield blocks it completely, and raising a shield later throws it off.
+   */
+  private updateGrapple(v: Vehicle, eq: EquipmentSlot, held: boolean, pressed: boolean, dt: number): void {
+    const c = v.combat;
+    const def = eq.def;
+    if (eq.engaged) {
+      const cost = def.energyPerSecond! * dt;
+      const t = eq.target;
+      if (!held || !t || t.combat.shielded || c.energy < cost) {
+        this.releaseTractor(eq);
+      } else {
+        c.energy -= cost;
+        c.sinceCombat = 0;
+        this.tractorPull(v, t, def, dt);
+      }
+      return;
+    }
+    if (eq.hook) {
+      const h = eq.hook;
+      const step = def.hookSpeed! * dt;
+      let reach = step;
+      let struck: Vehicle | null = null;
+      for (const o of this.vehicles) {
+        if (o === v || o.level !== v.level || o.intangible) continue;
+        const t = rayVehicle(h.x, h.y, h.dx, h.dy, o);
+        if (t <= reach) { reach = t; struck = o; }
+      }
+      const wall = roadExitDistance(this.track, h.x, h.y, h.x + h.dx * reach, h.y + h.dy * reach);
+      if (wall < reach) { reach = wall; struck = null; }
+      h.x += h.dx * reach;
+      h.y += h.dy * reach;
+      h.travelled += reach;
+      if (struck) {
+        eq.hook = null;
+        if (struck.combat.shielded || !isVulnerable(struck)) {
+          // Completely blocked by a conventional shield (or recovery protection).
+          eq.cooldown = def.cooldown;
+          this.events.shieldHits.push(struck);
+        } else {
+          eq.engaged = true;
+          eq.target = struck;
+          struck.combat.sinceCombat = 0;
+          struck.combat.sinceAttacked = 0;
+          struck.combat.lastAttacker = v;
+        }
+      } else if (wall <= reach || h.travelled >= def.range!) {
+        eq.hook = null; // missed
+        eq.cooldown = def.cooldown;
+      }
+      return;
+    }
+    if (pressed && eq.cooldown <= 0 && eq.target && eq.lock >= 0.15 && c.energy >= def.energy) {
+      c.energy -= def.energy;
+      c.sinceCombat = 0;
+      const { x: ox, y: oy } = this.muzzle(v);
+      const angle = this.leadAngle(ox, oy, eq.target, def.hookSpeed!);
+      eq.hook = { x: ox, y: oy, dx: Math.cos(angle), dy: Math.sin(angle), travelled: 0 };
+      this.events.equipment.push({ vehicle: v, def, target: eq.target });
+    }
+  }
+
+  /** Aim direction that would intercept a target moving at its current velocity. */
+  private leadAngle(ox: number, oy: number, target: Vehicle, speed: number): number {
+    const tvx = target.tx * target.speed - target.ty * target.lateralVelocity;
+    const tvy = target.ty * target.speed + target.tx * target.lateralVelocity;
+    let t = Math.hypot(target.x - ox, target.y - oy) / speed;
+    for (let i = 0; i < 2; i++) t = Math.hypot(target.x + tvx * t - ox, target.y + tvy * t - oy) / speed;
+    return Math.atan2(target.y + tvy * t - oy, target.x + tvx * t - ox);
+  }
+
+  /** Holo Decoy: a hologram of the car that keeps driving in its lane and fools ordinary targeting. */
+  private spawnDecoy(v: Vehicle, seconds: number): void {
+    const old = v.combat.decoy;
+    if (old) old.finished = true;
+    const d = new VehicleClass(-1 - this.decoys.length, v.def, v.driverName, false);
+    d.isDecoy = true;
+    d.decoyOf = v;
+    d.decoyLife = seconds;
+    d.speed = v.speed;
+    d.place = v.place;
+    d.place_on(this.track, v.s, v.d);
+    this.decoys.push(d);
+    v.combat.decoy = d;
+    // The hologram scrambles every lock currently held on the real car; systems must reacquire.
+    for (const o of this.vehicles) {
+      if (o === v) continue;
+      const oc = o.combat;
+      if (oc.target === v) { oc.target = null; oc.lock = 0; }
+      if (oc.equip && oc.equip.target === v && !oc.equip.engaged) { oc.equip.target = null; oc.equip.lock = 0; }
+    }
+  }
+
+  private updateDecoys(dt: number): void {
+    for (const d of this.decoys) {
+      d.decoyLife -= dt;
+      d.prevX = d.x;
+      d.prevY = d.y;
+      d.prevHeading = d.heading;
+      const k = this.track.curvatureAt(d.s);
+      d.s = this.track.wrap(d.s + (d.speed * dt) / Math.max(0.35, 1 - d.d * k));
+      d.syncWorld(this.track);
+      if (d.decoyOf) d.place = d.decoyOf.place;
+      if (d.decoyLife <= 0) d.finished = true; // "finished" makes it an invalid target everywhere
+    }
+    for (let i = this.decoys.length - 1; i >= 0; i--) {
+      const d = this.decoys[i];
+      if (!d.finished) continue;
+      if (d.decoyOf && d.decoyOf.combat.decoy === d) d.decoyOf.combat.decoy = null;
+      this.decoys.splice(i, 1);
+    }
+  }
+
+  /** Gravity Well fields drag nearby opponents toward their centre with a real force. */
+  private updateFields(dt: number): void {
+    for (const f of this.fields) {
+      f.life -= dt;
+      for (const v of this.vehicles) {
+        if (v === f.owner || v.level !== f.level || !isVulnerable(v)) continue;
+        const dx = f.x - v.x, dy = f.y - v.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > f.radius || dist < 0.05) continue;
+        // Full pull across the field, easing off right at the centre so cars settle instead of oscillating.
+        const j = f.pull * clamp(dist / 2.5, 0, 1) * dt;
+        v.applyImpulse((dx / dist) * j, (dy / dist) * j);
+        v.combat.gravity = 0.15;
+      }
+    }
+    for (let i = this.fields.length - 1; i >= 0; i--) if (this.fields[i].life <= 0) this.fields.splice(i, 1);
+  }
+
+  /** Apply a weapon's status effect (slow / snare / traction loss). Recovery protection blocks control effects. */
+  private inflict(v: Vehicle, def: WeaponDef): void {
+    if (!def.inflicts || !isVulnerable(v)) return;
+    v.combat.status.add(def.inflicts.type, def.inflicts.seconds, def.inflicts.amount);
   }
 
   /** Jam: lose all target locks and the ability to make new ones for a while. */
@@ -284,7 +478,8 @@ export class CombatSystem {
     // Cooldowns always run, including for the weapon that is not selected.
     for (const slot of c.slots) if (slot.cooldown > 0) slot.cooldown = Math.max(0, slot.cooldown - dt);
 
-    const fire = v.control.fire && !c.disabled && !v.finished;
+    // Intangible cars (phased, or not yet solid again) cannot fire or hold a lock.
+    const fire = v.control.fire && !v.intangible && !v.finished;
     const firePressed = fire && !c.fireWasHeld;
     c.fireWasHeld = fire;
 
@@ -311,6 +506,11 @@ export class CombatSystem {
 
     const slot = c.weapon;
     const def = slot.def;
+    if (v.intangible) {
+      c.target = null;
+      c.lock = 0;
+      return;
+    }
 
     if (needsLock(def)) {
       const jammed = c.status.has("jam");
@@ -321,7 +521,7 @@ export class CombatSystem {
       }
       if (!jammed) {
         if (v.control.cycleTarget) {
-          const list = findTargets(this.track, v, this.vehicles, def);
+          const list = findTargets(this.track, v, this.targetables(v), def);
           if (list.length > 1) {
             const i = c.target ? list.indexOf(c.target) : -1;
             c.target = list[(i + 1) % list.length];
@@ -329,7 +529,7 @@ export class CombatSystem {
           }
         }
         if (!c.target) {
-          const list = findTargets(this.track, v, this.vehicles, def);
+          const list = findTargets(this.track, v, this.targetables(v), def);
           if (list.length) {
             c.target = list[0];
             c.lock = 0;
@@ -349,7 +549,24 @@ export class CombatSystem {
     c.target = null;
     c.lock = 0;
     switch (def.kind) {
+      case "flame": {
+        // Continuous: every valid enemy inside the whole cone burns while the trigger is held.
+        const cost = def.energy * dt;
+        if (fire && c.energy >= cost) {
+          if (firePressed) c.shotsFired++;
+          c.energy -= cost;
+          c.sinceCombat = 0;
+          c.flame = 0.12;
+          const geo = { range: def.range + 1.5, cone: def.cone };
+          for (const o of this.vehicles) {
+            if (isValidTarget(this.track, v, o, geo)) this.attack(o, def.damage * dt, v);
+          }
+        }
+        break;
+      }
       case "mine":
+      case "strip":
+      case "slick":
         if (fire && slot.cooldown <= 0 && c.energy >= def.energy) {
           this.payForShot(v, slot);
           this.deploy(v, def);
@@ -366,12 +583,24 @@ export class CombatSystem {
       case "radial":
         if (firePressed && slot.cooldown <= 0 && c.energy >= def.energy) {
           this.payForShot(v, slot);
-          this.events.pulses.push({ x: v.x, y: v.y, radius: def.range, kind: "shock" });
+          const variant = def.radial ?? "shock";
+          this.events.pulses.push({ x: v.x, y: v.y, radius: def.range, kind: variant });
           let any = false;
           for (const o of this.vehicles) {
             if (o === v || o.level !== v.level || !isVulnerable(o)) continue;
             if (Math.hypot(o.x - v.x, o.y - v.y) > def.range) continue;
-            this.attack(o, def.damage, v);
+            // EMP: an energy attack, so it destroys conventional shields before its damage lands.
+            this.attack(o, def.damage, v, { energyDrain: def.energyDrain });
+            if (def.jam) this.jam(o, def.jam, v);
+            if (def.shove) {
+              // Sideways shove away from the user (toward the middle of the road if exactly in line).
+              const rel = -(o.x - v.x) * v.ty + (o.y - v.y) * v.tx;
+              const side = Math.abs(rel) > 0.3 ? Math.sign(rel) : o.d >= 0 ? -1 : 1;
+              const s = def.shoveSpeedScale ?? 0;
+              const scale = 1 - s + s * 2 * clamp(v.speed / v.stats.topSpeed, 0, 1.2);
+              const j = def.shove * scale * (o.combat.shielded ? o.combat.shieldKnockTaken : 1) * side;
+              o.applyImpulse(-o.ty * j, o.tx * j);
+            }
             any = true;
           }
           if (any) c.shotsHit++;
@@ -399,7 +628,8 @@ export class CombatSystem {
     for (let r = 0; r < def.rays; r++) {
       // Multi-ray weapons fan their rays out evenly; every ray also has its own random error.
       const fan = def.fan && def.rays > 1 ? -def.fan + (2 * def.fan * r) / (def.rays - 1) : 0;
-      const angle = aim + fan + (this.rng() * 2 - 1) * def.spread;
+      const spread = def.spreadAtSpeed !== undefined ? def.spread * (1 - (1 - def.spreadAtSpeed) * clamp(v.speed / v.stats.topSpeed, 0, 1)) : def.spread;
+      const angle = aim + fan + (this.rng() * 2 - 1) * spread;
       if (def.pierce) {
         const res = castPiercingRay(this.track, v, this.vehicles, ox, oy, angle, def.range);
         this.events.shots.push({ shooter: v, weapon: def, x1: ox, y1: oy, x2: res.x, y2: res.y, hit: res.hits[0] ?? null, blocked: res.blocked });
@@ -424,12 +654,8 @@ export class CombatSystem {
   private launchRocket(v: Vehicle, def: WeaponDef, target: Vehicle): void {
     const { x: ox, y: oy } = this.muzzle(v);
     const speed = def.projectileSpeed!;
-    // Lead the target using its current velocity. The rocket then flies straight: it does not home.
-    const tvx = target.tx * target.speed - target.ty * target.lateralVelocity;
-    const tvy = target.ty * target.speed + target.tx * target.lateralVelocity;
-    let t = Math.hypot(target.x - ox, target.y - oy) / speed;
-    for (let i = 0; i < 2; i++) t = Math.hypot(target.x + tvx * t - ox, target.y + tvy * t - oy) / speed;
-    const angle = Math.atan2(target.y + tvy * t - oy, target.x + tvx * t - ox) + (this.rng() * 2 - 1) * def.spread;
+    // Lead the target using its current velocity. The projectile then flies straight: it does not home.
+    const angle = this.leadAngle(ox, oy, target, speed) + (this.rng() * 2 - 1) * def.spread;
     const p: Projectile = { def, owner: v, x: ox, y: oy, prevX: ox, prevY: oy, dx: Math.cos(angle), dy: Math.sin(angle), speed, travelled: 0, level: v.level, dead: false };
     this.projectiles.push(p);
     this.events.launches.push(p);
@@ -444,19 +670,37 @@ export class CombatSystem {
       // Nearest thing along this step: a car body, a barrier, or the end of its range.
       let reach = step;
       let struck = false;
+      let car: Vehicle | null = null;
       for (const v of this.vehicles) {
         if (v === p.owner || v.level !== p.level || v.intangible) continue;
         const t = rayVehicle(p.x, p.y, p.dx, p.dy, v);
-        if (t <= reach) { reach = t; struck = true; }
+        if (t <= reach) { reach = t; struck = true; car = v; }
       }
       const wall = roadExitDistance(this.track, p.x, p.y, p.x + p.dx * reach, p.y + p.dy * reach);
-      if (wall < reach) { reach = wall; struck = true; }
+      if (wall < reach) { reach = wall; struck = true; car = null; }
       p.x += p.dx * reach;
       p.y += p.dy * reach;
       p.travelled += reach;
       if (struck || p.travelled >= p.def.range - 1e-6) {
         p.dead = true;
-        this.explode(p.x, p.y, p.def, p.owner, p.level);
+        switch (p.def.payload ?? "rocket") {
+          case "rocket":
+            this.explode(p.x, p.y, p.def, p.owner, p.level);
+            break;
+          case "snare":
+            // A lance only does anything on a direct hit.
+            if (car) {
+              this.attack(car, p.def.damage, p.owner);
+              this.inflict(car, p.def);
+              p.owner.combat.shotsHit++;
+            }
+            break;
+          case "gravity": {
+            const f = p.def.field!;
+            this.fields.push({ owner: p.owner, x: p.x, y: p.y, radius: f.radius, pull: f.pull, life: f.seconds, max: f.seconds, level: p.level });
+            break;
+          }
+        }
       }
     }
     for (let i = this.projectiles.length - 1; i >= 0; i--) if (this.projectiles[i].dead) this.projectiles.splice(i, 1);
@@ -466,15 +710,20 @@ export class CombatSystem {
   private deploy(v: Vehicle, def: WeaponDef): Hazard {
     // Dropped on the road just behind the car, in its lane.
     const s = this.track.wrap(v.s - (v.halfLength + 1.8));
-    const lim = this.track.halfWidthAt(s) - 0.8;
+    const lim = this.track.halfWidthAt(s) - 0.8 - (def.kind === "strip" || def.kind === "slick" ? def.size! : 0);
     const d = clamp(v.d, -lim, lim);
-    const pos = this.track.toWorld(s, d, { x: 0, y: 0 });
-    const h: Hazard = { def, owner: v, x: pos.x, y: pos.y, s, d, level: this.track.elevationAt(s), age: 0, fuse: null, dead: false };
+    const sm = this.track.sample(s, { x: 0, y: 0, tx: 1, ty: 0, kappa: 0, hw: 0 });
+    const h: Hazard = {
+      def, owner: v, x: sm.x - sm.ty * d, y: sm.y + sm.tx * d, s, d, level: this.track.elevationAt(s), age: 0, fuse: null, dead: false,
+      tx: sm.tx, ty: sm.ty, hit: new Set(),
+    };
     this.hazards.push(h);
     this.events.deploys.push(h);
-    if (def.kind === "mine") {
-      const mine = this.hazards.filter((o) => o.owner === v && o.def.kind === "mine" && !o.dead);
-      if (mine.length > COMBAT.maxMinesPerCar) mine[0].dead = true; // oldest one is retired
+    if (def.kind !== "charge") {
+      // Each car can keep a few of each kind on the road; the oldest is retired.
+      const mine = this.hazards.filter((o) => o.owner === v && o.def.kind === def.kind && !o.dead);
+      const max = def.kind === "mine" ? COMBAT.maxMinesPerCar : 2;
+      if (mine.length > max) mine[0].dead = true;
     }
     return h;
   }
@@ -500,13 +749,32 @@ export class CombatSystem {
         else h.dead = true;
         continue;
       }
-      if (h.def.kind === "mine" && h.age >= h.def.armTime!) {
-        for (const v of this.vehicles) {
-          if (v === h.owner || v.level !== h.level || !isVulnerable(v)) continue;
+      if (h.age < h.def.armTime!) continue;
+      if (h.def.kind === "mine") {
+        // An ordinary mine cannot tell a hologram from a car; a Sensor Mine can.
+        const seen = h.def.seesThroughDecoys ? this.vehicles : this.vehicles.concat(this.decoys);
+        for (const v of seen) {
+          if (v === h.owner || v.decoyOf === h.owner || v.level !== h.level || !isVulnerable(v)) continue;
           if (Math.hypot(v.x - h.x, v.y - h.y) <= h.def.triggerRadius! + v.halfWidth) {
             this.detonate(h);
             break;
           }
+        }
+      } else if (h.def.kind === "strip") {
+        // Spike strip: each opponent that drives across it is hurt once and handles badly for a while.
+        for (const v of this.vehicles) {
+          if (v === h.owner || v.level !== h.level || !isVulnerable(v) || h.hit!.has(v)) continue;
+          if (Math.abs(this.track.delta(h.s, v.s)) < v.halfLength + 0.4 && Math.abs(v.d - h.d) < h.def.size! + v.halfWidth * 0.6) {
+            h.hit!.add(v);
+            this.attack(v, h.def.damage, h.owner);
+            this.inflict(v, h.def);
+          }
+        }
+      } else if (h.def.kind === "slick") {
+        // Oil: no damage, but the tyres lose grip while on it and for a moment after.
+        for (const v of this.vehicles) {
+          if (v === h.owner || v.level !== h.level) continue;
+          if (Math.hypot(v.x - h.x, v.y - h.y) <= h.def.size! + 0.6) this.inflict(v, h.def);
         }
       }
     }
@@ -525,7 +793,7 @@ export class CombatSystem {
     const dx = x2 - x1, dy = y2 - y1;
     const len2 = dx * dx + dy * dy || 1;
     for (const h of this.hazards) {
-      if (h.dead || h.fuse !== null || h.level !== level) continue;
+      if (h.dead || h.fuse !== null || h.level !== level || (h.def.kind !== "mine" && h.def.kind !== "charge")) continue;
       const u = clamp(((h.x - x1) * dx + (h.y - y1) * dy) / len2, 0, 1);
       if (Math.hypot(x1 + dx * u - h.x, y1 + dy * u - h.y) < 0.7) h.fuse = 0;
     }
@@ -548,6 +816,7 @@ export class CombatSystem {
       if (dist > radius) continue;
       const falloff = 1 - (1 - COMBAT.blastEdgeFraction) * (dist / radius);
       this.attack(v, def.damage * falloff, owner);
+      this.inflict(v, def);
 
       const len = Math.hypot(dx, dy);
       let nx = len > 0.01 ? dx / len : -v.ty, ny = len > 0.01 ? dy / len : v.tx;
@@ -561,12 +830,12 @@ export class CombatSystem {
       const jSide = Math.sign(side) * Math.max(0.6, Math.abs(side)) * k;
       nx = v.tx * jAlong - v.ty * jSide;
       ny = v.ty * jAlong + v.tx * jSide;
-      const resist = v.combat.shielded ? 0.6 : 1;
+      const resist = v.combat.shielded ? v.combat.shieldKnockTaken : 1;
       v.applyImpulse(nx * resist, ny * resist);
     }
     // Chain reaction: other hazards caught in the blast go off a moment later.
     for (const h of this.hazards) {
-      if (h.dead || h.fuse !== null || h.level !== level) continue;
+      if (h.dead || h.fuse !== null || h.level !== level || (h.def.kind !== "mine" && h.def.kind !== "charge")) continue;
       if (Math.hypot(h.x - x, h.y - y) <= radius) h.fuse = 0.08;
     }
   }
@@ -578,7 +847,7 @@ export class CombatSystem {
    * whatever is left reaches health. Returns the health actually removed.
    */
   attack(victim: Vehicle, amount: number, attacker: Vehicle | null, opts: AttackOptions = {}): number {
-    if (!this.enabled || !isVulnerable(victim)) return 0; // disabled / protected / finished cars are unaffected
+    if (!this.enabled || victim.isDecoy || !isVulnerable(victim)) return 0; // holograms, disabled / protected / finished cars are unaffected
     const c = victim.combat;
     if (!opts.impact) {
       c.sinceCombat = 0; // even a fully absorbed attack keeps the victim "in combat"
@@ -629,6 +898,7 @@ export class CombatSystem {
       c.lock = 0;
       c.shield = 0;
       c.status.clear();
+      if (c.equip) c.equip.hook = null;
       if (attacker && attacker !== victim) attacker.combat.takedowns++;
       this.events.takedowns.push({ attacker, victim });
     }

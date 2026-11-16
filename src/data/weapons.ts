@@ -7,8 +7,11 @@ export type WeaponCategory = "short" | "medium" | "long" | "deployable" | "aoe" 
  * mine       dropped behind the car, detonates on proximity
  * charge     dropped behind the car, detonates when the trigger is released
  * radial     instant area effect around the car, no target lock
+ * flame      continuous cone: everything inside it burns while the trigger is held
+ * strip      spike strip laid across part of the road behind the car
+ * slick      oil patch dropped behind the car
  */
-export type WeaponKind = "hitscan" | "projectile" | "mine" | "charge" | "radial";
+export type WeaponKind = "hitscan" | "projectile" | "mine" | "charge" | "radial" | "flame" | "strip" | "slick";
 
 export interface WeaponDef {
   id: string;
@@ -51,12 +54,39 @@ export interface WeaponDef {
   armTime?: number;
   /** Mine / charge: seconds before it expires (charge: detonates). */
   lifetime?: number;
+  /** Projectile payload. Default "rocket" (explodes). */
+  payload?: "rocket" | "snare" | "gravity";
+  /** Radial variant. Default "shock" (plain damage). */
+  radial?: "shock" | "emp" | "vector" | "displace";
+  /** Energy removed from each target (EMP). Energy attacks destroy conventional shields. */
+  energyDrain?: number;
+  /** Seconds of jam applied to each target (EMP). */
+  jam?: number;
+  /** Status applied on hit: slow (top speed), snare (acceleration + handling) or tractionLoss. */
+  inflicts?: { type: "slow" | "snare" | "tractionLoss"; amount: number; seconds: number };
+  /** Sideways shove applied to each target (Vector Field, Displacement Pulse). */
+  shove?: number;
+  /** Shove scales with the user's speed: shove * (1 - s + s * 2 * speedFraction). */
+  shoveSpeedScale?: number;
+  /** Spread shrinks with the user's speed, down to this fraction at top speed (Razor Darts). */
+  spreadAtSpeed?: number;
+  /** Mine ignores holographic decoys (Sensor Mine). */
+  seesThroughDecoys?: boolean;
+  /** Damage and energy are per second while held (Flamethrower). */
+  continuous?: boolean;
+  /** Strip half-width across the road / slick radius, metres. */
+  size?: number;
+  /** Gravity Well: field radius, duration and pull. */
+  field?: { radius: number; seconds: number; pull: number };
   tracer: { color: string; width: number; life: number };
   blurb: string;
 }
 
 /** True for weapons that need a target lock before firing. */
 export const needsLock = (w: WeaponDef): boolean => w.kind === "hitscan" || w.kind === "projectile";
+
+/** Weapons that leave something on the road behind the car. */
+export const isDeployable = (w: WeaponDef): boolean => w.kind === "mine" || w.kind === "charge" || w.kind === "strip" || w.kind === "slick";
 
 const DEG = Math.PI / 180;
 
@@ -118,6 +148,77 @@ export const WEAPONS: WeaponDef[] = [
     pierce: true, ignoresShield: true,
     tracer: { color: "#e6c8ff", width: 0.5, life: 0.4 },
     blurb: "Pierces cars and shields. 0.5 s lock.",
+  },
+
+  // ============================ Redline Dynamics: speed, acceleration, kinetic attacks
+  {
+    id: "razor-darts", name: "Razor Darts", category: "medium", kind: "hitscan", manufacturer: "redline",
+    damage: 7, rays: 3, range: 35, energy: 15, interval: 1.8, cone: 12 * DEG, lockTime: 0.2, spread: 2.4 * DEG, spreadAtSpeed: 0.2,
+    tracer: { color: "#ff5a6a", width: 0.14, life: 0.12 },
+    blurb: "Three darts. Far more accurate at high speed.",
+  },
+  {
+    id: "vector-field", name: "Vector Field", category: "aoe", kind: "radial", radial: "vector", manufacturer: "redline",
+    damage: 10, rays: 0, range: 8, energy: 20, interval: 5, cone: 0, lockTime: 0, spread: 0, shove: 5.5, shoveSpeedScale: 0.6,
+    tracer: { color: "#ff5a6a", width: 0, life: 0 },
+    blurb: "Kinetic shockwave. Shoves harder the faster you go.",
+  },
+  // ============================ Bastion Systems: defence, electronic warfare, stability
+  {
+    id: "emp-pulse", name: "EMP Pulse", category: "aoe", kind: "radial", radial: "emp", manufacturer: "bastion",
+    damage: 8, rays: 0, range: 9, energy: 28, interval: 6, cone: 0, lockTime: 0, spread: 0, energyDrain: 18, jam: 1.25,
+    tracer: { color: "#6aa8ff", width: 0, life: 0 },
+    blurb: "8 HP, -18 energy, 1.25 s jam. Destroys shields.",
+  },
+  {
+    id: "sensor-mine", name: "Sensor Mine", category: "deployable", kind: "mine", manufacturer: "bastion",
+    damage: 22, rays: 0, range: 3.5, energy: 14, interval: 5, cone: 0, lockTime: 0, spread: 0,
+    triggerRadius: 3.5, blastRadius: 5, knockback: 4, armTime: 0.5, lifetime: 40, seesThroughDecoys: true,
+    inflicts: { type: "slow", amount: 0.3, seconds: 2.5 },
+    tracer: { color: "#6aa8ff", width: 0, life: 0 },
+    blurb: "Ignores decoys. Damages and slows.",
+  },
+  // ============================ Vantage Industries: interception, close combat, track hazards
+  {
+    id: "flamethrower", name: "Flamethrower", category: "short", kind: "flame", manufacturer: "vantage",
+    damage: 20, rays: 0, range: 10, energy: 15, interval: 0, cone: 37.5 * DEG, lockTime: 0, spread: 0, continuous: true,
+    tracer: { color: "#ff8a2a", width: 0, life: 0 },
+    blurb: "20 HP/s to everything in a 75° cone. No lock.",
+  },
+  {
+    id: "snare-lance", name: "Snare Lance", category: "projectile", kind: "projectile", payload: "snare", manufacturer: "vantage",
+    damage: 12, rays: 0, range: 35, energy: 14, interval: 4, cone: 14 * DEG, lockTime: 0.25, spread: 0.5 * DEG, projectileSpeed: 72,
+    inflicts: { type: "snare", amount: 0.4, seconds: 3 },
+    tracer: { color: "#b6ff1a", width: 0, life: 0 },
+    blurb: "Lance that cuts acceleration and handling.",
+  },
+  {
+    id: "spike-strip", name: "Spike Strip", category: "deployable", kind: "strip", manufacturer: "vantage",
+    damage: 12, rays: 0, range: 2.6, energy: 14, interval: 6, cone: 0, lockTime: 0, spread: 0, size: 2.6, armTime: 0.3, lifetime: 20,
+    inflicts: { type: "snare", amount: 0.35, seconds: 3 },
+    tracer: { color: "#b6ff1a", width: 0, life: 0 },
+    blurb: "5 m strip behind you. Damage, then poor handling.",
+  },
+  {
+    id: "oil-slick", name: "Oil Slick", category: "deployable", kind: "slick", manufacturer: "vantage",
+    damage: 0, rays: 0, range: 3, energy: 12, interval: 6, cone: 0, lockTime: 0, spread: 0, size: 3, armTime: 0.2, lifetime: 15,
+    inflicts: { type: "tractionLoss", amount: 0.55, seconds: 1.2 },
+    tracer: { color: "#b6ff1a", width: 0, life: 0 },
+    blurb: "Slippery patch. Cars slide wide.",
+  },
+  // ============================ Parallax Labs: experimental physics and deception
+  {
+    id: "gravity-well", name: "Gravity Well", category: "projectile", kind: "projectile", payload: "gravity", manufacturer: "parallax",
+    damage: 0, rays: 0, range: 35, energy: 24, interval: 8, cone: 16 * DEG, lockTime: 0.3, spread: 0.5 * DEG, projectileSpeed: 48,
+    field: { radius: 9, seconds: 4, pull: 11 },
+    tracer: { color: "#a23bff", width: 0, life: 0 },
+    blurb: "Opens a field that drags nearby rivals in.",
+  },
+  {
+    id: "displacement-pulse", name: "Displacement Pulse", category: "aoe", kind: "radial", radial: "displace", manufacturer: "parallax",
+    damage: 4, rays: 0, range: 9, energy: 16, interval: 5, cone: 0, lockTime: 0, spread: 0, shove: 7.5,
+    tracer: { color: "#22e6ff", width: 0, life: 0 },
+    blurb: "Shifts everyone nearby sideways. Little damage.",
   },
 ];
 

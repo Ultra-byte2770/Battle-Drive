@@ -1,7 +1,7 @@
 import type { EquipmentDef } from "../data/equipment.js";
 import { COMBAT, WeaponDef } from "../data/weapons.js";
 import type { Vehicle } from "../vehicle/Vehicle.js";
-import type { Hazard } from "./Entities.js";
+import type { Hazard, Hook } from "./Entities.js";
 import { StatusSet } from "./StatusEffects.js";
 
 export class WeaponSlot {
@@ -21,6 +21,8 @@ export class EquipmentSlot {
   lock = 0;
   /** Edge detection so one press gives one activation. */
   wasHeld = false;
+  /** Grappling Hook currently flying toward its target. */
+  hook: Hook | null = null;
   constructor(readonly def: EquipmentDef) {}
 }
 
@@ -35,6 +37,8 @@ export class CombatState {
   shield = 0;
   shieldMax = 0;
   shieldTimer = 0;
+  /** Fraction of knockback the current shield lets through. */
+  shieldKnockTaken = 1;
   /** Seconds since the last actual health damage (drives health regeneration). */
   sinceHealthDamage = 99;
   /** Seconds since attacking, spending equipment energy, or being attacked (drives energy regeneration). */
@@ -48,8 +52,14 @@ export class CombatState {
   protectTimer = 0;
   /** True after recovery until the car no longer overlaps another one: it stays intangible meanwhile. */
   ghost = false;
-  /** > 0 while a Tractor Beam is pulling this car (HUD / effects). */
+  /** > 0 while a Tractor Beam or Grappling Hook is pulling this car (HUD / effects). */
   tractored = 0;
+  /** > 0 while inside a Gravity Well. */
+  gravity = 0;
+  /** > 0 while the Flamethrower is burning (effects). */
+  flame = 0;
+  /** The car's active Holo Decoy, if any. */
+  decoy: Vehicle | null = null;
 
   readonly status = new StatusSet();
 
