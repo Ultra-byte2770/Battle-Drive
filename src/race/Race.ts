@@ -3,6 +3,7 @@ import { Difficulty, DIFFICULTIES, DRIVER_STYLES, RacingAI } from "../ai/RacingA
 import { CombatSystem } from "../combat/CombatSystem.js";
 import { CARS, getCar } from "../data/cars.js";
 import { DEFAULT_LOADOUT, Loadout, MANUFACTURER_LOADOUTS } from "../data/equipment.js";
+import type { CarUpgrades } from "../progression/Economy.js";
 import { getTrack } from "../data/tracks.js";
 import { CarHit, resolveVehicleCollisions } from "../physics/Collision.js";
 import { Track } from "../track/Track.js";
@@ -19,8 +20,14 @@ export interface RaceConfig {
   mode?: GameMode;
   laps: number;
   playerCarId: string;
-  /** The player's two weapons and equipment. */
+  /** The player's two weapons and equipment (with item upgrade levels). */
   playerLoadout?: Loadout;
+  /** The player's vehicle upgrades. */
+  playerUpgrades?: CarUpgrades;
+  /** Vehicle upgrades given to every AI car (default: stock). */
+  rivalUpgrades?: CarUpgrades;
+  /** Upgrade level of every item the AI cars carry (default: 1). */
+  rivalItemLevel?: number;
   /** Loadouts for the AI cars, by grid slot. Default: builds around each car's own manufacturer technology. */
   rivalLoadouts?: Loadout[];
   /** AI decision quality. Default "standard". */
@@ -73,6 +80,8 @@ export class Race {
   standings: Vehicle[] = [];
   fastestLap: { vehicle: Vehicle; time: number; lap: number } | null = null;
   private finishedCount = 0;
+  /** Set once the player's reward for this race has been paid, so it can never be paid twice. */
+  rewarded = false;
   /** Per car: race time at which it passed each timing mark (index = mark number). */
   private marks = new Map<Vehicle, number[]>();
   /** Events produced by the most recent step; consumed by effects / audio / HUD. */
@@ -96,13 +105,16 @@ export class Race {
       builtPerMake.set(def.manufacturer, nth + 1);
       const makeList = MANUFACTURER_LOADOUTS[def.manufacturer];
       const loadout = config.rivalLoadouts ? config.rivalLoadouts[i % config.rivalLoadouts.length] : makeList[nth % makeList.length];
-      const car = new Vehicle(i, def, names[i % names.length], false, loadout);
+      const lvl = config.rivalItemLevel ?? 1;
+      const levels: Record<string, number> = {};
+      for (const id of [...loadout.weapons, ...(loadout.equipment ? [loadout.equipment] : [])]) levels[id] = lvl;
+      const car = new Vehicle(i, def, names[i % names.length], false, { ...loadout, levels }, config.rivalUpgrades);
       this.vehicles.push(car);
       const driver = new RacingAI(car, DRIVER_STYLES[i % DRIVER_STYLES.length], diff);
       this.drivers.set(car, driver);
       this.gunners.set(car, new CombatAI(car, diff, DRIVER_STYLES[i % DRIVER_STYLES.length], driver));
     });
-    this.player = new Vehicle(rivals.length, playerDef, "You", true, config.playerLoadout ?? DEFAULT_LOADOUT);
+    this.player = new Vehicle(rivals.length, playerDef, "You", true, config.playerLoadout ?? DEFAULT_LOADOUT, config.playerUpgrades);
     this.vehicles.push(this.player);
     if (config.autopilot) {
       const driver = new RacingAI(this.player, DRIVER_STYLES[3], diff);

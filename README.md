@@ -1,4 +1,4 @@
-# Battle Drive — Milestone 5 (Manufacturer Technology)
+# Battle Drive — Milestone 6 (Garage and Progression)
 
 Top-down 2D autonomous combat racing. Cars follow the circuit by themselves; you
 control a persistent throttle and your lateral position on the road.
@@ -20,7 +20,7 @@ npm run serve          # serves the prebuilt dist/ at http://localhost:5173/
 npm install            # only installs TypeScript
 npm run build          # tsc -> dist/js, then tools/build.mjs copies assets and writes the standalone file
 npm run serve
-npm test               # headless: racing, combat, arsenal and manufacturer-tech suites (48 full races)
+npm test               # headless: racing, combat, arsenal, manufacturer-tech and progression suites
 ```
 
 The build is `tsc` plus two small zero-dependency Node scripts (`tools/build.mjs`,
@@ -45,7 +45,38 @@ sources are plain ES modules and will drop into Vite unchanged if you prefer it.
 
 The right-click context menu is suppressed over the game.
 
-## New in Milestone 5
+## New in Milestone 6
+
+The game now opens on **Race Preparation** (pick a car, a preset and the race settings) with a
+**Garage** behind it. Progress is saved automatically in the browser.
+
+- **Credits and rewards**: completing a race 100; first / second / third +150 / +100 / +50;
+  +25 per takedown; +20 fastest lap; +30 for never being disabled (Battle Race only). The
+  reward is paid once, when you cross the line, and shown on the results screen.
+- **Starting point**: 500 credits, all four vehicles, and Pulse Carbine, Precision Rifle and
+  Tractor Beam owned.
+- **Shop**: every weapon and equipment item with its price. A purchase is permanent and covers
+  every compatible car: no duplicate copies, no installation fee, no ammunition, no maintenance.
+- **Loadouts**: three slots (two weapons, one equipment). The list shows what is owned, what
+  must be bought, and what only fits another manufacturer. Installing is free.
+- **Vehicle upgrades**: six categories per vehicle, Level 1 to 5, independent for each
+  vehicle. Level 5 gives top speed +12%, acceleration +20%, braking +16%, handling +16%,
+  stability +20%, armor +20%, additive on the Level 1 base. Prices 150 / 300 / 500 / 750.
+- **Item upgrades**: one linear Level 1-5 path per item, applied wherever it is installed.
+  The garage shows the current value, the next value, the exact change and the price.
+- **Presets**: five per car, each storing two weapons and one equipment item; rename,
+  duplicate into another slot, pick one in the garage or on the race preparation screen.
+- **Rival tech** setting: Stock (rivals at Level 1) or Matched (rivals get your vehicle's
+  upgrade levels and your loadout's average item level).
+- **Save data**: automatic local save, export to a file and text, import from either, reset.
+  Imported saves are validated and repaired (unknown items dropped, levels clamped, illegal
+  presets reset) rather than trusted.
+
+Prices, the starter kit, what each item's upgrade improves (weapons: damage +20% at Level 5;
+shields: durability +32%; beams and hooks: pull +24%; timed effects: duration +32%) and the
+upgrade prices for items are my proposals, all in `src/progression/Economy.ts`.
+
+## From Milestone 5
 
 **Compatibility.** Exclusive items fit any car built by their manufacturer (the check is on
 the manufacturer, not the model); generic items fit every car. The loadout picker only
@@ -210,27 +241,26 @@ in the design doc are already metres, so they will apply directly.
 
 ## Verified
 
-- `npm run test:tech`: 87 rule checks covering compatibility and every exclusive item, then
-  16 full AI Battle Races (four difficulties, mixed field and three single-make fields) in
-  which every one of the 15 exclusive items was used by the AI and all cars finished.
-- The earlier suites (`test:sim`, `test:combat`, `test:arsenal`) still pass.
-- Headless Chrome on the standalone file: manufacturer filtering in the loadout picker,
-  hook plus Flamethrower held together, effects, results; no console errors.
+- `npm run test:progress`: 59 checks on ownership, compatibility in the garage, upgrade
+  prices and gains, upgrades reaching the simulated car and weapon, presets, each reward
+  rule, and save / reload / export / import including damaged and tampered saves.
+- The four earlier suites (`test:sim`, `test:combat`, `test:arsenal`, `test:tech`) still pass.
+- Headless Chrome, served build: buy, install, upgrade, rename and duplicate a preset,
+  export, race with the upgraded car, reward paid once, reload restores everything, import
+  rolls back to the exported state; no console errors. Race preparation layout checked at
+  eight window sizes.
 
 ## Known limitations
 
-- Tested by simulation and scripted browser runs, not by hand. Handling feel and combat
-  balance are untuned. In AI races Boost Core, Dynamic Gearing and the Grappling Hook are
-  used rarely, and the Bastion car scores the most takedowns in mixed fields.
+- Tested by simulation and scripted browser runs, not by hand. Handling feel, combat
+  balance and the economy (prices, reward sizes, how long things take to earn) are untuned.
+- Fastest lap is judged when you finish; a rival who beats it afterwards does not take the bonus back.
+- Quitting a race pays nothing. An unfinished race cannot be saved and resumed.
+- The single-file build saves to the browser's storage for local files, which some browsers
+  keep per file path and some clear with private browsing; use Export for a backup.
 - Barriers block shots, rockets, lances, hooks and gravity charges.
-- The Holo Decoy is drawn slightly translucent, so an attentive player can tell it apart;
-  target locks cannot.
-- Oil affects every car except the one that dropped it.
-- No self-damage from your own explosions. AI personalities are not selectable.
-- Aero Blades and Jam Pulse (mentioned as later concepts) are not implemented.
-- In single-make fields all four cars share one colour.
-- The player always starts at the back. No audio, saving, rebinding UI, touch or gamepad.
-- Only Neon Circuit.
+- AI personalities are not selectable. The player always starts at the back.
+- No campaign, tutorial, audio, rebinding UI, touch or gamepad. Only Neon Circuit.
 
 ## Project layout
 
@@ -246,14 +276,14 @@ src/
   combat/    CombatState, Targeting, CombatSystem, StatusEffects, Entities
   input/     Input.ts                      (action bindings)
   render/    Camera, Renderer, TrackRenderer, Assets
-  ui/        Hud.ts, Menu.ts
+  progression/ Economy.ts, Save.ts, Rewards.ts   (prices, upgrades, save data, race rewards)
+  ui/        Hud.ts, Menu.ts, Garage.ts, CarCard.ts
 public/      index.html, styles.css, assets/cars/*.png, assets/ui/*
-tools/       build.mjs, serve.mjs, sim-test.mjs, combat-test.mjs, arsenal-test.mjs, tech-test.mjs
+tools/       build.mjs, serve.mjs, sim-test.mjs, combat-test.mjs, arsenal-test.mjs, tech-test.mjs, progress-test.mjs
 dist/        prebuilt output + battle-drive-standalone.html
 ```
 
-## Next: Milestone 6 — Garage and Progression
+## Next: Milestone 7 — Complete Game Content
 
-Vehicle selection in a garage, shop, permanent inventory, five saved presets per car,
-equipment and vehicle upgrades (Level 1-5), credits and race rewards, and save data with
-export / import.
+The four remaining tracks, Battle / Time Trial / Free Play modes, the campaign with its
+divisions and named rivals, tutorials, the full menu set, audio, and HUD and effects polish.

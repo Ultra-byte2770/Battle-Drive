@@ -1,0 +1,41 @@
+import type { Race } from "../race/Race.js";
+
+/** Race rewards in credits (design document, section 22). */
+export const REWARDS = {
+  complete: 100,
+  place: [150, 100, 50, 0],
+  takedown: 25,
+  fastestLap: 20,
+  noDisablement: 30,
+};
+
+export interface RewardLine {
+  label: string;
+  credits: number;
+}
+
+export interface RaceReward {
+  lines: RewardLine[];
+  total: number;
+}
+
+/**
+ * Work out the player's reward for a finished race. Called once, when the player
+ * crosses the line; the race keeps a flag so it can never be paid twice.
+ */
+export function computeReward(race: Race): RaceReward {
+  const p = race.player;
+  const lines: RewardLine[] = [];
+  if (!p.finished) return { lines, total: 0 };
+  lines.push({ label: "Race completed", credits: REWARDS.complete });
+  const placeBonus = REWARDS.place[p.place - 1] ?? 0;
+  if (placeBonus) lines.push({ label: ["First", "Second", "Third"][p.place - 1] + " place", credits: placeBonus });
+  if (race.combat.enabled) {
+    const td = p.combat.takedowns;
+    if (td) lines.push({ label: `${td} takedown${td > 1 ? "s" : ""}`, credits: td * REWARDS.takedown });
+    if (p.combat.timesDisabled === 0) lines.push({ label: "Never disabled", credits: REWARDS.noDisablement });
+  }
+  // Fastest lap is judged at the moment the player finishes.
+  if (race.fastestLap && race.fastestLap.vehicle === p && race.vehicles.length > 1) lines.push({ label: "Fastest lap", credits: REWARDS.fastestLap });
+  return { lines, total: lines.reduce((a, l) => a + l.credits, 0) };
+}

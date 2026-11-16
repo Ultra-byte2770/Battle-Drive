@@ -1,12 +1,12 @@
-import { formatTime, ordinal } from "../core/math.js";
-import { CARS, CarDef, STAT_BAR_MAX } from "../data/cars.js";
 import type { Difficulty } from "../ai/RacingAI.js";
-import { DEFAULT_LOADOUT, EQUIPMENT, isCompatible, Loadout, MANUFACTURER_NAMES } from "../data/equipment.js";
-import { getCar } from "../data/cars.js";
-import { WEAPONS } from "../data/weapons.js";
+import { formatTime, ordinal } from "../core/math.js";
+import { CARS, getCar } from "../data/cars.js";
+import { MANUFACTURER_NAMES } from "../data/equipment.js";
+import { equipmentAtLevel, getItem, isWeapon, upgradedStats, weaponAtLevel } from "../progression/Economy.js";
+import type { RaceReward } from "../progression/Rewards.js";
+import { PRESETS_PER_CAR, Progress } from "../progression/Save.js";
 import { GameMode, Race } from "../race/Race.js";
-import { weaponSummary } from "./Hud.js";
-import { assetUrl } from "../render/Assets.js";
+import { carCardHtml, itemSummary } from "./CarCard.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -14,178 +14,133 @@ export interface MenuCallbacks {
   onStart(setup: RaceSetup): void;
   onResume(): void;
   onRestart(): void;
+  /** Back to race preparation. */
   onQuit(): void;
+  onGarage(): void;
 }
 
 export type FieldType = "mixed" | "mirror";
+export type RivalTech = "stock" | "matched";
 export interface RaceSetup {
   carId: string;
   laps: number;
   difficulty: Difficulty;
   field: FieldType;
   mode: GameMode;
-  loadout: Loadout;
+  rivalTech: RivalTech;
 }
 
-const STAT_ROWS: { key: keyof CarDef["stats"]; label: string; unit?: string }[] = [
-  { key: "topSpeed", label: "Top speed", unit: "km/h" },
-  { key: "acceleration", label: "Acceleration" },
-  { key: "braking", label: "Braking" },
-  { key: "handling", label: "Handling" },
-  { key: "stability", label: "Stability" },
-  { key: "mass", label: "Mass" },
-  { key: "health", label: "Health" },
-  { key: "energy", label: "Energy" },
-];
+export type ScreenName = "menu" | "garage" | "pause" | "results" | null;
 
-/** Vehicle select, pause and results screens. */
+/** Race preparation, pause and results screens. The garage lives in Garage.ts. */
 export class Menu {
-  private selected = CARS[0].id;
-  private laps = 5;
-  private difficulty: Difficulty = "standard";
-  private field: FieldType = "mixed";
-  private mode: GameMode = "battleRace";
-  private loadout: Loadout = { weapons: [...DEFAULT_LOADOUT.weapons], equipment: DEFAULT_LOADOUT.equipment };
-
-  /** Simple loadout picker until the garage arrives (Milestone 6): every item is available. */
-  private buildLoadout(): void {
-    const w = [$<HTMLSelectElement>("sel-w0"), $<HTMLSelectElement>("sel-w1")];
-    const eq = $<HTMLSelectElement>("sel-eq");
-    const sync = (): void => {
-      // Generic items fit every car; exclusive items only fit cars from their manufacturer.
-      const make = getCar(this.selected).manufacturer;
-      const fits = WEAPONS.filter((d) => isCompatible(d, make));
-      const fitsEq = EQUIPMENT.filter((d) => isCompatible(d, make));
-      for (let i = 0; i < 2; i++) {
-        if (!fits.some((d) => d.id === this.loadout.weapons[i])) {
-          this.loadout.weapons[i] = fits.find((d) => d.id !== this.loadout.weapons[1 - i])!.id;
-        }
-      }
-      if (this.loadout.equipment && !fitsEq.some((d) => d.id === this.loadout.equipment)) this.loadout.equipment = DEFAULT_LOADOUT.equipment;
-      const group = (label: string, items: { id: string; name: string }[]): string =>
-        items.length ? `<optgroup label="${label}">${items.map((d) => `<option value="${d.id}">${d.name}</option>`).join("")}</optgroup>` : "";
-      const exclusive = `${MANUFACTURER_NAMES[make]} exclusive`;
-      const wOpts = group(exclusive, fits.filter((d) => d.manufacturer)) + group("Generic", fits.filter((d) => !d.manufacturer));
-      w[0].innerHTML = w[1].innerHTML = wOpts;
-      eq.innerHTML = `<option value="">None</option>` + group(exclusive, fitsEq.filter((d) => d.manufacturer)) + group("Generic", fitsEq.filter((d) => !d.manufacturer));
-      w[0].value = this.loadout.weapons[0];
-      w[1].value = this.loadout.weapons[1];
-      eq.value = this.loadout.equipment ?? "";
-      $("loadout-note").textContent = `Exclusive ${MANUFACTURER_NAMES[make]} items fit any ${MANUFACTURER_NAMES[make]} car. Generic items fit every car.`;
-      const info = this.loadout.weapons.map((id, i) => {
-        const d = WEAPONS.find((x) => x.id === id)!;
-        const tag = d.manufacturer ? ` <i class="excl">${MANUFACTURER_NAMES[d.manufacturer]}</i>` : "";
-        return `<b>${i + 1}. ${d.name}</b>${tag} ${weaponSummary(d)}${d.interval ? `, ${d.interval}s` : ""}. ${d.blurb}`;
-      });
-      const e = EQUIPMENT.find((x) => x.id === this.loadout.equipment);
-      const etag = e?.manufacturer ? ` <i class="excl">${MANUFACTURER_NAMES[e.manufacturer]}</i>` : "";
-      info.push(e ? `<b>Space. ${e.name}</b>${etag} ${e.energy}${e.energyPerSecond ? " + " + e.energyPerSecond + "/s" : ""} en, ${e.cooldown}s cooldown. ${e.blurb}` : "<b>Space.</b> No equipment.");
-      $("loadout-info").innerHTML = info.join("<br>");
-    };
-    w.forEach((sel, i) =>
-      sel.addEventListener("change", () => {
-        const other = 1 - i;
-        // Two different weapons: picking the one in the other slot swaps them.
-        if (sel.value === this.loadout.weapons[other]) this.loadout.weapons[other] = this.loadout.weapons[i];
-        this.loadout.weapons[i] = sel.value;
-        sync();
-      }),
-    );
-    eq.addEventListener("change", () => {
-      this.loadout.equipment = eq.value || null;
-      sync();
-    });
-    this.syncLoadout = sync;
-    sync();
-  }
-
-  private syncLoadout: () => void = () => {};
-
-  private get setup(): RaceSetup {
-    return { carId: this.selected, laps: this.laps, difficulty: this.difficulty, field: this.field, mode: this.mode, loadout: this.loadout };
-  }
-
-  private segmented(id: string, onPick: (value: string) => void): void {
-    const root = $(id);
-    root.querySelectorAll<HTMLButtonElement>("button").forEach((b) =>
-      b.addEventListener("click", () => {
-        onPick(b.dataset.v!);
-        root.querySelectorAll("button").forEach((o) => o.classList.toggle("on", o === b));
-      }),
-    );
-  }
-
   constructor(
     private readonly cb: MenuCallbacks,
-    failedArt: string[],
+    private readonly progress: Progress,
+    private readonly failedArt: string[],
   ) {
-    const cards = $("car-cards");
-    cards.innerHTML = CARS.map((c) => this.cardHtml(c, failedArt.includes(c.id))).join("");
-    cards.querySelectorAll<HTMLElement>(".car-card").forEach((el) => {
-      el.addEventListener("click", () => this.select(el.dataset.car!));
-      el.addEventListener("dblclick", () => this.cb.onStart(this.setup));
-    });
-    this.select(this.selected);
+    const s = progress.data.settings;
+    this.segmented("lap-options", String(s.laps), (v) => (s.laps = Number(v)));
+    this.segmented("mode-options", s.mode, (v) => (s.mode = v));
+    this.segmented("difficulty-options", s.difficulty, (v) => (s.difficulty = v));
+    this.segmented("field-options", s.field, (v) => (s.field = v));
+    this.segmented("tech-options", s.rivalTech, (v) => (s.rivalTech = v));
 
-    $("lap-options")
-      .querySelectorAll<HTMLButtonElement>("button")
-      .forEach((b) =>
-        b.addEventListener("click", () => {
-          this.laps = Number(b.dataset.laps);
-          $("lap-options")
-            .querySelectorAll("button")
-            .forEach((o) => o.classList.toggle("on", o === b));
-        }),
-      );
-    this.segmented("difficulty-options", (v) => (this.difficulty = v as Difficulty));
-    this.buildLoadout();
-    this.segmented("mode-options", (v) => (this.mode = v as GameMode));
-    this.segmented("field-options", (v) => (this.field = v as FieldType));
+    $("car-cards").addEventListener("click", (e) => {
+      const card = (e.target as HTMLElement).closest<HTMLElement>(".car-card");
+      if (!card) return;
+      progress.selectCar(card.dataset.car!);
+      this.refresh();
+    });
+    $<HTMLSelectElement>("sel-preset").addEventListener("change", (e) => {
+      progress.selectPreset(progress.data.selectedCar, Number((e.target as HTMLSelectElement).value));
+      this.refresh();
+    });
     $("btn-start").addEventListener("click", () => this.cb.onStart(this.setup));
+    $("btn-to-garage").addEventListener("click", () => this.cb.onGarage());
+    $("btn-edit-loadout").addEventListener("click", () => this.cb.onGarage());
     $("btn-resume").addEventListener("click", () => this.cb.onResume());
     $("btn-restart").addEventListener("click", () => this.cb.onRestart());
     $("btn-quit").addEventListener("click", () => this.cb.onQuit());
     $("btn-again").addEventListener("click", () => this.cb.onRestart());
-    $("btn-garage").addEventListener("click", () => this.cb.onQuit());
+    $("btn-setup").addEventListener("click", () => this.cb.onQuit());
+    $("btn-garage").addEventListener("click", () => this.cb.onGarage());
     if (failedArt.length) {
       const warn = $("asset-warning");
       warn.textContent = `Vehicle artwork failed to load for: ${failedArt.join(", ")}. Check the assets/cars folder.`;
       warn.classList.remove("hidden");
     }
+    this.refresh();
   }
 
-  private cardHtml(c: CarDef, artFailed: boolean): string {
-    const bars = STAT_ROWS.map((r) => {
-      const v = c.stats[r.key];
-      const pct = Math.min(100, (v / STAT_BAR_MAX[r.key]) * 100);
-      return `<div class="stat"><span class="k">${r.label}</span><span class="bar"><i style="width:${pct.toFixed(0)}%"></i></span><span class="v">${v}</span></div>`;
-    }).join("");
-    return `
-      <button class="car-card" data-car="${c.id}" style="--c:${c.color};--a:${c.accent}">
-        <div class="head"><span class="nm">${c.name}</span><span class="slashes">//</span></div>
-        <div class="tag">${c.tagline}</div>
-        <div class="art" style="background-image:url('${assetUrl(c.cardArt)}')">
-          ${artFailed ? '<div class="missing">sprite missing</div>' : `<img class="topdown" src="${assetUrl(c.sprite)}" alt="${c.name} top-down sprite">`}
-        </div>
-        <div class="mfr">${c.manufacturerName}</div>
-        <div class="role">${c.role}</div>
-        <div class="stats">${bars}</div>
-      </button>`;
+  private get setup(): RaceSetup {
+    const s = this.progress.data.settings;
+    return {
+      carId: this.progress.data.selectedCar,
+      laps: s.laps,
+      difficulty: s.difficulty as Difficulty,
+      field: s.field as FieldType,
+      mode: s.mode as GameMode,
+      rivalTech: s.rivalTech as RivalTech,
+    };
   }
 
-  private select(id: string): void {
-    this.selected = id;
-    this.syncLoadout(); // a different manufacturer changes which exclusive items fit
-    document.querySelectorAll<HTMLElement>(".car-card").forEach((el) => el.classList.toggle("sel", el.dataset.car === id));
+  private segmented(id: string, initial: string, onPick: (value: string) => void): void {
+    const root = $(id);
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>("button")];
+    const mark = (v: string): void => buttons.forEach((o) => o.classList.toggle("on", o.dataset.v === v));
+    if (buttons.some((b) => b.dataset.v === initial)) mark(initial);
+    buttons.forEach((b) =>
+      b.addEventListener("click", () => {
+        onPick(b.dataset.v!);
+        mark(b.dataset.v!);
+        this.progress.persist(); // race settings are remembered
+      }),
+    );
   }
 
-  showScreen(name: "menu" | "pause" | "results" | null): void {
-    for (const id of ["menu", "pause", "results"]) $(id).classList.toggle("hidden", id !== name);
+  /** Redraw everything that depends on progress: credits, upgraded car stats, the chosen preset. */
+  refresh(): void {
+    const pr = this.progress;
+    const carId = pr.data.selectedCar;
+    $("prep-credits").textContent = pr.data.credits.toLocaleString("en-US");
+    $("car-cards").innerHTML = CARS.map((c) => carCardHtml(c, upgradedStats(c.stats, pr.car(c.id).upgrades), { artFailed: this.failedArt.includes(c.id) })).join("");
+    document.querySelectorAll<HTMLElement>("#car-cards .car-card").forEach((el) => el.classList.toggle("sel", el.dataset.car === carId));
+
+    const car = pr.car(carId);
+    const sel = $<HTMLSelectElement>("sel-preset");
+    sel.innerHTML = car.presets.map((p, i) => `<option value="${i}">${i + 1}. ${escapeHtml(p.name)}</option>`).join("");
+    sel.value = String(car.activePreset);
+    const lo = pr.loadoutFor(carId);
+    const line = (key: string, id: string | null): string => {
+      if (!id) return `<b>${key}</b> No equipment.`;
+      const base = getItem(id);
+      const lvl = lo.levels?.[id] ?? 1;
+      const item = isWeapon(base) ? weaponAtLevel(base, lvl) : equipmentAtLevel(base, lvl);
+      const tag = item.manufacturer ? ` <i class="excl">${MANUFACTURER_NAMES[item.manufacturer]}</i>` : "";
+      return `<b>${key} ${item.name}</b> <i class="lvl">L${lvl}</i>${tag} ${itemSummary(item)}. ${item.blurb}`;
+    };
+    $("loadout-info").innerHTML = [line("1.", lo.weapons[0]), line("2.", lo.weapons[1]), line("Space.", lo.equipment)].join("<br>");
+    $("loadout-note").textContent = `${getCar(carId).name} has ${PRESETS_PER_CAR} presets. Change what is installed, buy and upgrade in the garage.`;
   }
 
-  showResults(race: Race): void {
+  showScreen(name: ScreenName): void {
+    for (const id of ["menu", "garage", "pause", "results"]) $(id).classList.toggle("hidden", id !== name);
+    if (name === "menu") this.refresh();
+  }
+
+  showResults(race: Race, reward: RaceReward | null, credits: number): void {
     const p = race.player;
     $("results-title").textContent = p.place === 1 ? "VICTORY" : `FINISHED ${ordinal(p.place).toUpperCase()}`;
+    const box = $("results-reward");
+    if (reward && reward.total > 0) {
+      box.innerHTML =
+        `<div class="rw-title">CREDITS EARNED</div>` +
+        reward.lines.map((l) => `<div class="rw-line"><span>${l.label}</span><b>+${l.credits}</b></div>`).join("") +
+        `<div class="rw-line total"><span>Total</span><b>+${reward.total}</b></div>` +
+        `<div class="rw-balance">Balance ${credits.toLocaleString("en-US")} credits</div>`;
+      box.classList.remove("hidden");
+    } else box.classList.add("hidden");
     this.refreshResults(race);
     this.showScreen("results");
   }
@@ -231,4 +186,8 @@ export class Menu {
       `<table><tr><th>Lap times</th>${cars.map((v) => `<th style="color:${v.def.color}">${v.isPlayer ? "You" : v.driverName}</th>`).join("")}</tr>${rows}</table>` +
       `<div class="legend">AI: ${race.difficulty.toUpperCase()} · <span style="color:#b6ff1a">green</span> personal best · <span style="color:#d58bff">purple</span> fastest lap of the race</div>`;
   }
+}
+
+export function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }

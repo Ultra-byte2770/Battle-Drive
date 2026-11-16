@@ -5,6 +5,7 @@ import type { CarDef } from "../data/cars.js";
 import { DEFAULT_LOADOUT, getEquipment, isCompatible, Loadout } from "../data/equipment.js";
 import { getWeapon, WeaponDef } from "../data/weapons.js";
 import { Mods, neutralMods } from "../combat/StatusEffects.js";
+import { CarUpgrades, equipmentAtLevel, upgradedStats, weaponAtLevel } from "../progression/Economy.js";
 import { newSample, Track } from "../track/Track.js";
 
 /** What a driver (human or AI) can ask a vehicle to do. Both use exactly this interface. */
@@ -40,8 +41,9 @@ export interface DerivedStats {
   maxEnergy: number;
 }
 
-export function deriveStats(def: CarDef): DerivedStats {
-  const s = def.stats;
+export function deriveStats(def: CarDef, upgrades?: CarUpgrades): DerivedStats {
+  // Upgrades are additive percentages on the Level 1 base values; mass and energy never change.
+  const s = upgradedStats(def.stats, upgrades);
   const stabilityFactor = s.stability / 70;
   return {
     topSpeed: kmhToMs(s.topSpeed),
@@ -135,21 +137,25 @@ export class Vehicle {
   wallSide = 0;
   maxSpeedSeen = 0;
 
-  constructor(id: number, def: CarDef, driverName: string, isPlayer: boolean, loadout: Loadout = DEFAULT_LOADOUT) {
+  constructor(id: number, def: CarDef, driverName: string, isPlayer: boolean, loadout: Loadout = DEFAULT_LOADOUT, upgrades?: CarUpgrades) {
     this.id = id;
     this.def = def;
-    this.stats = deriveStats(def);
+    this.stats = deriveStats(def, upgrades);
     this.halfLength = def.hitbox.length / 2;
     this.halfWidth = def.hitbox.width / 2;
     this.driverName = driverName;
     this.isPlayer = isPlayer;
-    const weapons: [WeaponDef, WeaponDef] = [getWeapon(loadout.weapons[0]), getWeapon(loadout.weapons[1])];
-    const equipment = loadout.equipment ? getEquipment(loadout.equipment) : null;
+    const lv = (id: string): number => loadout.levels?.[id] ?? 1;
+    const weapons: [WeaponDef, WeaponDef] = [
+      weaponAtLevel(getWeapon(loadout.weapons[0]), lv(loadout.weapons[0])),
+      weaponAtLevel(getWeapon(loadout.weapons[1]), lv(loadout.weapons[1])),
+    ];
+    const equipment = loadout.equipment ? equipmentAtLevel(getEquipment(loadout.equipment), lv(loadout.equipment)) : null;
     // Manufacturer-exclusive hardware only fits cars built by that manufacturer (any model of theirs).
     for (const item of [...weapons, equipment]) {
       if (item && !isCompatible(item, def.manufacturer)) throw new Error(`${item.name} cannot be installed on ${def.name} (${def.manufacturerName})`);
     }
-    if (weapons[0] === weapons[1]) throw new Error("The two weapon slots must hold different weapons");
+    if (weapons[0].id === weapons[1].id) throw new Error("The two weapon slots must hold different weapons");
     this.combat = new CombatState(this.stats.maxHealth, this.stats.maxEnergy, weapons, equipment);
   }
 

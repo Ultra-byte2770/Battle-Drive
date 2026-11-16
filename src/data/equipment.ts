@@ -117,6 +117,8 @@ export const getEquipment = (id: string): EquipmentDef => {
 export interface Loadout {
   weapons: [string, string];
   equipment: string | null;
+  /** Upgrade level (1..5) per item id. Missing = Level 1. */
+  levels?: Record<string, number>;
 }
 
 export const DEFAULT_LOADOUT: Loadout = { weapons: ["pulse-carbine", "precision-rifle"], equipment: "tractor-beam" };

@@ -42,7 +42,7 @@ export class Input {
     window.addEventListener("keydown", (e) => {
       const actions = this.codeToActions.get(e.code);
       if (!actions) return;
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
       e.preventDefault();
       if (!e.repeat) for (const a of actions) this.pressed.add(a);
       this.down.add(e.code);

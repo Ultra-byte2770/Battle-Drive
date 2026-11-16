@@ -1,16 +1,18 @@
-import { DEFAULT_LOADOUT } from "../data/equipment.js";
 import { Input } from "../input/Input.js";
 import { Race } from "../race/Race.js";
 import { Assets } from "../render/Assets.js";
 import { Camera } from "../render/Camera.js";
 import { Renderer } from "../render/Renderer.js";
 import { Hud } from "../ui/Hud.js";
+import { computeReward } from "../progression/Rewards.js";
+import { Progress, SaveStorage } from "../progression/Save.js";
+import { Garage } from "../ui/Garage.js";
 import { Menu, RaceSetup } from "../ui/Menu.js";
 import { ControlInput, newControl } from "../vehicle/Vehicle.js";
 import { formatTime, lerp, ordinal } from "./math.js";
 import { GameLoop } from "./GameLoop.js";
 
-type Screen = "menu" | "race" | "paused" | "results";
+type Screen = "menu" | "garage" | "race" | "paused" | "results";
 
 /** Top-level state machine: menu -> race (countdown / racing) -> results, with pause. */
 export class Game {
@@ -19,10 +21,12 @@ export class Game {
   readonly camera = new Camera();
   readonly hud = new Hud();
   readonly menu: Menu;
+  readonly garage: Garage;
+  readonly progress: Progress;
   private loop: GameLoop;
   race: Race | null = null;
   screen: Screen = "menu";
-  private lastSetup: RaceSetup = { carId: "razorvolt", laps: 5, difficulty: "standard", field: "mixed", mode: "battleRace", loadout: DEFAULT_LOADOUT };
+  private lastSetup: RaceSetup | null = null;
   private playerControl: ControlInput = newControl();
   private autopilot: boolean;
   private resultsRefresh = 0;
@@ -32,19 +36,33 @@ export class Game {
     this.autopilot = new URLSearchParams(location.search).has("autopilot");
     this.input = new Input(canvas);
     this.renderer = new Renderer(canvas, assets);
+    // Progress lives in browser storage. Some embedded contexts forbid it: then play still works, unsaved.
+    let storage: SaveStorage | null = null;
+    try {
+      const probe = "__bd_probe__";
+      window.localStorage.setItem(probe, "1");
+      window.localStorage.removeItem(probe);
+      storage = window.localStorage;
+    } catch {
+      storage = null;
+    }
+    this.progress = new Progress(storage);
     this.menu = new Menu(
       {
         onStart: (setup) => this.startRace(setup),
         onResume: () => this.setPaused(false),
-        onRestart: () => this.startRace(this.lastSetup),
+        onRestart: () => this.lastSetup && this.startRace(this.lastSetup),
         onQuit: () => this.toMenu(),
+        onGarage: () => this.toGarage(),
       },
+      this.progress,
       assets.failed,
     );
+    this.garage = new Garage(this.progress, () => this.toMenu(), storage !== null);
     this.loop = new GameLoop(
       (dt) => this.step(dt),
       (alpha, frameDt) => this.render(alpha, frameDt),
-      () => this.screen === "paused" || this.screen === "menu",
+      () => this.screen === "paused" || this.screen === "menu" || this.screen === "garage",
     );
 
     // Pause automatically when the tab or window loses focus.
@@ -63,13 +81,22 @@ export class Game {
 
   startRace(setup: RaceSetup): void {
     this.lastSetup = setup;
+    const loadout = this.progress.loadoutFor(setup.carId);
+    const upgrades = this.progress.car(setup.carId).upgrades;
+    const lv = Object.values(loadout.levels ?? {});
+    const avgLevel = lv.length ? lv.reduce((a, b) => a + b, 0) / lv.length : 1;
     this.race = new Race({
       trackId: "neon-circuit",
       laps: setup.laps,
       playerCarId: setup.carId,
       difficulty: setup.difficulty,
       mode: setup.mode,
-      playerLoadout: setup.loadout,
+      // The car goes racing with its active preset, item levels and vehicle upgrades.
+      playerLoadout: loadout,
+      playerUpgrades: upgrades,
+      // "Matched" rivals get the same vehicle upgrade levels and the average item level of the player's loadout.
+      rivalUpgrades: setup.rivalTech === "matched" ? upgrades : undefined,
+      rivalItemLevel: setup.rivalTech === "matched" ? Math.round(avgLevel) : 1,
       opponentCarIds: setup.field === "mirror" ? [setup.carId, setup.carId, setup.carId] : undefined,
       autopilot: this.autopilot,
     });
@@ -84,8 +111,17 @@ export class Game {
 
   toMenu(): void {
     this.screen = "menu";
+    this.race = null;
     this.hud.show(false);
     this.menu.showScreen("menu");
+  }
+
+  toGarage(): void {
+    this.screen = "garage";
+    this.race = null;
+    this.hud.show(false);
+    this.menu.showScreen("garage");
+    this.garage.open();
   }
 
   setPaused(paused: boolean): void {
@@ -150,8 +186,20 @@ export class Game {
       else if (o.on.isPlayer) this.hud.flash(`${o.by.driverName.toUpperCase()} PASSED YOU  ·  ${ordinal(o.on.place).toUpperCase()}`, 1.8);
     }
     if (!wasFinished && race.state === "finished") {
+      // Finalise the event: pay the reward exactly once, then save.
+      let reward = null;
+      if (!race.rewarded && race.player.finished && !this.autopilot) {
+        race.rewarded = true;
+        reward = computeReward(race);
+        this.progress.addCredits(reward.total);
+        const st = this.progress.data.stats;
+        st.races++;
+        if (race.player.place === 1) st.wins++;
+        st.takedowns += race.player.combat.takedowns;
+        this.progress.persist();
+      }
       this.screen = "results";
-      this.menu.showResults(race);
+      this.menu.showResults(race, reward, this.progress.data.credits);
     }
   }
 
@@ -173,7 +221,7 @@ export class Game {
       if (wheel) this.camera.zoomBy(wheel);
     }
 
-    const paused = this.screen === "paused" || this.screen === "menu";
+    const paused = this.screen === "paused" || this.screen === "menu" || this.screen === "garage";
     const a = paused ? 1 : alpha;
     const p = race.player;
     const px = lerp(p.prevX, p.x, a), py = lerp(p.prevY, p.y, a);

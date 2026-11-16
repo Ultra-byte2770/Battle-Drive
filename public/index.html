@@ -63,22 +63,24 @@
   <!-- ===== Vehicle select ===== -->
   <div id="menu" class="screen hidden">
     <header>
-      <div class="logo"><span class="mark"></span>BATTLE DRIVE <em>//</em> <span class="sub">SELECT VEHICLE</span></div>
-      <div class="strap">NEON CIRCUIT · 650 M · RACE VS 3 AI · MILESTONE 5 MANUFACTURER TECHNOLOGY</div>
+      <div class="hrow">
+        <div class="logo"><span class="mark"></span>BATTLE DRIVE <em>//</em> <span class="sub">RACE PREPARATION</span></div>
+        <div class="wallet"><span class="cr"><b id="prep-credits">0</b> credits</span><button id="btn-to-garage" class="ghost">GARAGE</button></div>
+      </div>
+      <div class="strap">NEON CIRCUIT · 650 M · RACE VS 3 AI · MILESTONE 6 GARAGE AND PROGRESSION</div>
     </header>
     <div id="asset-warning" class="hidden"></div>
     <div id="car-cards"></div>
     <div id="loadout">
       <span class="lbl">LOADOUT</span>
-      <label>Weapon 1<select id="sel-w0"></select></label>
-      <label>Weapon 2<select id="sel-w1"></select></label>
-      <label>Equipment<select id="sel-eq"></select></label>
+      <label>Preset<select id="sel-preset"></select></label>
+      <button id="btn-edit-loadout" class="ghost small">EDIT IN GARAGE</button>
       <div id="loadout-info"></div>
       <div id="loadout-note"></div>
     </div>
     <footer>
       <div class="laps"><span>LAPS</span>
-        <div id="lap-options"><button data-laps="3">3</button><button data-laps="5" class="on">5</button><button data-laps="7">7</button></div>
+        <div id="lap-options"><button data-v="3">3</button><button data-v="5" class="on">5</button><button data-v="7">7</button></div>
       </div>
       <div class="laps"><span>MODE</span>
         <div id="mode-options" class="seg"><button data-v="battleRace" class="on" title="Weapons and damage enabled">Battle Race</button><button data-v="race" title="No weapons, no health damage">Race</button></div>
@@ -89,11 +91,28 @@
       <div class="laps"><span>RIVALS</span>
         <div id="field-options" class="seg"><button data-v="mixed" class="on" title="The three cars you did not pick">Other three cars</button><button data-v="mirror" title="Three copies of your own car: equal machinery">Same car as you</button></div>
       </div>
+      <div class="laps"><span>RIVAL TECH</span>
+        <div id="tech-options" class="seg"><button data-v="stock" class="on" title="Rival cars and items are Level 1">Stock</button><button data-v="matched" title="Rivals get the same upgrade levels as your car and loadout">Matched to mine</button></div>
+      </div>
       <div class="controls">
         <b>W/S</b> throttle · <b>A/D</b> lane · <b>LMB</b>/J fire · <b>RMB</b>/K swap · <b>Space</b> equipment · <b>F</b> target
       </div>
       <button id="btn-start" class="cta">START RACE</button>
     </footer>
+  </div>
+
+  <!-- ===== Garage ===== -->
+  <div id="garage" class="screen hidden">
+    <header>
+      <div class="hrow">
+        <div class="logo"><span class="mark"></span>BATTLE DRIVE <em>//</em> <span class="sub">GARAGE</span></div>
+        <div class="wallet"><span class="cr"><b id="garage-credits">0</b> credits</span><button id="btn-garage-back" class="cta small">RACE</button></div>
+      </div>
+    </header>
+    <div id="garage-cars"></div>
+    <nav id="garage-tabs"></nav>
+    <div id="garage-message" role="status"></div>
+    <div id="garage-body"></div>
   </div>
 
   <!-- ===== Pause ===== -->
@@ -103,7 +122,7 @@
       <p>The whole simulation is frozen.</p>
       <button id="btn-resume" class="cta">RESUME</button>
       <button id="btn-restart" class="ghost">RESTART RACE</button>
-      <button id="btn-quit" class="ghost">CHANGE VEHICLE</button>
+      <button id="btn-quit" class="ghost">QUIT TO RACE SETUP</button>
     </div>
   </div>
 
@@ -111,11 +130,13 @@
   <div id="results" class="screen overlay hidden">
     <div class="box wide">
       <h2 id="results-title">FINISHED</h2>
+      <div id="results-reward" class="hidden"></div>
       <div id="results-table"></div>
       <div id="results-laps"></div>
       <div class="row-btns">
         <button id="btn-again" class="cta">RACE AGAIN</button>
-        <button id="btn-garage" class="ghost">CHANGE VEHICLE</button>
+        <button id="btn-garage" class="ghost">GARAGE</button>
+        <button id="btn-setup" class="ghost">RACE SETUP</button>
       </div>
     </div>
   </div>

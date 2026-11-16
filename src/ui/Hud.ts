@@ -8,7 +8,10 @@ import { CameraMode } from "../render/Camera.js";
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 /** One-line description of a weapon's numbers, by kind. */
-export function weaponSummary(def: WeaponDef): string {
+export function weaponSummary(source: WeaponDef): string {
+  // Upgraded items have fractional numbers: show at most one decimal.
+  const r = (n: number): number => Math.round(n * 10) / 10;
+  const def = { ...source, damage: r(source.damage) };
   switch (def.kind) {
     case "mine":
       return `${def.damage} dmg · ${def.triggerRadius} m trigger · ${def.energy} en`;

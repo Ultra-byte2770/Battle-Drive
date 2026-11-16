@@ -1,7 +1,7 @@
 {
   "name": "battle-drive",
-  "version": "0.5.0",
-  "description": "Battle Drive - top-down autonomous combat racing (Milestone 5: manufacturer technology)",
+  "version": "0.6.0",
+  "description": "Battle Drive - top-down autonomous combat racing (Milestone 6: garage and progression)",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,7 +13,8 @@
     "test:combat": "node tools/combat-test.mjs",
     "test:arsenal": "node tools/arsenal-test.mjs",
     "test:tech": "node tools/tech-test.mjs",
-    "test": "node tools/sim-test.mjs && node tools/combat-test.mjs && node tools/arsenal-test.mjs && node tools/tech-test.mjs"
+    "test:progress": "node tools/progress-test.mjs",
+    "test": "node tools/sim-test.mjs && node tools/combat-test.mjs && node tools/arsenal-test.mjs && node tools/tech-test.mjs && node tools/progress-test.mjs"
   },
   "devDependencies": {
     "typescript": ">=5.4"
