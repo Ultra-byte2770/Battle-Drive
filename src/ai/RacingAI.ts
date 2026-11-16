@@ -42,6 +42,8 @@ export interface DifficultyDef {
   energyResume: number;
   /** Seconds of aiming at a Holo Decoy before the driver realises and looks elsewhere. */
   decoySense: number;
+  /** Personality: raise defensive equipment below this health fraction when under fire (default 0.8). */
+  shieldBelow?: number;
 }
 
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
@@ -101,6 +103,8 @@ export class RacingAI {
   private defendTarget: number | null = null;
   /** Lane requested by the combat controller to line up a shot (used only on straights with no traffic issue). */
   tacticalLane: number | null = null;
+  /** Optional cap on the speed the driver aims for, m/s (tutorial drivers holding station). */
+  speedLimit: number | null = null;
 
   constructor(
     readonly vehicle: Vehicle,
@@ -228,6 +232,7 @@ export class RacingAI {
       desiredD = this.defendTarget;
     }
 
+    if (this.speedLimit !== null && this.speedLimit < allowed) allowed = this.speedLimit;
     desiredD = clamp(desiredD, -laneLimit, laneLimit);
     // Smooth the plan so the car does not twitch between lanes.
     this.targetD += clamp(desiredD - this.targetD, -9 * dt, 9 * dt);

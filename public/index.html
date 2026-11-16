@@ -15,7 +15,8 @@
   <div id="hud" class="hidden">
     <div class="panel tl">
       <div class="pos"><span id="hud-pos">1st</span><small id="hud-pos-total">/ 4</small></div>
-      <div class="kv"><span>LAP</span><b id="hud-lap">1 / 5</b></div>
+      <div class="kv"><span id="hud-lap-label">LAP</span><b id="hud-lap">1 / 5</b></div>
+      <div class="kv hidden" id="hud-goal-row"><span id="hud-goal-label">TARGET</span><b id="hud-goal"></b></div>
       <div class="kv"><span>TIME</span><b id="hud-time">0:00.000</b></div>
       <div class="kv dim"><span>LAST</span><b id="hud-last">--:--.---</b></div>
       <div class="kv dim"><span>BEST</span><b id="hud-best">--:--.---</b></div>
@@ -51,6 +52,12 @@
       <div class="slot equip" id="hud-equip"><div class="tag">EQUIPMENT</div><div class="body"></div></div>
     </div>
     <div id="hud-feed"></div>
+    <div id="lesson" class="hidden">
+      <div class="lt"><span id="lesson-title"></span><span id="lesson-count"></span></div>
+      <div id="lesson-text"></div>
+      <div id="lesson-keys"></div>
+      <div id="lesson-done" class="hidden"><b>LESSON COMPLETE</b><div class="row-btns"><button id="btn-lesson-next" class="cta small">NEXT LESSON</button><button id="btn-lesson-list" class="ghost small">ALL LESSONS</button></div></div>
+    </div>
     <div id="hud-banner"></div>
     <div id="lights" class="off"><i></i><i></i><i></i></div>
     <div id="countdown"></div>
@@ -60,14 +67,61 @@
     </div>
   </div>
 
-  <!-- ===== Vehicle select ===== -->
+  <!-- ===== Main menu ===== -->
+  <div id="main" class="screen hidden">
+    <div class="main-art" id="main-art"></div>
+    <div class="main-inner">
+      <div class="logo big"><span class="mark"></span>BATTLE DRIVE <em>//</em></div>
+      <div class="strap">NEXT-GEN AUTONOMOUS COMBAT SUPERCARS · RACE · DISRUPT · ELIMINATE</div>
+      <nav id="main-buttons">
+        <button data-go="campaign" class="mm"><b>Campaign</b><small id="main-campaign-note"></small></button>
+        <button data-go="freePlay" class="mm"><b>Free Play</b><small>Any track, mode and field</small></button>
+        <button data-go="garage" class="mm"><b>Garage</b><small><span id="main-credits">0</span> credits</small></button>
+        <button data-go="tutorial" class="mm"><b>Tutorial</b><small id="main-tutorial-note"></small></button>
+        <button data-go="settings" class="mm"><b>Settings</b><small>Audio, display and controls</small></button>
+      </nav>
+      <div id="main-stats" class="main-stats"></div>
+      <div class="main-foot">W/S throttle · A/D lane · Left mouse fire · Right mouse switch weapon · Space equipment · F target · C camera · Esc pause</div>
+    </div>
+  </div>
+
+  <!-- ===== Campaign ===== -->
+  <div id="campaign" class="screen page hidden">
+    <header><div class="hrow">
+      <div class="logo"><span class="mark"></span>BATTLE DRIVE <em>//</em> <span class="sub">CAMPAIGN</span></div>
+      <div class="wallet"><span class="cr"><b id="campaign-credits">0</b> credits</span><button class="ghost" data-back>MAIN MENU</button></div>
+    </div></header>
+    <p class="hint">Four divisions. Clear three events in a division to open the next. Each event pays a one-time bonus on its first clear; replays pay ordinary race rewards.</p>
+    <div id="campaign-body"></div>
+  </div>
+
+  <!-- ===== Tutorial ===== -->
+  <div id="tutorial" class="screen page hidden">
+    <header><div class="hrow">
+      <div class="logo"><span class="mark"></span>BATTLE DRIVE <em>//</em> <span class="sub">TUTORIAL</span></div>
+      <div class="wallet"><button class="ghost" data-back>MAIN MENU</button></div>
+    </div></header>
+    <p class="hint">Each lesson is a real race with the real rules; the steps tick off when you have actually done them. Lessons are optional and can be replayed. You drive your selected car (<b id="tutorial-car"></b>); lessons 3 to 6 lend you the equipment they teach. Tutorials pay no credits.</p>
+    <div id="tutorial-body"></div>
+  </div>
+
+  <!-- ===== Settings ===== -->
+  <div id="settings" class="screen page hidden">
+    <header><div class="hrow">
+      <div class="logo"><span class="mark"></span>BATTLE DRIVE <em>//</em> <span class="sub">SETTINGS</span></div>
+      <div class="wallet"><button class="ghost" data-back>DONE</button></div>
+    </div></header>
+    <div id="settings-body"></div>
+  </div>
+
+  <!-- ===== Race preparation ===== -->
   <div id="menu" class="screen hidden">
     <header>
       <div class="hrow">
-        <div class="logo"><span class="mark"></span>BATTLE DRIVE <em>//</em> <span class="sub">RACE PREPARATION</span></div>
-        <div class="wallet"><span class="cr"><b id="prep-credits">0</b> credits</span><button id="btn-to-garage" class="ghost">GARAGE</button></div>
+        <div class="logo"><span class="mark"></span>BATTLE DRIVE <em>//</em> <span class="sub" id="prep-title">FREE PLAY</span></div>
+        <div class="wallet"><span class="cr"><b id="prep-credits">0</b> credits</span><button id="btn-to-garage" class="ghost">GARAGE</button><button id="btn-prep-back" class="ghost">BACK</button></div>
       </div>
-      <div class="strap">NEON CIRCUIT · 650 M · RACE VS 3 AI · MILESTONE 6 GARAGE AND PROGRESSION</div>
+      <div class="strap" id="prep-strap"></div>
     </header>
     <div id="asset-warning" class="hidden"></div>
     <div id="car-cards"></div>
@@ -78,22 +132,32 @@
       <div id="loadout-info"></div>
       <div id="loadout-note"></div>
     </div>
-    <footer>
-      <div class="laps"><span>LAPS</span>
-        <div id="lap-options"><button data-v="3">3</button><button data-v="5" class="on">5</button><button data-v="7">7</button></div>
-      </div>
+    <div id="prep-event" class="hidden"></div>
+    <div id="prep-settings">
+      <div class="laps wide"><span>TRACK</span><div id="track-options" class="seg"></div></div>
       <div class="laps"><span>MODE</span>
-        <div id="mode-options" class="seg"><button data-v="battleRace" class="on" title="Weapons and damage enabled">Battle Race</button><button data-v="race" title="No weapons, no health damage">Race</button></div>
+        <div id="mode-options" class="seg"><button data-v="battleRace" class="on" title="First to finish the laps; weapons on">Battle Race</button><button data-v="race" title="No weapons, no health damage">Race</button><button data-v="battle" title="First to 10 takedowns, or the best score after 5 minutes">Battle</button><button data-v="timeTrial" title="Solo against the clock">Time Trial</button></div>
+      </div>
+      <div class="laps"><span>LAPS</span>
+        <div id="lap-options" class="seg"><button data-v="1">1</button><button data-v="3">3</button><button data-v="5" class="on">5</button><button data-v="7">7</button><button data-v="10">10</button></div>
       </div>
       <div class="laps"><span>AI</span>
         <div id="difficulty-options" class="seg"><button data-v="rookie">Rookie</button><button data-v="standard" class="on">Standard</button><button data-v="expert">Expert</button><button data-v="master">Master</button></div>
       </div>
-      <div class="laps"><span>RIVALS</span>
-        <div id="field-options" class="seg"><button data-v="mixed" class="on" title="The three cars you did not pick">Other three cars</button><button data-v="mirror" title="Three copies of your own car: equal machinery">Same car as you</button></div>
+      <div class="laps"><span>OPPONENTS</span>
+        <div id="opp-options" class="seg"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3" class="on">3</button><button data-v="4">4</button><button data-v="5">5</button></div>
+      </div>
+      <div class="laps"><span>FIELD</span>
+        <div id="field-options" class="seg"><button data-v="mixed" class="on" title="The other cars, with their manufacturer loadouts">Other cars</button><button data-v="mirror" title="Copies of your own car: equal machinery">Same car as you</button><button data-v="rivals" title="Blitz, Bulwark, Cipher, Riot, Specter and Vector with their own cars, loadouts and personalities">Named rivals</button></div>
+      </div>
+      <div class="laps"><span>PERSONALITY</span>
+        <div id="pers-options" class="seg"><button data-v="tactical" class="on">Tactical</button><button data-v="defensive">Defensive</button><button data-v="aggressive">Aggressive</button><button data-v="reckless">Reckless</button><button data-v="mixed">Mixed</button></div>
       </div>
       <div class="laps"><span>RIVAL TECH</span>
         <div id="tech-options" class="seg"><button data-v="stock" class="on" title="Rival cars and items are Level 1">Stock</button><button data-v="matched" title="Rivals get the same upgrade levels as your car and loadout">Matched to mine</button></div>
       </div>
+    </div>
+    <footer>
       <div class="controls">
         <b>W/S</b> throttle · <b>A/D</b> lane · <b>LMB</b>/J fire · <b>RMB</b>/K swap · <b>Space</b> equipment · <b>F</b> target
       </div>
@@ -106,7 +170,7 @@
     <header>
       <div class="hrow">
         <div class="logo"><span class="mark"></span>BATTLE DRIVE <em>//</em> <span class="sub">GARAGE</span></div>
-        <div class="wallet"><span class="cr"><b id="garage-credits">0</b> credits</span><button id="btn-garage-back" class="cta small">RACE</button></div>
+        <div class="wallet"><span class="cr"><b id="garage-credits">0</b> credits</span><button id="btn-garage-back" class="ghost">BACK</button></div>
       </div>
     </header>
     <div id="garage-cars"></div>
@@ -122,7 +186,8 @@
       <p>The whole simulation is frozen.</p>
       <button id="btn-resume" class="cta">RESUME</button>
       <button id="btn-restart" class="ghost">RESTART RACE</button>
-      <button id="btn-quit" class="ghost">QUIT TO RACE SETUP</button>
+      <button id="btn-pause-settings" class="ghost">SETTINGS</button>
+      <button id="btn-quit" class="ghost">QUIT</button>
     </div>
   </div>
 
@@ -130,13 +195,15 @@
   <div id="results" class="screen overlay hidden">
     <div class="box wide">
       <h2 id="results-title">FINISHED</h2>
+      <div id="results-event" class="hidden"></div>
       <div id="results-reward" class="hidden"></div>
       <div id="results-table"></div>
       <div id="results-laps"></div>
       <div class="row-btns">
+        <button id="btn-next" class="cta hidden">NEXT</button>
         <button id="btn-again" class="cta">RACE AGAIN</button>
         <button id="btn-garage" class="ghost">GARAGE</button>
-        <button id="btn-setup" class="ghost">RACE SETUP</button>
+        <button id="btn-setup" class="ghost">BACK</button>
       </div>
     </div>
   </div>

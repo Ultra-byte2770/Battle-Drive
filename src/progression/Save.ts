@@ -1,3 +1,4 @@
+import { clearsEvent, DIVISIONS, EVENTS, eventsIn, getEvent } from "../data/campaign.js";
 import { CARS, getCar } from "../data/cars.js";
 import { isCompatible, Loadout } from "../data/equipment.js";
 import {
@@ -27,6 +28,29 @@ export interface RaceSettings {
   mode: string;
   field: string;
   rivalTech: string;
+  track: string;
+  opponents: number;
+  rivalGear: string;
+  personality: string;
+}
+
+export interface Options {
+  /** 0..1 */
+  volume: number;
+  engineVolume: number;
+  /** Camera a race starts with. */
+  camera: string;
+  minimap: boolean;
+  shake: boolean;
+  /** Action -> key / button codes. Empty = defaults. */
+  bindings: Record<string, string[]>;
+}
+
+export interface EventRecord {
+  cleared: boolean;
+  bestPlace: number;
+  bestLap: number;
+  attempts: number;
 }
 
 export interface SaveData {
@@ -40,6 +64,13 @@ export interface SaveData {
   selectedCar: string;
   settings: RaceSettings;
   stats: { races: number; wins: number; takedowns: number; creditsEarned: number };
+  /** Campaign results by event id. */
+  campaign: Record<string, EventRecord>;
+  /** Best Time Trial lap per track: seconds and the car that set it. */
+  records: Record<string, { lap: number; car: string }>;
+  /** Tutorial lessons completed. */
+  lessons: string[];
+  options: Options;
 }
 
 /** Where the save is kept. `localStorage` in the browser; anything with the same two methods in tests. */
@@ -64,8 +95,12 @@ export function newSave(): SaveData {
     itemLevels,
     cars,
     selectedCar: CARS[0].id,
-    settings: { laps: 5, difficulty: "standard", mode: "battleRace", field: "mixed", rivalTech: "stock" },
+    settings: { laps: 5, difficulty: "standard", mode: "battleRace", field: "mixed", rivalTech: "stock", track: "neon-circuit", opponents: 3, rivalGear: "manufacturer", personality: "tactical" },
     stats: { races: 0, wins: 0, takedowns: 0, creditsEarned: 0 },
+    campaign: {},
+    records: {},
+    lessons: [],
+    options: { volume: 0.7, engineVolume: 0.5, camera: "follow", minimap: true, shake: true, bindings: {} },
   };
 }
 
@@ -107,6 +142,28 @@ export function sanitizeSave(raw: unknown): SaveData {
   }
   if (typeof r.selectedCar === "string" && s.cars[r.selectedCar]) s.selectedCar = r.selectedCar;
   if (r.settings && typeof r.settings === "object") s.settings = { ...s.settings, ...r.settings };
+  if (r.campaign && typeof r.campaign === "object") {
+    for (const e of EVENTS) {
+      const rec = r.campaign[e.id];
+      if (!rec || typeof rec !== "object") continue;
+      s.campaign[e.id] = { cleared: !!rec.cleared, bestPlace: Math.max(1, Math.floor(Number(rec.bestPlace)) || 9), bestLap: Number(rec.bestLap) > 0 ? Number(rec.bestLap) : 0, attempts: Math.max(0, Math.floor(Number(rec.attempts)) || 0) };
+    }
+  }
+  if (r.records && typeof r.records === "object") {
+    for (const [track, rec] of Object.entries(r.records)) if (rec && Number(rec.lap) > 0) s.records[track] = { lap: Number(rec.lap), car: String(rec.car) };
+  }
+  if (Array.isArray(r.lessons)) s.lessons = r.lessons.filter((x) => typeof x === "string").slice(0, 32);
+  if (r.options && typeof r.options === "object") {
+    const o = r.options;
+    s.options.volume = Math.min(1, Math.max(0, Number(o.volume ?? s.options.volume)));
+    s.options.engineVolume = Math.min(1, Math.max(0, Number(o.engineVolume ?? s.options.engineVolume)));
+    s.options.camera = o.camera === "full" ? "full" : "follow";
+    s.options.minimap = o.minimap !== false;
+    s.options.shake = o.shake !== false;
+    if (o.bindings && typeof o.bindings === "object") {
+      for (const [k, v] of Object.entries(o.bindings)) if (Array.isArray(v)) s.options.bindings[k] = v.filter((c) => typeof c === "string").slice(0, 4);
+    }
+  }
   if (r.stats && typeof r.stats === "object") {
     for (const k of Object.keys(s.stats) as (keyof SaveData["stats"])[]) s.stats[k] = Math.max(0, Math.floor(Number(r.stats[k])) || 0);
   }
@@ -269,6 +326,54 @@ export class Progress {
   addCredits(amount: number): void {
     this.data.credits += Math.max(0, Math.round(amount));
     this.data.stats.creditsEarned += Math.max(0, Math.round(amount));
+  }
+
+  // ---- campaign
+  /** Events cleared in a division. */
+  clearedIn(divisionId: string): number {
+    return eventsIn(divisionId).filter((e) => this.data.campaign[e.id]?.cleared).length;
+  }
+
+  /** A division opens once enough events of the one before it are cleared. */
+  divisionUnlocked(divisionId: string): boolean {
+    const i = DIVISIONS.findIndex((d) => d.id === divisionId);
+    if (i <= 0) return true;
+    return this.clearedIn(DIVISIONS[i - 1].id) >= DIVISIONS[i].needs;
+  }
+
+  /**
+   * Record a campaign result. Returns the first-clear bonus paid (0 if the event was
+   * already cleared or was not cleared this time). Replays never pay the bonus again.
+   */
+  recordEvent(eventId: string, result: { finished: boolean; place: number; bestLap: number }): number {
+    const e = getEvent(eventId);
+    const rec = (this.data.campaign[eventId] ??= { cleared: false, bestPlace: 9, bestLap: 0, attempts: 0 });
+    rec.attempts++;
+    if (result.finished) {
+      rec.bestPlace = Math.min(rec.bestPlace, result.place);
+      if (result.bestLap > 0 && (rec.bestLap === 0 || result.bestLap < rec.bestLap)) rec.bestLap = result.bestLap;
+    }
+    let bonus = 0;
+    if (!rec.cleared && clearsEvent(e, result)) {
+      rec.cleared = true;
+      bonus = e.firstClear;
+      this.addCredits(bonus);
+    }
+    return bonus;
+  }
+
+  /** Keep the best Time Trial lap for a track. Returns true when it is a new record. */
+  recordLap(trackId: string, lap: number, carId: string): boolean {
+    if (!(lap > 0)) return false;
+    const cur = this.data.records[trackId];
+    if (cur && cur.lap <= lap) return false;
+    this.data.records[trackId] = { lap, car: carId };
+    return true;
+  }
+
+  completeLesson(id: string): void {
+    if (!this.data.lessons.includes(id)) this.data.lessons.push(id);
+    this.persist();
   }
 
   // ---- export / import

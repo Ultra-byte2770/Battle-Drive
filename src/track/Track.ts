@@ -1,5 +1,5 @@
 import { angleDelta, clamp, mod } from "../core/math.js";
-import type { TrackDef } from "../data/tracks.js";
+import type { ElevationSpan, TrackDef } from "../data/tracks.js";
 
 export interface TrackSample {
   x: number;
@@ -40,6 +40,12 @@ export class Track {
   readonly checkpoints: number[];
   readonly bounds: { minX: number; minY: number; maxX: number; maxY: number };
   readonly maxAbsKappa: number;
+  /** Elevation spans in force (from the definition, plus any detected overpass). */
+  readonly elevation: ElevationSpan[];
+  /** Elevation level of every centreline sample. */
+  readonly levels: Uint8Array;
+  /** Where the centreline crosses itself (figure-8 layouts), if it does. */
+  readonly crossing: { sUpper: number; sLower: number; x: number; y: number } | null = null;
 
   constructor(def: TrackDef) {
     this.def = def;
@@ -124,6 +130,30 @@ export class Track {
     for (let i = 0; i < N; i++) maxK = Math.max(maxK, Math.abs(k[i]));
     this.maxAbsKappa = maxK;
 
+    // 3b. Elevation: explicit spans from the data, plus an overpass where the layout crosses itself.
+    this.elevation = [...def.elevation];
+    if (def.overpass) {
+      // Closest approach of two parts of the centreline that are far apart along the lap.
+      let best = Infinity, bi = 0, bj = 0;
+      const minSep = Math.round(60 / this.step);
+      for (let i = 0; i < N; i += 2) {
+        for (let j = i + minSep; j < N; j += 2) {
+          if (N - j + i < minSep) continue;
+          const q = (this.px[i] - this.px[j]) ** 2 + (this.py[i] - this.py[j]) ** 2;
+          if (q < best) { best = q; bi = i; bj = j; }
+        }
+      }
+      if (best < 9) {
+        const sUpper = bi * this.step, sLower = bj * this.step;
+        this.crossing = { sUpper, sLower, x: this.px[bi], y: this.py[bi] };
+        const from = mod(sUpper - def.overpass.halfSpan, this.length) / this.length;
+        const to = mod(sUpper + def.overpass.halfSpan, this.length) / this.length;
+        this.elevation.push({ from, to, level: 1 });
+      }
+    }
+    this.levels = new Uint8Array(N);
+    for (let i = 0; i < N; i++) this.levels[i] = this.elevationAt(i * this.step);
+
     // 4. Checkpoints and bounds.
     this.checkpoints = [];
     for (let c = 0; c < def.checkpoints; c++) this.checkpoints.push((c * this.length) / def.checkpoints);
@@ -183,7 +213,7 @@ export class Track {
   /** Elevation level of the road at s (0 = ground). Overpass tracks define spans in their data. */
   elevationAt(s: number): number {
     const f = mod(s, this.length) / this.length;
-    for (const span of this.def.elevation) {
+    for (const span of this.elevation) {
       if (span.from <= span.to ? f >= span.from && f <= span.to : f >= span.from || f <= span.to) return span.level;
     }
     return 0;
@@ -201,11 +231,15 @@ export class Track {
    * World space -> track space (nearest centreline point). Pass `hintS` when a
    * previous position is known to keep the search local (projectiles, hazards).
    */
-  project(x: number, y: number, hintS?: number): { s: number; d: number } {
+  project(x: number, y: number, hintS?: number, level?: number): { s: number; d: number } {
     const N = this.count;
     let best = 0, bestD = Infinity;
     if (hintS === undefined) {
+      // With `level`, only road at that elevation counts: a bridge and the road under it
+      // overlap on screen but are different places.
+      const lv = this.levels;
       for (let i = 0; i < N; i += 4) {
+        if (level !== undefined && lv[i] !== level) continue;
         const q = (this.px[i] - x) ** 2 + (this.py[i] - y) ** 2;
         if (q < bestD) { bestD = q; best = i; }
       }

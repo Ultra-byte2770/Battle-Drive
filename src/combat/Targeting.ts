@@ -10,14 +10,15 @@ const BARRIER_SLACK = 0.4;
  * (crosses a barrier), or Infinity if the whole segment stays over the circuit.
  * Barriers are solid: they block targeting and hitscan fire.
  */
-export function roadExitDistance(track: Track, x1: number, y1: number, x2: number, y2: number): number {
+export function roadExitDistance(track: Track, x1: number, y1: number, x2: number, y2: number, level?: number): number {
   const len = Math.hypot(x2 - x1, y2 - y1);
   if (len < 1e-6) return Infinity;
   const n = Math.max(1, Math.ceil(len / LOS_STEP));
   for (let i = 1; i <= n; i++) {
     const t = i / n;
     const px = x1 + (x2 - x1) * t, py = y1 + (y2 - y1) * t;
-    const p = track.project(px, py);
+    // On tracks with an overpass, stay on the road at the shooter's own elevation.
+    const p = track.project(px, py, undefined, track.crossing ? level : undefined);
     if (Math.abs(p.d) > track.halfWidthAt(p.s) + BARRIER_SLACK) return len * t;
   }
   for (const o of track.def.obstacles) {
@@ -50,7 +51,7 @@ export function isValidTarget(track: Track, shooter: Vehicle, target: Vehicle, w
   const dist = Math.hypot(dx, dy);
   if (dist > weapon.range || dist < 0.5) return false;
   if (Math.abs(angleDelta(shooter.heading, Math.atan2(dy, dx))) > weapon.cone) return false;
-  return roadExitDistance(track, shooter.x, shooter.y, target.x, target.y) === Infinity;
+  return roadExitDistance(track, shooter.x, shooter.y, target.x, target.y, shooter.level) === Infinity;
 }
 
 /** Valid targets for a weapon, best first (near and close to the centre of the cone). */
@@ -121,7 +122,7 @@ export function castRay(track: Track, shooter: Vehicle, vehicles: Vehicle[], ox:
       hit = v;
     }
   }
-  const wall = roadExitDistance(track, ox, oy, ox + dx * best, oy + dy * best);
+  const wall = roadExitDistance(track, ox, oy, ox + dx * best, oy + dy * best, shooter.level);
   if (wall < best) return { x: ox + dx * wall, y: oy + dy * wall, hit: null, blocked: true };
   return { x: ox + dx * best, y: oy + dy * best, hit, blocked: false };
 }
@@ -140,7 +141,7 @@ export interface PierceResult {
  */
 export function castPiercingRay(track: Track, shooter: Vehicle, vehicles: Vehicle[], ox: number, oy: number, angle: number, range: number): PierceResult {
   const dx = Math.cos(angle), dy = Math.sin(angle);
-  const wall = roadExitDistance(track, ox, oy, ox + dx * range, oy + dy * range);
+  const wall = roadExitDistance(track, ox, oy, ox + dx * range, oy + dy * range, shooter.level);
   const reach = Math.min(range, wall);
   const found: { v: Vehicle; t: number }[] = [];
   for (const v of vehicles) {

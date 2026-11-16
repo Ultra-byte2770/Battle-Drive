@@ -68,7 +68,7 @@ const walkAll = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e
 for (const file of walkAll(assetDir)) {
   const rel = "assets/" + path.relative(assetDir, file).split(path.sep).join("/");
   const type = mime[path.extname(file).toLowerCase()];
-  if (!type || rel.endsWith("concept-sheet.jpg")) continue; // the full concept sheet is reference art, not used at runtime
+  if (!type) continue;
   assets[rel] = `data:${type};base64,${fs.readFileSync(file).toString("base64")}`;
 }
 let html = fs.readFileSync(path.join(pub, "index.html"), "utf8");

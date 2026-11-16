@@ -1,36 +1,60 @@
+import { Audio } from "../audio/Audio.js";
+import { EVENTS, getEvent } from "../data/campaign.js";
+import { getCar } from "../data/cars.js";
 import { Input } from "../input/Input.js";
-import { Race } from "../race/Race.js";
+import { computeReward, RaceReward } from "../progression/Rewards.js";
+import { Progress, SaveStorage } from "../progression/Save.js";
+import { Race, RaceConfig } from "../race/Race.js";
+import { eventConfig, freePlayConfig } from "../race/Setups.js";
 import { Assets } from "../render/Assets.js";
 import { Camera } from "../render/Camera.js";
 import { Renderer } from "../render/Renderer.js";
-import { Hud } from "../ui/Hud.js";
-import { computeReward } from "../progression/Rewards.js";
-import { Progress, SaveStorage } from "../progression/Save.js";
+import { getLesson, LessonTracker, LESSONS } from "../tutorial/Lessons.js";
 import { Garage } from "../ui/Garage.js";
-import { Menu, RaceSetup } from "../ui/Menu.js";
+import { Hud } from "../ui/Hud.js";
+import { Menu, RaceSetup, ResultsExtra, ScreenName } from "../ui/Menu.js";
+import { CampaignScreen, eventGoal, MainMenu, SettingsScreen, TutorialScreen } from "../ui/Screens.js";
 import { ControlInput, newControl } from "../vehicle/Vehicle.js";
 import { formatTime, lerp, ordinal } from "./math.js";
 import { GameLoop } from "./GameLoop.js";
 
-type Screen = "menu" | "garage" | "race" | "paused" | "results";
+type Screen = "main" | "campaign" | "tutorial" | "settings" | "menu" | "garage" | "race" | "paused" | "results";
 
-/** Top-level state machine: menu -> race (countdown / racing) -> results, with pause. */
+/** Screens on which the simulation is frozen. */
+const FROZEN: Screen[] = ["main", "campaign", "tutorial", "settings", "menu", "garage", "paused"];
+
+/**
+ * Top-level state machine and navigation:
+ *   Main menu -> Campaign / Free Play / Garage / Tutorial / Settings
+ *   Event or Free Play -> Race preparation -> Countdown -> Race -> Results -> next / again / back
+ */
 export class Game {
   readonly input: Input;
   readonly renderer: Renderer;
   readonly camera = new Camera();
   readonly hud = new Hud();
+  readonly audio = new Audio();
   readonly menu: Menu;
   readonly garage: Garage;
   readonly progress: Progress;
+  private mainMenu: MainMenu;
+  private campaignScreen: CampaignScreen;
+  private tutorialScreen: TutorialScreen;
+  private settingsScreen: SettingsScreen;
   private loop: GameLoop;
   race: Race | null = null;
-  screen: Screen = "menu";
+  screen: Screen = "main";
   private lastSetup: RaceSetup | null = null;
+  /** Where race preparation, the garage and settings return to. */
+  private prepBack: Screen = "main";
+  private garageBack: Screen = "main";
+  private settingsBack: Screen = "main";
+  private lesson: LessonTracker | null = null;
   private playerControl: ControlInput = newControl();
   private autopilot: boolean;
   private resultsRefresh = 0;
   private wasJammed = false;
+  private lastCount = -1;
 
   constructor(canvas: HTMLCanvasElement, assets: Assets) {
     this.autopilot = new URLSearchParams(location.search).has("autopilot");
@@ -47,22 +71,51 @@ export class Game {
       storage = null;
     }
     this.progress = new Progress(storage);
+    this.applyOptions();
+
     this.menu = new Menu(
       {
-        onStart: (setup) => this.startRace(setup),
+        onStart: (setup) => {
+          this.audio.confirm();
+          this.startRace(setup);
+        },
         onResume: () => this.setPaused(false),
         onRestart: () => this.lastSetup && this.startRace(this.lastSetup),
-        onQuit: () => this.toMenu(),
+        onQuit: () => this.leaveRace(),
         onGarage: () => this.toGarage(),
+        onBack: () => this.go(this.prepBack),
+        onNext: () => this.next(),
+        onPauseSettings: () => this.toSettings("paused"),
       },
       this.progress,
       assets.failed,
     );
-    this.garage = new Garage(this.progress, () => this.toMenu(), storage !== null);
+    this.garage = new Garage(this.progress, () => this.go(this.garageBack), storage !== null);
+    this.mainMenu = new MainMenu(this.progress, {
+      campaign: () => this.go("campaign"),
+      freePlay: () => this.toPrep(null, "main"),
+      garage: () => this.toGarage(),
+      tutorial: () => this.go("tutorial"),
+      settings: () => this.toSettings("main"),
+    });
+    this.campaignScreen = new CampaignScreen(this.progress, (id) => this.toPrep(id, "campaign"));
+    this.tutorialScreen = new TutorialScreen(this.progress, (id) => this.startLesson(id));
+    this.settingsScreen = new SettingsScreen(this.progress, this.input, () => this.applyOptions());
+    document.querySelectorAll<HTMLElement>("[data-back]").forEach((b) =>
+      b.addEventListener("click", () => (this.screen === "settings" ? this.go(this.settingsBack) : this.go("main"))),
+    );
+    document.getElementById("btn-lesson-next")!.addEventListener("click", () => this.next());
+    document.getElementById("btn-lesson-list")!.addEventListener("click", () => this.leaveRace());
+    // Interface click sound for every button.
+    document.addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest("button");
+      if (b && b.id !== "btn-start" && !b.disabled) this.audio.click();
+    });
+
     this.loop = new GameLoop(
       (dt) => this.step(dt),
       (alpha, frameDt) => this.render(alpha, frameDt),
-      () => this.screen === "paused" || this.screen === "menu" || this.screen === "garage",
+      () => FROZEN.includes(this.screen),
     );
 
     // Pause automatically when the tab or window loses focus.
@@ -71,57 +124,101 @@ export class Game {
       if (document.hidden) this.autoPause();
     });
 
-    this.toMenu();
+    this.go("main");
     this.loop.start();
+  }
+
+  /** Push saved options into the systems that use them. */
+  private applyOptions(): void {
+    const o = this.progress.data.options;
+    this.input.setBindings(o.bindings);
+    this.audio.setVolumes(o.volume, o.engineVolume);
+    this.renderer.shakeEnabled = o.shake;
+    this.renderer.minimapEnabled = o.minimap;
   }
 
   private autoPause(): void {
     if (this.screen === "race" && this.race && this.race.state !== "finished") this.setPaused(true);
   }
 
-  startRace(setup: RaceSetup): void {
-    this.lastSetup = setup;
-    const loadout = this.progress.loadoutFor(setup.carId);
-    const upgrades = this.progress.car(setup.carId).upgrades;
-    const lv = Object.values(loadout.levels ?? {});
-    const avgLevel = lv.length ? lv.reduce((a, b) => a + b, 0) / lv.length : 1;
-    this.race = new Race({
-      trackId: "neon-circuit",
-      laps: setup.laps,
-      playerCarId: setup.carId,
-      difficulty: setup.difficulty,
-      mode: setup.mode,
-      // The car goes racing with its active preset, item levels and vehicle upgrades.
-      playerLoadout: loadout,
-      playerUpgrades: upgrades,
-      // "Matched" rivals get the same vehicle upgrade levels and the average item level of the player's loadout.
-      rivalUpgrades: setup.rivalTech === "matched" ? upgrades : undefined,
-      rivalItemLevel: setup.rivalTech === "matched" ? Math.round(avgLevel) : 1,
-      opponentCarIds: setup.field === "mirror" ? [setup.carId, setup.carId, setup.carId] : undefined,
-      autopilot: this.autopilot,
-    });
-    this.renderer.setRace(this.race);
-    this.camera.jump();
-    this.input.clear();
-    this.screen = "race";
-    this.menu.showScreen(null);
-    this.hud.show(true);
-    this.hud.setMode(this.race.combat.enabled);
+  // ================================================================= navigation
+  /** Show a menu screen. Leaving a race this way discards it. */
+  go(screen: Screen): void {
+    if (screen === "paused" && this.race) {
+      this.screen = "paused";
+      this.menu.showScreen("pause");
+      return;
+    }
+    if (!["race", "paused", "results"].includes(screen) && !(screen === "settings" && this.settingsBack === "paused")) this.dropRace();
+    this.screen = screen;
+    this.hud.show(false);
+    this.menu.showScreen(screen as ScreenName);
+    if (screen === "main") this.mainMenu.refresh();
+    else if (screen === "campaign") this.campaignScreen.refresh();
+    else if (screen === "tutorial") this.tutorialScreen.refresh();
+    else if (screen === "settings") this.settingsScreen.render();
+    else if (screen === "garage") this.garage.open();
   }
 
-  toMenu(): void {
-    this.screen = "menu";
+  private dropRace(): void {
     this.race = null;
-    this.hud.show(false);
-    this.menu.showScreen("menu");
+    this.lesson = null;
+    this.hud.hideLesson();
   }
 
-  toGarage(): void {
-    this.screen = "garage";
-    this.race = null;
-    this.hud.show(false);
-    this.menu.showScreen("garage");
-    this.garage.open();
+  private toPrep(eventId: string | null, back: Screen): void {
+    this.prepBack = back;
+    this.menu.prepare(eventId);
+    this.go("menu");
+  }
+
+  private toGarage(): void {
+    this.garageBack = this.screen === "results" ? this.leaveTarget() : this.screen === "menu" ? "menu" : "main";
+    this.go("garage");
+  }
+
+  private toSettings(back: Screen): void {
+    this.settingsBack = back;
+    this.go("settings");
+  }
+
+  /** Where "back" goes from a race, its pause menu, or its results. */
+  private leaveTarget(): Screen {
+    const s = this.lastSetup;
+    if (s?.lessonId) return "tutorial";
+    if (s?.eventId) return "menu";
+    return "menu";
+  }
+
+  private leaveRace(): void {
+    const target = this.leaveTarget();
+    if (target === "menu") this.menu.prepare(this.lastSetup?.eventId ?? null);
+    this.go(target);
+  }
+
+  /** The Next button on results / lesson panel: next campaign event or next lesson. */
+  private next(): void {
+    const s = this.lastSetup;
+    if (!s) return;
+    if (s.lessonId) {
+      const i = LESSONS.findIndex((l) => l.id === s.lessonId);
+      if (i >= 0 && i < LESSONS.length - 1) this.startLesson(LESSONS[i + 1].id);
+      else this.go("tutorial");
+      return;
+    }
+    if (s.eventId) {
+      const nxt = this.nextEvent(s.eventId);
+      if (nxt) this.toPrep(nxt, "campaign");
+      else this.go("campaign");
+    }
+  }
+
+  /** The first uncleared, unlocked event after this one (or any uncleared unlocked event). */
+  private nextEvent(currentId: string): string | null {
+    const i = EVENTS.findIndex((e) => e.id === currentId);
+    const order = [...EVENTS.slice(i + 1), ...EVENTS.slice(0, i + 1)];
+    const open = order.filter((e) => this.progress.divisionUnlocked(e.division));
+    return (open.find((e) => !this.progress.data.campaign[e.id]?.cleared) ?? open.find((e) => e.id !== currentId))?.id ?? null;
   }
 
   setPaused(paused: boolean): void {
@@ -136,6 +233,75 @@ export class Game {
     }
   }
 
+  // ================================================================= starting races
+  startRace(setup: RaceSetup): void {
+    this.lastSetup = setup;
+    this.lesson = null;
+    this.hud.hideLesson();
+    this.hud.goal = null;
+    const pr = this.progress;
+    const upgrades = pr.car(setup.carId).upgrades;
+    let config: RaceConfig;
+
+    if (setup.lessonId) {
+      const L = getLesson(setup.lessonId);
+      config = {
+        trackId: L.track,
+        mode: L.mode,
+        laps: L.laps,
+        playerCarId: setup.carId,
+        // Lessons lend the generic items they teach; the practice race uses your own preset.
+        playerLoadout: L.loadout ?? pr.loadoutFor(setup.carId),
+        playerUpgrades: upgrades,
+        rivals: L.rivals,
+        difficulty: L.difficulty ?? "standard",
+      };
+      this.lesson = new LessonTracker(L);
+    } else if (setup.eventId) {
+      const e = getEvent(setup.eventId);
+      config = eventConfig(e, setup.carId, pr.loadoutFor(setup.carId), upgrades);
+      if (e.targetLap !== undefined) this.hud.goal = { label: "TARGET", text: formatTime(e.targetLap) };
+    } else {
+      config = { ...freePlayConfig(setup, pr.loadoutFor(setup.carId), upgrades), autopilot: this.autopilot };
+      if (setup.mode === "timeTrial") {
+        const rec = pr.data.records[setup.trackId];
+        this.hud.goal = { label: "RECORD", text: rec ? `${formatTime(rec.lap)} ${getCar(rec.car).name}` : "none yet" };
+      }
+    }
+
+    this.race = new Race(config);
+    this.renderer.setRace(this.race);
+    this.camera.mode = this.progress.data.options.camera === "full" ? "full" : "follow";
+    this.camera.jump();
+    this.input.clear();
+    this.lastCount = -1;
+    this.screen = "race";
+    this.menu.showScreen(null);
+    this.hud.show(true);
+    this.hud.setMode(this.race.combat.enabled);
+    if (this.lesson) this.showLessonStep(false);
+  }
+
+  startLesson(id: string): void {
+    const s = this.progress.data.settings;
+    this.startRace({
+      carId: this.progress.data.selectedCar, laps: 3, difficulty: "rookie", field: "mixed", mode: "battleRace", rivalTech: "stock",
+      trackId: s.track, opponents: 3, personality: "tactical", lessonId: id,
+    });
+  }
+
+  private showLessonStep(advanced: boolean): void {
+    const t = this.lesson;
+    if (!t) return;
+    const L = t.lesson;
+    const i = LESSONS.findIndex((l) => l.id === L.id);
+    const step = L.steps[t.step];
+    const last = i === LESSONS.length - 1;
+    document.getElementById("btn-lesson-next")!.classList.toggle("hidden", last);
+    this.hud.showLesson(`Lesson ${i + 1} · ${L.title}`, t.step, L.steps.length, step ? step.text : `${L.title}: done. Keep driving, or move on.`, step?.keys, advanced);
+  }
+
+  // ================================================================= simulation
   /** One fixed 60 Hz simulation step. */
   private step(dt: number): void {
     const race = this.race;
@@ -150,60 +316,127 @@ export class Game {
     const wasFinished = race.state === "finished";
     race.step(dt, this.playerControl);
 
-    // Feedback for this step's events (visual only).
+    // Countdown beeps.
+    if (race.state === "countdown") {
+      const c = Math.ceil(race.countdown);
+      if (c !== this.lastCount) {
+        this.lastCount = c;
+        this.audio.countdownBeep(false);
+      }
+    }
+
+    // Feedback for this step's events (visual and audio only).
     const ev = race.events;
-    for (const h of ev.carHits) this.renderer.addSparks(h.x, h.y, h.impact);
-    for (const h of ev.wallHits) this.renderer.addSparks(h.x, h.y, h.impact, h.vehicle.wallSide < 0 ? "#7af0ff" : "#ff8ae6");
     const cev = race.combat.events;
+    this.audio.raceEvents(race, ev, cev);
+    const me = race.player;
+    for (const h of ev.carHits) {
+      this.renderer.addSparks(h.x, h.y, h.impact);
+      if ((h.a === me || h.b === me) && h.impact > 4) this.renderer.addShake(Math.min(8, h.impact));
+    }
+    for (const h of ev.wallHits) {
+      this.renderer.addSparks(h.x, h.y, h.impact, h.vehicle.wallSide < 0 ? "#7af0ff" : "#ff8ae6");
+      if (h.vehicle === me && h.impact > 5) this.renderer.addShake(Math.min(6, h.impact * 0.6));
+    }
     for (const s of cev.shots) this.renderer.addShot(s);
-    for (const p of cev.pulses) this.renderer.addPulse(p.x, p.y, p.radius, p.kind);
+    for (const p of cev.pulses) {
+      this.renderer.addPulse(p.x, p.y, p.radius, p.kind);
+      const d = Math.hypot(p.x - me.x, p.y - me.y);
+      if (p.kind === "explosion" && d < 16) this.renderer.addShake(9 * (1 - d / 16));
+    }
     for (const v of cev.shieldBreaks) {
       this.renderer.addSparks(v.x, v.y, 6, "#8ad0ff");
       if (v.isPlayer) this.hud.flash("SHIELD DOWN", 1.4, "bad");
     }
-    if (race.player.combat.status.has("jam") && !this.wasJammed) this.hud.flash("JAMMED  ·  TARGET LOCKS LOST", 1.6, "bad");
-    this.wasJammed = race.player.combat.status.has("jam");
+    if (me.combat.status.has("jam") && !this.wasJammed) this.hud.flash("JAMMED  ·  TARGET LOCKS LOST", 1.6, "bad");
+    this.wasJammed = me.combat.status.has("jam");
     for (const t of cev.takedowns) {
       this.renderer.addSparks(t.victim.x, t.victim.y, 9, "#ffffff");
       const who = t.attacker ? (t.attacker.isPlayer ? "YOU" : t.attacker.driverName.toUpperCase()) : null;
       const victim = t.victim.isPlayer ? "YOU" : t.victim.driverName.toUpperCase();
-      if (t.victim.isPlayer) this.hud.flash(who ? `DISABLED BY ${who}` : "DISABLED  ·  CRASH", 2.2, "bad");
-      else if (t.attacker?.isPlayer) this.hud.flash(`TAKEDOWN  ·  ${victim} DISABLED`, 2.2, "good");
-      else this.hud.feed(who ? `${who} disabled ${victim}` : `${victim} crashed out`);
+      if (t.victim.isPlayer) {
+        this.hud.flash(who ? `DISABLED BY ${who}` : "DISABLED  ·  CRASH", 2.2, "bad");
+        this.renderer.addShake(10);
+      } else if (t.attacker?.isPlayer) {
+        this.hud.flash(`TAKEDOWN  ·  ${victim} DISABLED`, 2.2, "good");
+        this.renderer.addShake(5);
+      } else this.hud.feed(who ? `${who} disabled ${victim}` : `${victim} crashed out`);
     }
     for (const l of ev.lapsCompleted) {
       if (l.vehicle.isPlayer && !l.vehicle.finished) {
         const best = l.time === l.vehicle.bestLapTime && l.vehicle.lapTimes.length > 1;
-        const fastest = race.fastestLap?.vehicle === l.vehicle && race.fastestLap.time === l.time && race.time > 1;
+        const fastest = race.fastestLap?.vehicle === l.vehicle && race.fastestLap.time === l.time && race.time > 1 && race.vehicles.length > 1;
         const finalLap = l.lap === race.config.laps - 1;
         const note = fastest ? "  ·  FASTEST LAP" : best ? "  ·  PERSONAL BEST" : "";
         this.hud.flash(`${finalLap ? "FINAL LAP  ·  " : ""}LAP ${l.lap}  ${formatTime(l.time)}${note}`, 2.6);
       }
     }
-    for (const o of ev.overtakes) {
-      if (race.time < 1.5) break; // ignore the grid shuffle right at the start
-      if (o.by.isPlayer) this.hud.flash(`UP TO ${ordinal(o.by.place).toUpperCase()}  ·  PASSED ${o.on.driverName.toUpperCase()}`, 1.8);
-      else if (o.on.isPlayer) this.hud.flash(`${o.by.driverName.toUpperCase()} PASSED YOU  ·  ${ordinal(o.on.place).toUpperCase()}`, 1.8);
-    }
-    if (!wasFinished && race.state === "finished") {
-      // Finalise the event: pay the reward exactly once, then save.
-      let reward = null;
-      if (!race.rewarded && race.player.finished && !this.autopilot) {
-        race.rewarded = true;
-        reward = computeReward(race);
-        this.progress.addCredits(reward.total);
-        const st = this.progress.data.stats;
-        st.races++;
-        if (race.player.place === 1) st.wins++;
-        st.takedowns += race.player.combat.takedowns;
-        this.progress.persist();
+    if (race.mode !== "battle") {
+      for (const o of ev.overtakes) {
+        if (race.time < 1.5) break; // ignore the grid shuffle right at the start
+        if (o.by.isPlayer) this.hud.flash(`UP TO ${ordinal(o.by.place).toUpperCase()}  ·  PASSED ${o.on.driverName.toUpperCase()}`, 1.8);
+        else if (o.on.isPlayer) this.hud.flash(`${o.by.driverName.toUpperCase()} PASSED YOU  ·  ${ordinal(o.on.place).toUpperCase()}`, 1.8);
       }
-      this.screen = "results";
-      this.menu.showResults(race, reward, this.progress.data.credits);
     }
+
+    // Tutorial progress.
+    if (this.lesson && this.lesson.update(race, dt)) {
+      this.audio.lessonStep();
+      if (this.lesson.done) this.progress.completeLesson(this.lesson.lesson.id);
+      this.showLessonStep(true);
+    }
+
+    if (!wasFinished && race.state === "finished") this.finishRace(race);
   }
 
-  /** Once per display frame. Handles view-only input (camera, pause) and drawing. */
+  /** Finalise the event exactly once: rewards, campaign record, lap record, then the results screen. */
+  private finishRace(race: Race): void {
+    const s = this.lastSetup!;
+    const me = race.player;
+    const pr = this.progress;
+    let reward: RaceReward | null = null;
+    const extra: ResultsExtra = {};
+    if (!race.rewarded && me.finished && !this.autopilot) {
+      race.rewarded = true;
+      if (s.lessonId) {
+        extra.outcome = { ok: true, html: "<b>LESSON COMPLETE</b> · Tutorials pay no credits." };
+        const i = LESSONS.findIndex((l) => l.id === s.lessonId);
+        extra.next = i < LESSONS.length - 1 ? "NEXT LESSON" : null;
+        extra.again = "REPLAY LESSON";
+      } else {
+        reward = computeReward(race);
+        pr.addCredits(reward.total);
+        const st = pr.data.stats;
+        st.races++;
+        if (me.place === 1 && race.vehicles.length > 1) st.wins++;
+        st.takedowns += me.combat.takedowns;
+        if (race.mode === "timeTrial" && pr.recordLap(race.track.def.id, me.bestLapTime, me.def.id)) {
+          extra.outcome = { ok: true, html: `<b>NEW TRACK RECORD</b> · ${race.track.def.name} ${formatTime(me.bestLapTime)} in the ${me.def.name}` };
+        }
+        if (s.eventId) {
+          const e = getEvent(s.eventId);
+          const wasCleared = !!pr.data.campaign[e.id]?.cleared;
+          const bonus = pr.recordEvent(e.id, { finished: me.finished, place: me.place, bestLap: me.bestLapTime });
+          const cleared = pr.data.campaign[e.id].cleared;
+          if (bonus) {
+            reward.lines.push({ label: "First clear bonus", credits: bonus });
+            reward.total += bonus;
+          }
+          extra.outcome = cleared
+            ? { ok: true, html: `<b>${wasCleared ? "EVENT CLEARED AGAIN" : "EVENT CLEARED"}</b> · ${e.name}${bonus ? ` · first clear +${bonus} credits` : ""}` }
+            : { ok: false, html: `<b>NOT CLEARED</b> · ${e.name} · goal: ${eventGoal(e)}` };
+          extra.next = cleared ? "NEXT EVENT" : null;
+          extra.again = cleared ? "RACE AGAIN" : "RETRY";
+        }
+        pr.persist();
+      }
+    }
+    this.screen = "results";
+    this.menu.showResults(race, reward, pr.data.credits, extra);
+  }
+
+  // ================================================================= frame
+  /** Once per display frame. Handles view-only input (camera, pause / back) and drawing. */
   private render(alpha: number, frameDt: number): void {
     const race = this.race;
     const inp = this.input;
@@ -211,8 +444,13 @@ export class Game {
     if (inp.consume("pause")) {
       if (this.screen === "race") this.setPaused(true);
       else if (this.screen === "paused") this.setPaused(false);
+      else if (this.screen === "settings") this.go(this.settingsBack);
+      else if (["campaign", "tutorial"].includes(this.screen)) this.go("main");
+      else if (this.screen === "menu") this.go(this.prepBack);
+      else if (this.screen === "garage") this.go(this.garageBack);
     }
-    if (!race) return;
+    this.audio.frame(race, this.screen === "race" || this.screen === "results");
+    if (!race || this.screen === "settings") return;
 
     if (this.screen === "race" || this.screen === "paused" || this.screen === "results") {
       if (inp.consume("camera")) this.camera.toggleMode();
@@ -221,13 +459,13 @@ export class Game {
       if (wheel) this.camera.zoomBy(wheel);
     }
 
-    const paused = this.screen === "paused" || this.screen === "menu" || this.screen === "garage";
+    const paused = FROZEN.includes(this.screen);
     const a = paused ? 1 : alpha;
     const p = race.player;
     const px = lerp(p.prevX, p.x, a), py = lerp(p.prevY, p.y, a);
     this.camera.update(frameDt, p, px, py, race.track, this.renderer.viewW, this.renderer.viewH);
     this.renderer.draw(race, this.camera, a, frameDt, paused);
-    if (this.screen !== "menu") this.hud.update(race, this.camera.mode, frameDt);
+    this.hud.update(race, this.camera.mode, frameDt);
 
     if (this.screen === "results") {
       this.resultsRefresh -= frameDt;

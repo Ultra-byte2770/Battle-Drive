@@ -38,6 +38,13 @@ export class Hud {
   private pos = $("hud-pos");
   private posTotal = $("hud-pos-total");
   private lap = $("hud-lap");
+  private lapLabel = $("hud-lap-label");
+  private goalRow = $("hud-goal-row");
+  private goalLabel = $("hud-goal-label");
+  private goalValue = $("hud-goal");
+  /** Extra target line: Time Trial target / record. */
+  goal: { label: string; text: string } | null = null;
+  private lessonEl = $("lesson");
   private time = $("hud-time");
   private last = $("hud-last");
   private best = $("hud-best");
@@ -90,6 +97,26 @@ export class Hud {
 
   private renderFeed(): void {
     this.feedEl.innerHTML = this.feedItems.map((f) => `<div>${f.text}</div>`).join("");
+  }
+
+  /** Tutorial panel. `step` = index of the current step; equal to steps.length when the lesson is complete. */
+  showLesson(title: string, step: number, total: number, text: string, keys: string | undefined, advanced: boolean): void {
+    this.lessonEl.classList.remove("hidden");
+    $("lesson-title").textContent = title;
+    $("lesson-count").textContent = step >= total ? "complete" : `step ${step + 1} of ${total}`;
+    const t = $("lesson-text");
+    t.textContent = text;
+    $("lesson-keys").textContent = keys ? "KEYS: " + keys : "";
+    $("lesson-done").classList.toggle("hidden", step < total);
+    if (advanced) {
+      t.classList.remove("flash");
+      void t.offsetWidth;
+      t.classList.add("flash");
+    }
+  }
+
+  hideLesson(): void {
+    this.lessonEl.classList.add("hidden");
   }
 
   /** Show or hide the combat panels (hidden in plain Race mode). */
@@ -205,7 +232,21 @@ export class Hud {
     const p = race.player;
     this.pos.textContent = ordinal(p.place);
     this.posTotal.textContent = "/ " + race.vehicles.length;
-    this.lap.textContent = `${Math.max(1, p.lap)} / ${race.config.laps}`;
+    if (race.mode === "battle") {
+      this.lapLabel.textContent = "TAKEDOWNS";
+      this.lap.textContent = `${p.combat.takedowns} / ${race.battleTarget.takedowns}`;
+      this.goalRow.classList.remove("hidden");
+      this.goalLabel.textContent = "TIME LEFT";
+      this.goalValue.textContent = formatTime(Math.max(0, race.battleTarget.seconds - race.time)).replace(/\.\d+$/, "");
+    } else {
+      this.lapLabel.textContent = "LAP";
+      this.lap.textContent = race.config.laps >= 99 ? String(Math.max(1, p.lap)) : `${Math.max(1, p.lap)} / ${race.config.laps}`;
+      this.goalRow.classList.toggle("hidden", !this.goal);
+      if (this.goal) {
+        this.goalLabel.textContent = this.goal.label;
+        this.goalValue.textContent = this.goal.text;
+      }
+    }
     this.time.textContent = formatTime(p.finished ? p.finishTime : race.time);
     this.last.textContent = formatTime(p.lastLapTime);
     this.best.textContent = formatTime(p.bestLapTime);

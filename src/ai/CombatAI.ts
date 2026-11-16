@@ -300,7 +300,7 @@ export class CombatAI {
       }
       case "shield":
         // Raise it when actually under fire and hurt, not pre-emptively.
-        return c.shield <= 0 && c.sinceAttacked < 0.5 && c.health / c.maxHealth < 0.8;
+        return c.shield <= 0 && c.sinceAttacked < 0.5 && c.health / c.maxHealth < (this.difficulty.shieldBelow ?? 0.8);
       case "jammer": {
         const range = def.range!;
         const attackerNear = c.sinceAttacked < 0.7 && c.lastAttacker !== null && Math.hypot(c.lastAttacker.x - v.x, c.lastAttacker.y - v.y) < range;

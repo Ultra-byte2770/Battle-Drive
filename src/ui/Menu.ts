@@ -7,6 +7,10 @@ import type { RaceReward } from "../progression/Rewards.js";
 import { PRESETS_PER_CAR, Progress } from "../progression/Save.js";
 import { GameMode, Race } from "../race/Race.js";
 import { carCardHtml, itemSummary } from "./CarCard.js";
+import { getEvent } from "../data/campaign.js";
+import { TRACKS } from "../data/tracks.js";
+import type { Personality } from "../data/rivals.js";
+import { eventBriefHtml } from "./Screens.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -17,9 +21,19 @@ export interface MenuCallbacks {
   /** Back to race preparation. */
   onQuit(): void;
   onGarage(): void;
+  onBack(): void;
+  onNext(): void;
+  onPauseSettings(): void;
 }
 
-export type FieldType = "mixed" | "mirror";
+/** Extra lines for the results screen (campaign outcome, record, what Next does). */
+export interface ResultsExtra {
+  outcome?: { ok: boolean; html: string };
+  next?: string | null;
+  again?: string;
+}
+
+export type FieldType = "mixed" | "mirror" | "rivals";
 export type RivalTech = "stock" | "matched";
 export interface RaceSetup {
   carId: string;
@@ -28,12 +42,23 @@ export interface RaceSetup {
   field: FieldType;
   mode: GameMode;
   rivalTech: RivalTech;
+  trackId: string;
+  opponents: number;
+  personality: Personality | "mixed";
+  /** Set when racing a campaign event: the event decides track, mode, laps and rivals. */
+  eventId?: string;
+  /** Set for a tutorial lesson. */
+  lessonId?: string;
 }
 
-export type ScreenName = "menu" | "garage" | "pause" | "results" | null;
+export type ScreenName = "main" | "campaign" | "tutorial" | "settings" | "menu" | "garage" | "pause" | "results" | null;
+export const SCREENS = ["main", "campaign", "tutorial", "settings", "menu", "garage", "pause", "results"];
 
 /** Race preparation, pause and results screens. The garage lives in Garage.ts. */
 export class Menu {
+  /** Campaign event being prepared, or null for Free Play. */
+  private eventId: string | null = null;
+
   constructor(
     private readonly cb: MenuCallbacks,
     private readonly progress: Progress,
@@ -45,6 +70,13 @@ export class Menu {
     this.segmented("difficulty-options", s.difficulty, (v) => (s.difficulty = v));
     this.segmented("field-options", s.field, (v) => (s.field = v));
     this.segmented("tech-options", s.rivalTech, (v) => (s.rivalTech = v));
+    $("track-options").innerHTML = TRACKS.map((t) => `<button data-v="${t.id}" title="${t.description} (${t.length} m)">${t.name}</button>`).join("");
+    this.segmented("track-options", s.track, (v) => (s.track = v));
+    this.segmented("opp-options", String(s.opponents), (v) => (s.opponents = Number(v)));
+    this.segmented("pers-options", s.personality, (v) => (s.personality = v));
+    $("mode-options").addEventListener("click", () => this.updateRows());
+    $("field-options").addEventListener("click", () => this.updateRows());
+    $("btn-prep-back").addEventListener("click", () => this.cb.onBack());
 
     $("car-cards").addEventListener("click", (e) => {
       const card = (e.target as HTMLElement).closest<HTMLElement>(".car-card");
@@ -65,6 +97,8 @@ export class Menu {
     $("btn-again").addEventListener("click", () => this.cb.onRestart());
     $("btn-setup").addEventListener("click", () => this.cb.onQuit());
     $("btn-garage").addEventListener("click", () => this.cb.onGarage());
+    $("btn-next").addEventListener("click", () => this.cb.onNext());
+    $("btn-pause-settings").addEventListener("click", () => this.cb.onPauseSettings());
     if (failedArt.length) {
       const warn = $("asset-warning");
       warn.textContent = `Vehicle artwork failed to load for: ${failedArt.join(", ")}. Check the assets/cars folder.`;
@@ -82,6 +116,10 @@ export class Menu {
       field: s.field as FieldType,
       mode: s.mode as GameMode,
       rivalTech: s.rivalTech as RivalTech,
+      trackId: s.track,
+      opponents: s.opponents,
+      personality: s.personality as Personality | "mixed",
+      eventId: this.eventId ?? undefined,
     };
   }
 
@@ -97,6 +135,31 @@ export class Menu {
         this.progress.persist(); // race settings are remembered
       }),
     );
+  }
+
+  /** Open race preparation for Free Play (no event) or for a campaign event. */
+  prepare(eventId: string | null): void {
+    this.eventId = eventId;
+    this.refresh();
+  }
+
+  /** Grey out settings that do not apply to the chosen mode / field. */
+  private updateRows(): void {
+    const s = this.progress.data.settings;
+    const solo = s.mode === "timeTrial";
+    const battle = s.mode === "battle";
+    const named = s.field === "rivals";
+    const set = (id: string, off: boolean, why = ""): void => {
+      const el = $(id).closest<HTMLElement>(".laps")!;
+      el.classList.toggle("off", off);
+      el.title = off ? why : "";
+    };
+    set("lap-options", battle, "Battle has no lap target");
+    set("difficulty-options", solo, "No AI in Time Trial");
+    set("opp-options", solo, "No AI in Time Trial");
+    set("field-options", solo, "No AI in Time Trial");
+    set("pers-options", solo || named, named ? "Named rivals have their own personalities" : "No AI in Time Trial");
+    set("tech-options", solo, "No AI in Time Trial");
   }
 
   /** Redraw everything that depends on progress: credits, upgraded car stats, the chosen preset. */
@@ -122,16 +185,35 @@ export class Menu {
     };
     $("loadout-info").innerHTML = [line("1.", lo.weapons[0]), line("2.", lo.weapons[1]), line("Space.", lo.equipment)].join("<br>");
     $("loadout-note").textContent = `${getCar(carId).name} has ${PRESETS_PER_CAR} presets. Change what is installed, buy and upgrade in the garage.`;
+    // Event briefing replaces the Free Play settings.
+    const ev = this.eventId ? getEvent(this.eventId) : null;
+    $("prep-title").textContent = ev ? "CAMPAIGN EVENT" : "FREE PLAY";
+    $("prep-strap").textContent = ev ? `${ev.division.toUpperCase()} DIVISION · CHOOSE YOUR CAR AND PRESET` : "CHOOSE A CAR, A PRESET, AND THE RACE";
+    $("prep-event").classList.toggle("hidden", !ev);
+    $("prep-settings").classList.toggle("hidden", !!ev);
+    $("menu").classList.toggle("with-event", !!ev);
+    if (ev) $("prep-event").innerHTML = eventBriefHtml(ev, pr);
+    $("btn-start").textContent = ev ? "START EVENT" : "START RACE";
+    this.updateRows();
   }
 
   showScreen(name: ScreenName): void {
-    for (const id of ["menu", "garage", "pause", "results"]) $(id).classList.toggle("hidden", id !== name);
+    for (const id of SCREENS) $(id).classList.toggle("hidden", id !== name);
     if (name === "menu") this.refresh();
   }
 
-  showResults(race: Race, reward: RaceReward | null, credits: number): void {
+  showResults(race: Race, reward: RaceReward | null, credits: number, extra: ResultsExtra = {}): void {
     const p = race.player;
-    $("results-title").textContent = p.place === 1 ? "VICTORY" : `FINISHED ${ordinal(p.place).toUpperCase()}`;
+    $("results-title").textContent =
+      race.mode === "timeTrial" ? `TIME TRIAL · BEST ${formatTime(p.bestLapTime)}` : p.place === 1 ? "VICTORY" : `FINISHED ${ordinal(p.place).toUpperCase()}`;
+    const ev = $("results-event");
+    if (extra.outcome) {
+      ev.innerHTML = extra.outcome.html;
+      ev.className = extra.outcome.ok ? "ok" : "no";
+    } else ev.className = "hidden";
+    $("btn-next").classList.toggle("hidden", !extra.next);
+    $("btn-next").textContent = extra.next ?? "";
+    $("btn-again").textContent = extra.again ?? "RACE AGAIN";
     const box = $("results-reward");
     if (reward && reward.total > 0) {
       box.innerHTML =
@@ -154,10 +236,11 @@ export class Menu {
         const laps = race.lapsBehind(winner, v);
         return laps > 0 ? `+${laps} lap${laps > 1 ? "s" : ""}` : "racing…";
       }
+      if (race.mode === "battle") return `${v.combat.takedowns} takedown${v.combat.takedowns === 1 ? "" : "s"}`;
       return i === 0 ? formatTime(v.finishTime) : "+" + (v.finishTime - winner.finishTime).toFixed(3);
     };
     $("results-table").innerHTML =
-      `<div class="rrow hdr"><span>Pos</span><span>Vehicle</span><span>Driver</span><span>Time / gap</span><span>Best lap</span><span>${race.combat.enabled ? "Takedowns" : ""}</span><span>${race.combat.enabled ? "Disabled" : ""}</span></div>` +
+      `<div class="rrow hdr"><span>Pos</span><span>Vehicle</span><span>Driver</span><span>${race.mode === "battle" ? "Score" : "Time / gap"}</span><span>Best lap</span><span>${race.combat.enabled ? "Takedowns" : ""}</span><span>${race.combat.enabled ? "Disabled" : ""}</span></div>` +
       race.standings
         .map(
           (v, i) =>

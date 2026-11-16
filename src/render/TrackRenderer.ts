@@ -11,6 +11,8 @@ const MARGIN = 45; // metres of scenery drawn around the track bounds
  */
 export class TrackLayer {
   readonly canvas: HTMLCanvasElement;
+  /** Elevated road (bridges), drawn above ground-level cars. Null when the track is flat. */
+  readonly overlay: HTMLCanvasElement | null = null;
   readonly originX: number;
   readonly originY: number;
   readonly width: number;
@@ -31,6 +33,102 @@ export class TrackLayer {
     const ctx = this.canvas.getContext("2d")!;
     ctx.setTransform(PX_PER_M, 0, 0, PX_PER_M, -this.originX * PX_PER_M, -this.originY * PX_PER_M);
     this.paint(ctx, gridSlots);
+
+    if (track.levels.some((l) => l > 0)) {
+      this.overlay = document.createElement("canvas");
+      this.overlay.width = this.canvas.width;
+      this.overlay.height = this.canvas.height;
+      const octx = this.overlay.getContext("2d")!;
+      octx.setTransform(PX_PER_M, 0, 0, PX_PER_M, -this.originX * PX_PER_M, -this.originY * PX_PER_M);
+      this.paintBridges(octx);
+    }
+  }
+
+  /** Raised road sections: shadow on the ground below, deck, barriers and end joints. */
+  private paintBridges(ctx: CanvasRenderingContext2D): void {
+    const t = this.track;
+    const th = t.def.theme;
+    const N = t.count;
+    // Find contiguous runs of elevated samples (a run may wrap past the start line).
+    const runs: number[][] = [];
+    let start = 0;
+    while (start < N && t.levels[start] > 0) start++; // begin on ground level
+    for (let k = 0; k < N; k++) {
+      const i = (start + k) % N;
+      if (t.levels[i] > 0) {
+        const prev = (i - 1 + N) % N;
+        if (t.levels[prev] === 0 || !runs.length) runs.push([]);
+        runs[runs.length - 1].push(i);
+      }
+    }
+    const strip = (run: number[], extra: number): void => {
+      ctx.beginPath();
+      run.forEach((i, n) => {
+        const [x, y] = this.edge(i, -(t.hw[i] + extra));
+        if (n === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      for (let n = run.length - 1; n >= 0; n--) {
+        const [x, y] = this.edge(run[n], t.hw[run[n]] + extra);
+        ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    };
+    for (const run of runs) {
+      // Shadow cast on the road underneath.
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.85)";
+      ctx.shadowBlur = 34;
+      ctx.shadowOffsetX = 10;
+      ctx.shadowOffsetY = 14;
+      strip(run, 1.4);
+      ctx.fillStyle = "#0a0c12";
+      ctx.fill();
+      ctx.restore();
+      strip(run, 1.4);
+      ctx.fillStyle = "#2a241f";
+      ctx.fill();
+      strip(run, 0);
+      ctx.fillStyle = "#24262f";
+      ctx.fill();
+      // Centre dashes.
+      ctx.beginPath();
+      run.forEach((i, n) => (n === 0 ? ctx.moveTo(t.px[i], t.py[i]) : ctx.lineTo(t.px[i], t.py[i])));
+      ctx.setLineDash([3, 5]);
+      ctx.strokeStyle = "rgba(255,255,255,0.3)";
+      ctx.lineWidth = 0.22;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Barriers.
+      for (const [side, color] of [[-1, th.left], [1, th.right]] as const) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 0.55;
+        ctx.beginPath();
+        run.forEach((i, n) => {
+          const [x, y] = this.edge(i, side * (t.hw[i] + 0.1));
+          if (n === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
+      // Expansion joints where the bridge meets the ground, and girders across the deck.
+      ctx.strokeStyle = "rgba(255,200,120,0.35)";
+      ctx.lineWidth = 0.3;
+      for (let n = 0; n < run.length; n += Math.max(1, Math.round(6 / t.step))) {
+        const i = run[n];
+        const a = this.edge(i, -t.hw[i]), b = this.edge(i, t.hw[i]);
+        ctx.beginPath();
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+        ctx.globalAlpha = n === 0 ? 1 : 0.35;
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
   }
 
   private edge(i: number, offset: number): [number, number] {

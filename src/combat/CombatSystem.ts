@@ -346,7 +346,7 @@ export class CombatSystem {
         const t = rayVehicle(h.x, h.y, h.dx, h.dy, o);
         if (t <= reach) { reach = t; struck = o; }
       }
-      const wall = roadExitDistance(this.track, h.x, h.y, h.x + h.dx * reach, h.y + h.dy * reach);
+      const wall = roadExitDistance(this.track, h.x, h.y, h.x + h.dx * reach, h.y + h.dy * reach, v.level);
       if (wall < reach) { reach = wall; struck = null; }
       h.x += h.dx * reach;
       h.y += h.dy * reach;
@@ -676,7 +676,7 @@ export class CombatSystem {
         const t = rayVehicle(p.x, p.y, p.dx, p.dy, v);
         if (t <= reach) { reach = t; struck = true; car = v; }
       }
-      const wall = roadExitDistance(this.track, p.x, p.y, p.x + p.dx * reach, p.y + p.dy * reach);
+      const wall = roadExitDistance(this.track, p.x, p.y, p.x + p.dx * reach, p.y + p.dy * reach, p.level);
       if (wall < reach) { reach = wall; struck = true; car = null; }
       p.x += p.dx * reach;
       p.y += p.dy * reach;

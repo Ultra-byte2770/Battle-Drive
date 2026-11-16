@@ -3,6 +3,7 @@ import { Difficulty, DIFFICULTIES, DRIVER_STYLES, RacingAI } from "../ai/RacingA
 import { CombatSystem } from "../combat/CombatSystem.js";
 import { CARS, getCar } from "../data/cars.js";
 import { DEFAULT_LOADOUT, Loadout, MANUFACTURER_LOADOUTS } from "../data/equipment.js";
+import { Personality, PERSONALITIES } from "../data/rivals.js";
 import type { CarUpgrades } from "../progression/Economy.js";
 import { getTrack } from "../data/tracks.js";
 import { CarHit, resolveVehicleCollisions } from "../physics/Collision.js";
@@ -12,12 +13,33 @@ import { stepVehicle, WallHit } from "../vehicle/VehiclePhysics.js";
 
 export type RaceState = "countdown" | "racing" | "finished";
 
-export type GameMode = "battleRace" | "race";
+/**
+ * battleRace  first to complete the laps wins; weapons and damage on (default)
+ * race        the same without weapons or health damage
+ * battle      no lap target: first to the takedown target, or most takedowns when time runs out
+ * timeTrial   solo against the clock, no weapons
+ */
+export type GameMode = "battleRace" | "race" | "battle" | "timeTrial";
+
+/** One AI entrant. */
+export interface RivalSpec {
+  carId: string;
+  name: string;
+  loadout?: Loadout;
+  personality?: Personality;
+  /** Tutorial drivers: "lead" holds station ahead of the player, "tail" behind, "cruise" laps at a fixed throttle. */
+  script?: { kind: "lead" | "tail" | "cruise"; gap?: number; throttle?: number; armed?: boolean };
+}
 
 export interface RaceConfig {
   trackId: string;
-  /** "battleRace" (default): weapons and damage on. "race": no weapons, no health damage. */
   mode?: GameMode;
+  /** Battle mode targets. Default: first to 10 takedowns, or the best score after 300 s. */
+  battle?: { takedowns: number; seconds: number };
+  /** Explicit AI entrants (campaign, tutorials). Overrides opponentCarIds / rivalNames / rivalLoadouts. */
+  rivals?: RivalSpec[];
+  /** Personality for AI cars that do not name their own. Default "tactical". */
+  personality?: Personality;
   laps: number;
   playerCarId: string;
   /** The player's two weapons and equipment (with item upgrade levels). */
@@ -72,6 +94,9 @@ export class Race {
   readonly gunners = new Map<Vehicle, CombatAI>();
   readonly combat: CombatSystem;
   readonly mode: GameMode;
+  /** Tutorial drivers with a fixed job (hold station ahead / behind the player, or cruise). */
+  readonly scripted = new Map<Vehicle, NonNullable<RivalSpec["script"]>>();
+  readonly battleTarget: { takedowns: number; seconds: number };
   state: RaceState = "countdown";
   /** Seconds until GO (counts down from COUNTDOWN_SECONDS). */
   countdown = COUNTDOWN_SECONDS;
@@ -94,35 +119,61 @@ export class Race {
     const diff = DIFFICULTIES[this.difficulty];
 
     const playerDef = getCar(config.playerCarId);
-    const rivals = config.opponentCarIds ? config.opponentCarIds.map(getCar) : CARS.filter((c) => c.id !== playerDef.id);
+    this.mode = config.mode ?? "battleRace";
     const names = config.rivalNames ?? ["Blitz", "Bulwark", "Cipher", "Riot", "Specter", "Vector"];
 
+    // Who is racing: explicit entrants, or the default field (the cars the player did not pick).
+    let specs: RivalSpec[];
+    if (this.mode === "timeTrial") specs = [];
+    else if (config.rivals) specs = config.rivals;
+    else {
+      const cars = config.opponentCarIds ? config.opponentCarIds.map(getCar) : CARS.filter((c) => c.id !== playerDef.id);
+      const builtPerMake = new Map<string, number>();
+      specs = cars.map((def, i) => {
+        // Several cars of one make each get a different build from that manufacturer's list.
+        const nth = builtPerMake.get(def.manufacturer) ?? 0;
+        builtPerMake.set(def.manufacturer, nth + 1);
+        const makeList = MANUFACTURER_LOADOUTS[def.manufacturer];
+        return { carId: def.id, name: names[i % names.length], loadout: config.rivalLoadouts ? config.rivalLoadouts[i % config.rivalLoadouts.length] : makeList[nth % makeList.length] };
+      });
+    }
+
     // Grid: rivals first, the player starts at the back.
-    const builtPerMake = new Map<string, number>();
-    rivals.forEach((def, i) => {
-      // Several cars of one make each get a different build from that manufacturer's list.
-      const nth = builtPerMake.get(def.manufacturer) ?? 0;
-      builtPerMake.set(def.manufacturer, nth + 1);
-      const makeList = MANUFACTURER_LOADOUTS[def.manufacturer];
-      const loadout = config.rivalLoadouts ? config.rivalLoadouts[i % config.rivalLoadouts.length] : makeList[nth % makeList.length];
+    specs.forEach((spec, i) => {
+      const def = getCar(spec.carId);
+      const loadout = spec.loadout ?? MANUFACTURER_LOADOUTS[def.manufacturer][0];
       const lvl = config.rivalItemLevel ?? 1;
       const levels: Record<string, number> = {};
       for (const id of [...loadout.weapons, ...(loadout.equipment ? [loadout.equipment] : [])]) levels[id] = lvl;
-      const car = new Vehicle(i, def, names[i % names.length], false, { ...loadout, levels }, config.rivalUpgrades);
+      const car = new Vehicle(i, def, spec.name, false, { ...loadout, levels }, config.rivalUpgrades);
       this.vehicles.push(car);
-      const driver = new RacingAI(car, DRIVER_STYLES[i % DRIVER_STYLES.length], diff);
+      // Personality shapes inclination (risk, energy discipline, defending); difficulty shapes judgement.
+      const p = PERSONALITIES[spec.personality ?? config.personality ?? "tactical"];
+      const style = { ...DRIVER_STYLES[i % DRIVER_STYLES.length], aggression: p.aggression };
+      const mind = {
+        ...diff,
+        cornerCommit: diff.cornerCommit + p.commitBias,
+        energyReserve: diff.energyReserve * p.energyReserveMul,
+        energyResume: Math.max(diff.energyResume, diff.energyReserve * p.energyReserveMul + 0.15),
+        defends: p.defends ?? diff.defends,
+        shieldBelow: p.shieldBelow,
+      };
+      const driver = new RacingAI(car, style, mind);
       this.drivers.set(car, driver);
-      this.gunners.set(car, new CombatAI(car, diff, DRIVER_STYLES[i % DRIVER_STYLES.length], driver));
+      if (spec.script) {
+        this.scripted.set(car, spec.script);
+        if (spec.script.armed) this.gunners.set(car, new CombatAI(car, mind, style, driver));
+      } else this.gunners.set(car, new CombatAI(car, mind, style, driver));
     });
-    this.player = new Vehicle(rivals.length, playerDef, "You", true, config.playerLoadout ?? DEFAULT_LOADOUT, config.playerUpgrades);
+    this.player = new Vehicle(specs.length, playerDef, "You", true, config.playerLoadout ?? DEFAULT_LOADOUT, config.playerUpgrades);
     this.vehicles.push(this.player);
     if (config.autopilot) {
       const driver = new RacingAI(this.player, DRIVER_STYLES[3], diff);
       this.drivers.set(this.player, driver);
       this.gunners.set(this.player, new CombatAI(this.player, diff, DRIVER_STYLES[3], driver));
     }
-    this.mode = config.mode ?? "battleRace";
-    this.combat = new CombatSystem(this.track, this.vehicles, this.mode === "battleRace");
+    this.combat = new CombatSystem(this.track, this.vehicles, this.mode === "battleRace" || this.mode === "battle");
+    this.battleTarget = config.battle ?? { takedowns: 10, seconds: 300 };
 
     this.vehicles.forEach((car, slot) => {
       const back = GRID_FIRST_ROW + slot * GRID_ROW_SPACING;
@@ -186,7 +237,10 @@ export class Race {
     for (const car of this.vehicles) {
       const ai = this.drivers.get(car);
       if (ai) {
-        if (canDrive) ai.update(this.track, this.vehicles, dt);
+        if (canDrive) {
+          this.applyScript(car, ai);
+          ai.update(this.track, this.vehicles, dt);
+        }
         else {
           car.control.steer = 0;
           car.control.throttle = 1; // AI pre-loads its throttle on the grid, like the player can
@@ -246,7 +300,7 @@ export class Race {
         }
         car.lapStartTime = this.time;
         car.lap++;
-        if (car.lap > this.config.laps) {
+        if (this.mode !== "battle" && car.lap > this.config.laps) {
           car.lap = this.config.laps;
           car.finished = true;
           car.finishTime = this.time;
@@ -265,8 +319,50 @@ export class Race {
     }
   }
 
+  /** Battle score order: takedowns, then fewest times disabled, then damage dealt. */
+  private battleOrder(a: Vehicle, b: Vehicle): number {
+    return b.combat.takedowns - a.combat.takedowns || a.combat.timesDisabled - b.combat.timesDisabled || b.combat.damageDealt - a.combat.damageDealt;
+  }
+
+  /** Battle mode ends on the takedown target or the clock; everyone is classified by score. */
+  private checkBattleEnd(): void {
+    if (this.mode !== "battle" || this.state !== "racing") return;
+    const t = this.battleTarget;
+    if (this.time < t.seconds && !this.vehicles.some((v) => v.combat.takedowns >= t.takedowns)) return;
+    const order = [...this.vehicles].sort((a, b) => this.battleOrder(a, b));
+    order.forEach((car, i) => {
+      car.finished = true;
+      car.finishTime = this.time + i * 1e-6; // keeps the classification order stable
+      car.place = i + 1;
+      this.events.finishers.push(car);
+    });
+    this.finishedCount = order.length;
+    this.state = "finished";
+  }
+
+  /** Give a scripted (tutorial) driver its speed limit for this step. */
+  private applyScript(car: Vehicle, ai: RacingAI): void {
+    const sc = this.scripted.get(car);
+    if (!sc) return;
+    if (sc.kind === "cruise") {
+      ai.speedLimit = (sc.throttle ?? 0.5) * car.stats.topSpeed;
+      return;
+    }
+    // Hold station `gap` metres ahead of (lead) or behind (tail) the player, by driving, not by teleporting.
+    const p = this.player;
+    const ahead = this.track.delta(p.s, car.s); // > 0: this car is in front of the player
+    const want = (sc.gap ?? 15) * (sc.kind === "lead" ? 1 : -1);
+    ai.speedLimit = Math.max(0, p.speed + (want - ahead) * 0.9);
+  }
+
   private updateStandings(report: boolean): void {
     const prev = this.standings;
+    if (this.mode === "battle" && this.state !== "finished") {
+      this.standings = [...this.vehicles].sort((a, b) => this.battleOrder(a, b));
+      this.standings.forEach((car, i) => (car.place = i + 1));
+      this.checkBattleEnd();
+      return;
+    }
     this.standings = [...this.vehicles].sort((a, b) => {
       if (a.finished && b.finished) return a.finishTime - b.finishTime;
       if (a.finished) return -1;

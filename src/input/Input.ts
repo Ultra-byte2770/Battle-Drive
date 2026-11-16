@@ -30,8 +30,37 @@ export const DEFAULT_BINDINGS: Bindings = {
   pause: ["Escape"],
 };
 
+/** Labels for the settings screen, in display order. */
+export const ACTION_LABELS: { action: Action; label: string }[] = [
+  { action: "throttleUp", label: "Raise throttle" },
+  { action: "throttleDown", label: "Lower throttle" },
+  { action: "steerLeft", label: "Move left" },
+  { action: "steerRight", label: "Move right" },
+  { action: "fire", label: "Fire selected weapon" },
+  { action: "swapWeapon", label: "Switch weapon" },
+  { action: "equipment", label: "Equipment" },
+  { action: "cycleTarget", label: "Next target" },
+  { action: "camera", label: "Camera mode" },
+  { action: "zoomReset", label: "Reset zoom" },
+  { action: "pause", label: "Pause" },
+];
+
+/** Readable name of a key / button code. */
+export function codeLabel(code: string): string {
+  if (code === "Mouse0") return "Left mouse";
+  if (code === "Mouse1") return "Middle mouse";
+  if (code === "Mouse2") return "Right mouse";
+  if (code.startsWith("Mouse")) return "Mouse " + code.slice(5);
+  if (code.startsWith("Key")) return code.slice(3);
+  if (code.startsWith("Digit")) return code.slice(5);
+  if (code.startsWith("Arrow")) return code.slice(5) + " arrow";
+  return code.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
+
 export class Input {
   bindings: Bindings = { ...DEFAULT_BINDINGS };
+  /** While set, the next key or mouse button is captured for rebinding instead of being played. */
+  private capture: ((code: string | null) => void) | null = null;
   private down = new Set<string>();
   private pressed = new Set<Action>();
   private wheel = 0;
@@ -39,6 +68,30 @@ export class Input {
 
   constructor(private readonly surface: HTMLElement) {
     this.rebuild();
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (!this.capture) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const cb = this.capture;
+        this.capture = null;
+        cb(e.code === "Escape" ? null : e.code); // Esc cancels
+      },
+      { capture: true },
+    );
+    window.addEventListener(
+      "mousedown",
+      (e) => {
+        if (!this.capture || !(e.target as HTMLElement).closest?.("[data-capture-zone]")) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const cb = this.capture;
+        this.capture = null;
+        cb("Mouse" + e.button);
+      },
+      { capture: true },
+    );
     window.addEventListener("keydown", (e) => {
       const actions = this.codeToActions.get(e.code);
       if (!actions) return;
@@ -65,6 +118,25 @@ export class Input {
       },
       { passive: false },
     );
+  }
+
+  /** Apply saved overrides on top of the defaults. */
+  setBindings(overrides: Record<string, string[]>): void {
+    this.bindings = { ...DEFAULT_BINDINGS };
+    for (const a of Object.keys(DEFAULT_BINDINGS) as Action[]) {
+      const o = overrides[a];
+      if (Array.isArray(o) && o.length) this.bindings[a] = [...o];
+    }
+    this.rebuild();
+  }
+
+  /** Capture the next key or mouse button (mouse only inside an element marked data-capture-zone). */
+  captureNext(cb: (code: string | null) => void): void {
+    this.capture = cb;
+  }
+
+  get capturing(): boolean {
+    return this.capture !== null;
   }
 
   rebuild(): void {

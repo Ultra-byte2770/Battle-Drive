@@ -1,4 +1,4 @@
-# Battle Drive — Milestone 6 (Garage and Progression)
+# Battle Drive — Milestone 7 (Complete Game Content)
 
 Top-down 2D autonomous combat racing. Cars follow the circuit by themselves; you
 control a persistent throttle and your lateral position on the road.
@@ -20,7 +20,7 @@ npm run serve          # serves the prebuilt dist/ at http://localhost:5173/
 npm install            # only installs TypeScript
 npm run build          # tsc -> dist/js, then tools/build.mjs copies assets and writes the standalone file
 npm run serve
-npm test               # headless: racing, combat, arsenal, manufacturer-tech and progression suites
+npm test               # headless: six suites (racing, combat, arsenal, manufacturer tech, progression, content)
 ```
 
 The build is `tsc` plus two small zero-dependency Node scripts (`tools/build.mjs`,
@@ -41,11 +41,74 @@ sources are plain ES modules and will drop into Vite unchanged if you prefer it.
 | C | Toggle following camera / full-track camera |
 | Mouse wheel | Zoom (each camera keeps its own zoom) |
 | Home | Reset zoom |
-| Esc | Pause (also pauses automatically when the tab loses focus) |
+| Esc | Pause (also pauses automatically when the tab loses focus); back out of menus |
+
+Every control can be rebound in Settings.
 
 The right-click context menu is suppressed over the game.
 
-## New in Milestone 6
+## New in Milestone 7
+
+The game now opens on a **main menu**: Campaign, Free Play, Garage, Tutorial, Settings.
+
+**Tracks.** All five circuits, each a closed spline with variable width, kerbs, barriers,
+checkpoints and a start grid:
+
+| Track | Length | Character |
+|---|---:|---|
+| Neon Circuit | 650 m | Balanced starter |
+| Velocity Run | 900 m | Long straights, fast sweepers |
+| Switchback | 580 m | Three stacked hairpins, close combat |
+| Ironworks | 750 m | Figure-eight with a bridge |
+| Apex Circuit | 850 m | Straight, chicane, sweeper and hairpin |
+
+**Overpass.** On Ironworks the loader finds where the layout crosses itself and raises the
+first pass onto a bridge (elevation metadata). Cars on different levels never collide, never
+target or hit each other, and line of sight on the lower road runs straight under the deck.
+The bridge is drawn above the lower road, with traffic on it drawn above the deck.
+
+**Modes.** Battle Race; Race (no weapons or damage); Battle (first to 10 takedowns or the best
+score after 5 minutes; scored by takedowns, then fewest times disabled, then damage dealt);
+Time Trial (solo, best-lap records saved per track).
+
+**Free Play.** Track, mode, laps (1-10), AI difficulty, 1-5 opponents, field (the other cars,
+copies of your car, or the named rivals), personality (or mixed), rival tech level.
+
+**AI personalities.** Defensive, Tactical, Aggressive, Reckless. Separate from difficulty:
+personality changes inclination (corner risk, willingness to squeeze into gaps, how much energy
+is kept in reserve, whether to cover the line, when to raise a shield); difficulty changes
+judgement. Neither changes a car's statistics.
+
+**Named rivals.** Blitz (Razorvolt, aggressive, Scattergun + Tractor Beam), Bulwark (Aegisfall,
+defensive, Barrier Grid and EMP), Cipher (Quantumis, tactical, Railgun and Holo Decoy), Riot
+(Vexridge, reckless, Flamethrower and Grappling Hook), Specter (Quantumis, defensive, Gravity Well
+and Phase Shield), Vector (Razorvolt, tactical, Razor Darts and Boost Core).
+
+**Campaign.** Four divisions (Rookie, Combat, Advanced, Championship) of four events each,
+mixing all four modes and all five tracks. Clearing three events opens the next division.
+Rivals get stronger hardware as you progress (upgrade tier 1 to 5). First clears pay 100-200
+credits once; replays pay ordinary race rewards. Results show whether you cleared the event,
+and Next takes you to the next event to clear.
+
+**Tutorial.** Seven optional, replayable lessons, each a real race with the real rules; steps
+tick off when you have actually done them: (1) automatic driving and persistent throttle,
+(2) lateral steering, (3) automatic targeting and firing, (4) weapon switching, (5) Tractor Beam
+and energy, (6) health, shields and recovery, (7) a three-lap practice Battle Race against three
+Rookie drivers. Lessons 3-6 lend the generic items they teach. Tutorials pay no credits.
+
+**Settings.** Master and engine volume, starting camera, minimap, camera shake, and rebinding
+for every control (keyboard or mouse; a key moved to one action is taken off any other).
+
+**Audio.** Synthesised with Web Audio (no sound files, so the single-file build stays
+self-contained): engines that rise through gears for your car and the two nearest rivals, a
+distinct sound per weapon family, explosions, shields, equipment, impacts, countdown, laps,
+takedowns, lesson steps and interface clicks. Sounds are panned and quietened with distance.
+
+**Presentation.** Minimap in the following camera, view-only camera shake on hard hits and
+nearby explosions, Battle and Time Trial HUD readouts, the lesson panel, and a compacted race
+preparation screen that fits on one screen from 1280x720 up.
+
+## From Milestone 6
 
 The game now opens on **Race Preparation** (pick a car, a preset and the race settings) with a
 **Garage** behind it. Progress is saved automatically in the browser.
@@ -241,49 +304,57 @@ in the design doc are already metres, so they will apply directly.
 
 ## Verified
 
-- `npm run test:progress`: 59 checks on ownership, compatibility in the garage, upgrade
-  prices and gains, upgrades reaching the simulated car and weapon, presets, each reward
-  rule, and save / reload / export / import including damaged and tampered saves.
-- The four earlier suites (`test:sim`, `test:combat`, `test:arsenal`, `test:tech`) still pass.
-- Headless Chrome, served build: buy, install, upgrade, rename and duplicate a preset,
-  export, race with the upgraded car, reward paid once, reload restores everything, import
-  rolls back to the exported state; no console errors. Race preparation layout checked at
-  eight window sizes.
+- `npm run test:content`: each of the five tracks raced by four AI cars; the Ironworks overpass
+  (no contact or hits between levels, through a full Master race, plus a staged car-under-bridge
+  check); Battle ending on the takedown target and on time; Time Trial and records; Race mode;
+  personalities measurably changing behaviour (Reckless drivers fire about 55% more shots
+  and keep less energy than Defensive ones in the same cars); six-car Free Play; campaign
+  unlocks, first-clear bonus paid once, every event building a legal race, and all four Rookie
+  events cleared by a Standard-level driver in a stock car; and all seven lessons completed by a
+  scripted learner pressing the keys the lesson asks for.
+- The five earlier suites still pass.
+- Headless Chrome: main menu, a lesson with real key presses, rebinding a control, a campaign
+  event run to a clear and on to the next event, Free Play Battle on Ironworks with the bridge,
+  reload keeping bindings and campaign progress, and a Time Trial in the single-file build
+  setting a record; no console errors. Race preparation layout checked at seven window sizes.
 
 ## Known limitations
 
-- Tested by simulation and scripted browser runs, not by hand. Handling feel, combat
-  balance and the economy (prices, reward sizes, how long things take to earn) are untuned.
-- Fastest lap is judged when you finish; a rival who beats it afterwards does not take the bonus back.
-- Quitting a race pays nothing. An unfinished race cannot be saved and resumed.
-- The single-file build saves to the browser's storage for local files, which some browsers
-  keep per file path and some clear with private browsing; use Export for a backup.
-- Barriers block shots, rockets, lances, hooks and gravity charges.
-- AI personalities are not selectable. The player always starts at the back.
-- No campaign, tutorial, audio, rebinding UI, touch or gamepad. Only Neon Circuit.
+- Tested by simulation and scripted browser runs, not by hand. Handling feel, combat balance,
+  the economy and campaign difficulty after the Rookie division are untuned.
+- Audio was checked only for running without errors; nobody has listened to it.
+- In the Advanced and Championship divisions, rival tier upgrades are my guess at a curve;
+  whether they are fair needs play-testing with an upgraded car.
+- Barriers block shots and projectiles, so long-range weapons mostly work on straights.
+- Elimination mode, saving and resuming an unfinished race, touch and gamepad input are not
+  implemented. The player always starts at the back of the grid.
+- Aero Blades and Jam Pulse are not implemented.
 
 ## Project layout
 
 ```
 src/
   core/      units, math, fixed-step GameLoop, Game state machine
-  data/      cars.ts, tracks.ts, weapons.ts, equipment.ts (data-driven definitions)
+  data/      cars, tracks, weapons, equipment, rivals, campaign (data-driven definitions)
   track/     Track.ts                      (spline, track<->world, checkpoints, elevation)
   vehicle/   Vehicle.ts, VehiclePhysics.ts
   physics/   Collision.ts                  (OBB vehicle contacts)
   ai/        RacingAI.ts, CombatAI.ts
-  race/      Race.ts                       (DOM-free simulation: grid, laps, standings)
+  race/      Race.ts, Setups.ts            (DOM-free simulation; menu choices -> race configs)
   combat/    CombatState, Targeting, CombatSystem, StatusEffects, Entities
   input/     Input.ts                      (action bindings)
   render/    Camera, Renderer, TrackRenderer, Assets
   progression/ Economy.ts, Save.ts, Rewards.ts   (prices, upgrades, save data, race rewards)
-  ui/        Hud.ts, Menu.ts, Garage.ts, CarCard.ts
+  ui/        Hud, Menu, Garage, CarCard, Screens (main menu, campaign, tutorial, settings)
+  tutorial/  Lessons.ts                    (lesson steps checked against the live simulation)
+  audio/     Audio.ts                      (Web Audio synthesis)
 public/      index.html, styles.css, assets/cars/*.png, assets/ui/*
-tools/       build.mjs, serve.mjs, sim-test.mjs, combat-test.mjs, arsenal-test.mjs, tech-test.mjs, progress-test.mjs
+tools/       build.mjs, serve.mjs, sim-test.mjs, combat-test.mjs, arsenal-test.mjs, tech-test.mjs, progress-test.mjs, content-test.mjs
 dist/        prebuilt output + battle-drive-standalone.html
 ```
 
-## Next: Milestone 7 — Complete Game Content
+## Next: Milestone 8 — Optimization and Release
 
-The four remaining tracks, Battle / Time Trial / Free Play modes, the campaign with its
-divisions and named rivals, tutorials, the full menu set, audio, and HUD and effects polish.
+Tuning pass on handling, combat balance, AI and the economy (best done with your play-testing
+notes), save compatibility checks across versions, performance profiling with six cars and
+heavy effects, visual polish, and a release package.

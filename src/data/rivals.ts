@@ -1,0 +1,55 @@
+import type { Loadout } from "./equipment.js";
+
+/**
+ * Driver personality. Separate from difficulty: difficulty is how well a driver
+ * judges things, personality is what the driver is inclined to do. Neither changes
+ * a car's physical statistics.
+ */
+export type Personality = "defensive" | "tactical" | "aggressive" | "reckless";
+
+export interface PersonalityDef {
+  label: string;
+  /** 0..1: willingness to dive into gaps and cover the line. */
+  aggression: number;
+  /** Added to the fraction of the grip limit the driver uses (risk appetite in corners). */
+  commitBias: number;
+  /** Multiplies the energy the driver keeps in reserve before it stops firing. */
+  energyReserveMul: number;
+  /** Whether the driver covers the inside line when attacked from behind (null = as the difficulty says). */
+  defends: boolean | null;
+  /** Raises defensive equipment when health is below this fraction (and under fire). */
+  shieldBelow: number;
+  blurb: string;
+}
+
+export const PERSONALITIES: Record<Personality, PersonalityDef> = {
+  defensive: { label: "Defensive", aggression: 0.3, commitBias: -0.02, energyReserveMul: 1.5, defends: true, shieldBelow: 0.95, blurb: "Protects position, keeps energy in hand, shields early." },
+  tactical: { label: "Tactical", aggression: 0.55, commitBias: 0, energyReserveMul: 1, defends: null, shieldBelow: 0.8, blurb: "Balanced. Picks its moments." },
+  aggressive: { label: "Aggressive", aggression: 0.8, commitBias: 0.015, energyReserveMul: 0.7, defends: null, shieldBelow: 0.6, blurb: "Attacks whenever it can and squeezes into gaps." },
+  reckless: { label: "Reckless", aggression: 1, commitBias: 0.04, energyReserveMul: 0.35, defends: false, shieldBelow: 0.4, blurb: "Overdrives corners and empties its energy." },
+};
+
+/** A named rival: a driver with a personality, a preferred vehicle and an equipment strategy. */
+export interface RivalDef {
+  id: string;
+  name: string;
+  car: string;
+  personality: Personality;
+  loadout: Loadout;
+  bio: string;
+}
+
+export const RIVALS: RivalDef[] = [
+  { id: "blitz", name: "Blitz", car: "razorvolt", personality: "aggressive", loadout: { weapons: ["scattergun", "razor-darts"], equipment: "tractor-beam" }, bio: "Reels you in with the beam, then the Scattergun does the talking." },
+  { id: "bulwark", name: "Bulwark", car: "aegisfall", personality: "defensive", loadout: { weapons: ["pulse-carbine", "emp-pulse"], equipment: "barrier-grid" }, bio: "Sits behind a Barrier Grid and grinds you down." },
+  { id: "cipher", name: "Cipher", car: "quantumis", personality: "tactical", loadout: { weapons: ["railgun", "vulcan-cannon"], equipment: "holo-decoy" }, bio: "Lines up the Railgun and leaves a hologram for you to shoot at." },
+  { id: "riot", name: "Riot", car: "vexridge", personality: "reckless", loadout: { weapons: ["flamethrower", "spike-strip"], equipment: "grappling-hook" }, bio: "Hooks on and burns everything, including its own energy." },
+  { id: "specter", name: "Specter", car: "quantumis", personality: "defensive", loadout: { weapons: ["gravity-well", "displacement-pulse"], equipment: "phase-shield" }, bio: "Bends the road around you and is never quite there when you fire." },
+  { id: "vector", name: "Vector", car: "razorvolt", personality: "tactical", loadout: { weapons: ["razor-darts", "vector-field"], equipment: "boost-core" }, bio: "Faster than you and more accurate the faster it goes." },
+];
+
+export const getRival = (id: string): RivalDef => {
+  const r = RIVALS.find((r) => r.id === id);
+  if (!r) throw new Error(`Unknown rival: ${id}`);
+  return r;
+};

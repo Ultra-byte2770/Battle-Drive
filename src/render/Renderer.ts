@@ -45,6 +45,11 @@ export class Renderer {
   private layer: TrackLayer | null = null;
   private sparks: Spark[] = [];
   private tracers: Tracer[] = [];
+  /** Screen shake (view only): current strength in pixels. */
+  private shake = 0;
+  shakeEnabled = true;
+  minimapEnabled = true;
+  private minimap: { canvas: HTMLCanvasElement; scale: number; ox: number; oy: number; w: number; h: number } | null = null;
   private pulses: Pulse[] = [];
   private clock = 0;
   viewW = 0;
@@ -73,6 +78,13 @@ export class Renderer {
     this.sparks.length = 0;
     this.tracers.length = 0;
     this.pulses.length = 0;
+    this.shake = 0;
+    this.minimap = null;
+  }
+
+  /** Kick the camera (takedowns, nearby explosions, hard impacts). Purely visual. */
+  addShake(px: number): void {
+    if (this.shakeEnabled) this.shake = Math.min(14, Math.max(this.shake, px));
   }
 
   /** Area effect: explosion, shock pulse or jammer pulse. */
@@ -110,9 +122,15 @@ export class Renderer {
     ctx.fillStyle = race.track.def.theme.ground;
     ctx.fillRect(0, 0, viewW, viewH);
 
-    // World transform.
+    // World transform (plus a little shake, which never touches the simulation).
     const z = camera.zoom;
-    ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (viewW / 2 - camera.x * z), dpr * (viewH / 2 - camera.y * z));
+    let sx = 0, sy = 0;
+    if (this.shake > 0.1 && !simPaused) {
+      sx = (Math.random() * 2 - 1) * this.shake;
+      sy = (Math.random() * 2 - 1) * this.shake;
+      this.shake *= Math.exp(-9 * frameDt);
+    }
+    ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (viewW / 2 - camera.x * z + sx), dpr * (viewH / 2 - camera.y * z + sy));
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
 
@@ -122,13 +140,15 @@ export class Renderer {
     }
 
     if (!simPaused) this.clock += frameDt;
-    this.drawHazards(ctx, race, z);
+    // Ground level first, then any bridge deck, then whatever is up on the bridge.
+    const bridge = this.layer?.overlay ?? null;
     this.drawFields(ctx, race);
-
-    // Draw back-to-front by elevation so overpass traffic layers correctly later.
-    const cars = [...race.vehicles].sort((a, b) => a.level - b.level);
-    for (const car of cars) this.drawCar(ctx, car, alpha, z);
-    for (const d of race.combat.decoys) this.drawCar(ctx, d, alpha, z);
+    for (const level of bridge ? [0, 1] : [-1]) {
+      if (level === 1 && this.layer && bridge) ctx.drawImage(bridge, this.layer.originX, this.layer.originY, this.layer.width, this.layer.height);
+      this.drawHazards(ctx, race, z, level);
+      for (const car of race.vehicles) if (level < 0 || car.level === level) this.drawCar(ctx, car, alpha, z);
+      for (const d of race.combat.decoys) if (level < 0 || d.level === level) this.drawCar(ctx, d, alpha, z);
+    }
     this.drawFlames(ctx, race, alpha);
     this.drawBeams(ctx, race, alpha);
     this.drawProjectiles(ctx, race, alpha, z);
@@ -216,6 +236,7 @@ export class Renderer {
     // Screen-space markers.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.drawMarkers(ctx, race, camera, alpha);
+    if (this.minimapEnabled && camera.mode === "follow") this.drawMinimap(ctx, race, alpha);
   }
 
   private carPos(car: Vehicle, alpha: number): { x: number; y: number; h: number } {
@@ -319,9 +340,74 @@ export class Renderer {
     ctx.restore();
   }
 
+  /** Small map of the whole circuit with every car on it (following camera only). */
+  private drawMinimap(ctx: CanvasRenderingContext2D, race: Race, alpha: number): void {
+    const t = race.track;
+    const W = 230, H = 150, pad = 12;
+    if (!this.minimap) {
+      const b = t.bounds;
+      const scale = Math.min((W - pad * 2) / (b.maxX - b.minX), (H - pad * 2) / (b.maxY - b.minY));
+      const ox = (W - (b.maxX - b.minX) * scale) / 2 - b.minX * scale;
+      const oy = (H - (b.maxY - b.minY) * scale) / 2 - b.minY * scale;
+      const c = document.createElement("canvas");
+      c.width = W * this.dpr;
+      c.height = H * this.dpr;
+      const m = c.getContext("2d")!;
+      m.scale(this.dpr, this.dpr);
+      m.fillStyle = "rgba(8,11,20,0.82)";
+      m.fillRect(0, 0, W, H);
+      m.strokeStyle = "rgba(140,170,255,0.22)";
+      m.strokeRect(0.5, 0.5, W - 1, H - 1);
+      m.lineJoin = m.lineCap = "round";
+      for (const level of [0, 1]) {
+        m.beginPath();
+        let drawing = false;
+        for (let i = 0; i <= t.count; i++) {
+          const k = i % t.count;
+          const on = t.levels[k] === level;
+          const x = t.px[k] * scale + ox, y = t.py[k] * scale + oy;
+          if (on && !drawing) { m.moveTo(x, y); drawing = true; }
+          else if (on) m.lineTo(x, y);
+          else drawing = false;
+        }
+        if (level === 1) { m.strokeStyle = "#0a0c12"; m.lineWidth = 8; m.stroke(); }
+        m.strokeStyle = level === 0 ? "#3a4258" : "#8a7a64";
+        m.lineWidth = 5;
+        m.stroke();
+      }
+      // Start / finish tick.
+      m.strokeStyle = "#ffffff";
+      m.lineWidth = 2;
+      m.beginPath();
+      m.moveTo(t.px[0] * scale + ox - t.ty[0] * 5, t.py[0] * scale + oy + t.tx[0] * 5);
+      m.lineTo(t.px[0] * scale + ox + t.ty[0] * 5, t.py[0] * scale + oy - t.tx[0] * 5);
+      m.stroke();
+      this.minimap = { canvas: c, scale, ox, oy, w: W, h: H };
+    }
+    const mm = this.minimap;
+    const x0 = this.viewW - 16 - mm.w, y0 = 176;
+    ctx.drawImage(mm.canvas, x0, y0, mm.w, mm.h);
+    for (const car of [...race.vehicles].sort((a, b) => Number(a.isPlayer) - Number(b.isPlayer))) {
+      const p = this.carPos(car, alpha);
+      const x = x0 + p.x * mm.scale + mm.ox, y = y0 + p.y * mm.scale + mm.oy;
+      ctx.globalAlpha = car.intangible ? 0.45 : 1;
+      ctx.fillStyle = car.def.color;
+      ctx.beginPath();
+      ctx.arc(x, y, car.isPlayer ? 4.5 : 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      if (car.isPlayer) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   /** Mines and charges on the road. Never drawn smaller than a few pixels, so they stay visible in the full-track view. */
-  private drawHazards(ctx: CanvasRenderingContext2D, race: Race, zoom: number): void {
+  private drawHazards(ctx: CanvasRenderingContext2D, race: Race, zoom: number, level: number): void {
     for (const h of race.combat.hazards) {
+      if (level >= 0 && h.level !== level) continue;
       const r = Math.max(0.55, 4.5 / zoom);
       const armed = h.age >= (h.def.armTime ?? 0);
       if (h.def.kind === "strip") {
