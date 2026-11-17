@@ -325,13 +325,13 @@ console.log("\nTractor Beam");
   const plain = pullFor({}), shielded = pullFor({ shield: true }), heavy = pullFor({}, "aegisfall");
   check(shielded < plain * 0.7 && shielded > 0, `half strength against a shielded target (closed ${shielded.toFixed(1)} m vs ${plain.toFixed(1)} m in 1.5 s)`);
   check(heavy < plain * 0.8, `resisted by mass and stability (Aegisfall closed ${heavy.toFixed(1)} m)`);
-  const far = scene(L("scattergun", "pulse-carbine", "tractor-beam"), [[19.5, 0]], { speed: 18 });
+  const far = scene(L("scattergun", "pulse-carbine", "tractor-beam"), [[26.5, 0]], { speed: 18 });
   far.step({ equipment: true }, secs(0.5));
-  check(!far.p.combat.equip.engaged, "no beam beyond 18 m");
+  check(!far.p.combat.equip.engaged, "no beam beyond 25 m");
   const brk = scene(L("scattergun", "pulse-carbine", "tractor-beam"), [[15, 0]], { speed: 18 });
   brk.step({ equipment: true }, secs(0.3));
   const was = brk.p.combat.equip.engaged;
-  brk.d.place_on(brk.race.track, brk.d.s + 12, 0);
+  brk.d.place_on(brk.race.track, brk.d.s + 16, 0);
   brk.step({ equipment: true }, 2);
   check(was && !brk.p.combat.equip.engaged, "beam breaks when the target leaves range");
 }

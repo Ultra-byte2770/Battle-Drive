@@ -7,7 +7,7 @@ import { Action, ACTION_LABELS, codeLabel, DEFAULT_BINDINGS, Input } from "../in
 import { Progress } from "../progression/Save.js";
 import { assetUrl } from "../render/Assets.js";
 import { LESSONS } from "../tutorial/Lessons.js";
-import { escapeHtml } from "./Menu.js";
+import { escapeHtml } from "./html.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 

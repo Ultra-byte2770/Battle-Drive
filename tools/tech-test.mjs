@@ -289,9 +289,9 @@ console.log("\nVantage: Grappling Hook");
   c.step({}, secs(0.3));
   for (let i = 0; i < secs(1.5); i++) c.step({ equipment: true });
   check(!c.p.combat.equip.engaged && c.p.combat.equip.hook === null && c.p.combat.equip.cooldown > 0, "cannot attach to a shielded target");
-  const far = mk(24);
+  const far = mk(31.5);
   far.step({ equipment: true }, secs(0.6));
-  check(far.p.combat.equip.hook === null && !far.p.combat.equip.engaged, "22 m range");
+  check(far.p.combat.equip.hook === null && !far.p.combat.equip.engaged, "30 m range");
   check(near(a.p.combat.equip.def.energyPerSecond, 12, 0) && a.p.combat.equip.def.energyPerSecond > 8, "more energy-hungry than the beam (8 + 12/s against 5 + 8/s)");
 }
 

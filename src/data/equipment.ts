@@ -43,7 +43,7 @@ const DEG = Math.PI / 180;
 export const EQUIPMENT: EquipmentDef[] = [
   {
     id: "tractor-beam", name: "Tractor Beam", kind: "tractor", manufacturer: null,
-    energy: 5, energyPerSecond: 8, cooldown: 5, range: 18, cone: 35 * DEG, pull: 13, safeDistance: 6.5,
+    energy: 5, energyPerSecond: 8, cooldown: 5, range: 25, cone: 35 * DEG, pull: 13, safeDistance: 6.5,
     blurb: "Hold to drag one car into weapon range.",
   },
   {
@@ -91,7 +91,7 @@ export const EQUIPMENT: EquipmentDef[] = [
   // ---- Vantage Industries
   {
     id: "grappling-hook", name: "Grappling Hook", kind: "grapple", manufacturer: "vantage",
-    energy: 8, energyPerSecond: 12, cooldown: 6, range: 22, cone: 35 * DEG, pull: 13 * 1.6, safeDistance: 6, hookSpeed: 60,
+    energy: 8, energyPerSecond: 12, cooldown: 6, range: 30, cone: 35 * DEG, pull: 13 * 1.6, safeDistance: 6, hookSpeed: 60,
     blurb: "Hook that reels harder than a beam. Blocked by shields.",
   },
   // ---- Parallax Labs

@@ -11,6 +11,7 @@ import { getEvent } from "../data/campaign.js";
 import { TRACKS } from "../data/tracks.js";
 import type { Personality } from "../data/rivals.js";
 import { eventBriefHtml } from "./Screens.js";
+import { escapeHtml } from "./html.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -271,6 +272,3 @@ export class Menu {
   }
 }
 
-export function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-}

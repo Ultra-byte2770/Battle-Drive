@@ -24,12 +24,16 @@ fs.cpSync(pub, dist, { recursive: true });
 // which keeps this bundler tiny: every module becomes a function in a registry.
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : e.name.endsWith(".js") ? [path.join(dir, e.name)] : []));
 const modules = [];
+/** Import graph (module id -> imported module ids), used to reject import cycles. */
+const graph = new Map();
 for (const file of walk(jsDir)) {
   const id = path.relative(jsDir, file).split(path.sep).join("/");
   let code = fs.readFileSync(file, "utf8");
   const exported = [];
   code = code.replace(/^import\s*\{([^}]*)\}\s*from\s*["']([^"']+)["'];?[ \t]*$/gm, (_, names, spec) => {
     const target = path.posix.normalize(path.posix.join(path.posix.dirname(id), spec));
+    if (!graph.has(id)) graph.set(id, []);
+    graph.get(id).push(target);
     const list = names.split(",").map((n) => n.trim()).filter(Boolean).map((n) => n.replace(/\s+as\s+/, ": "));
     return `const { ${list.join(", ")} } = __req(${JSON.stringify(target)});`;
   });
@@ -45,6 +49,27 @@ for (const file of walk(jsDir)) {
   }
   modules.push(`__def(${JSON.stringify(id)}, function (__req, __exp) {\n${code}\nObject.assign(__exp, { ${exported.join(", ")} });\n});`);
 }
+// Import cycles work with native ES modules but break this bundle (an import would be read before
+// the other module has finished defining it). Refuse to build rather than ship a broken file.
+{
+  const state = new Map(); // 1 = visiting, 2 = done
+  const stack = [];
+  const visit = (id) => {
+    if (state.get(id) === 2) return;
+    if (state.get(id) === 1) {
+      const cycle = [...stack.slice(stack.indexOf(id)), id].join(" -> ");
+      console.error(`build.mjs: import cycle, which the single-file build cannot load:\n  ${cycle}`);
+      process.exit(1);
+    }
+    state.set(id, 1);
+    stack.push(id);
+    for (const dep of graph.get(id) ?? []) visit(dep);
+    stack.pop();
+    state.set(id, 2);
+  };
+  for (const id of graph.keys()) visit(id);
+}
+
 const bundle = `(function () {
 "use strict";
 const __mods = {}, __cache = {};

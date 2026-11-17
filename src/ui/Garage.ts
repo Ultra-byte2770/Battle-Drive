@@ -7,7 +7,7 @@ import {
 import { PRESETS_PER_CAR, Progress } from "../progression/Save.js";
 import { assetUrl } from "../render/Assets.js";
 import { carCardHtml, itemSummary, num } from "./CarCard.js";
-import { escapeHtml } from "./Menu.js";
+import { escapeHtml } from "./html.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 

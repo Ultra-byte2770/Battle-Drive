@@ -1,6 +1,17 @@
 # Battle Drive changelog
 
-Newest first. Each version is one development milestone.
+Newest first. Each version up to 1.0.0 is one development milestone.
+
+## 1.0.1 — Fixes from play-testing
+
+- **Fixed: campaign events with rival drivers did nothing when clicked** in the single-file
+  build (only Against the Clock, which has no rivals, would start). Two interface modules
+  imported each other; native modules cope with that, the single-file bundle did not, so
+  drawing the rival list in the event briefing failed. The shared helper now lives in its own
+  module, and the build refuses to produce the single file if any import cycle exists.
+- A click-through of the single-file build (every screen, garage tab, campaign event, lesson
+  and Free Play mode) now runs with no page errors.
+- Tractor Beam range 18 -> 25 m; Grappling Hook range 22 -> 30 m (still the longer reach).
 
 ## 1.0.0 — Milestone 8: Optimization and release
 
@@ -154,7 +165,7 @@ change car. Installing an incompatible item is refused by the simulation itself.
 - **Spike Strip**: 5.2 m wide (under a third of the road); 12 damage and poor handling, once per car.
 - **Oil Slick**: no damage; traction -55% while on it and briefly after.
 - **Grappling Hook**: a physical hook that must reach the target; pulls 60% harder than the
-  Tractor Beam, 22 m, 8 + 12/s energy; blocked by shields, and thrown off if the target raises one.
+  Tractor Beam, 22 m (30 m from 1.0.1), 8 + 12/s energy; blocked by shields, and thrown off if the target raises one.
 - **Gravity Well**: projectile that opens a 9 m field for 4 s, dragging opponents toward its centre.
 - **Holo Decoy**: a hologram of your car that breaks existing locks and attracts new ones for
   5 s; it has no body, cannot be damaged and is not in the race.
@@ -195,7 +206,7 @@ a decoy after a delay that depends on difficulty (rookies never do).
   breaks; absorbed hits do not reset health regeneration but do reset the energy timer.
 - **Seven equipment items**: Tractor Beam, Overdrive, Active Suspension, Dynamic Gearing,
   Standard Barrier, Signal Jammer, Energy Disruptor (drains 25 energy and destroys shields).
-- **Tractor Beam** as specified: own target lock, 18 m, hold Space, a real force resisted
+- **Tractor Beam** as specified: own target lock, 18 m (25 m from 1.0.1), hold Space, a real force resisted
   by the target's mass, stability and engine, half strength against shields, eases off near
   a safe separation, breaks on release / out of range / invalid target, and stays connected
   through a weapon switch so you can pull a car into Scattergun range and fire.

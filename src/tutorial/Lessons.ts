@@ -157,7 +157,7 @@ export const LESSONS: LessonDef[] = [
     loadout: { weapons: ["scattergun", "pulse-carbine"], equipment: "tractor-beam" },
     rivals: [target("vexridge", "lead", { gap: 20 })],
     steps: [
-      { text: "The target holds about 20 m ahead: out of Scattergun range (12 m). Set a steady throttle; cyan ticks show the beam has it (18 m reach).", keys: "W", done: (r) => !!r.player.combat.equip?.target },
+      { text: "The target holds about 20 m ahead: out of Scattergun range (12 m). Set a steady throttle; cyan ticks show the beam has it (25 m reach).", keys: "W", done: (r) => !!r.player.combat.equip?.target },
       { text: "Hold Space to pull it toward you. It fights back with its engine, and the beam eases off before the cars touch.", keys: "Space", done: (r) => !!r.player.combat.equip?.engaged },
       { text: "Keep holding Space and fire the Scattergun once the target is inside 12 m. Land two hits with the beam on.", keys: "Space + left mouse", done: (r, t) => t.scatterHitsWhileBeam - (t.mark.scatter ?? 0) >= 2 },
       { text: "The beam costs 8 energy per second. Let go of everything and wait for energy to recharge above 80% (faster after 3 s out of combat).", keys: "release Space and the mouse", done: (r) => !r.player.combat.equip?.engaged && r.player.combat.energy >= r.player.combat.maxEnergy * 0.8 },

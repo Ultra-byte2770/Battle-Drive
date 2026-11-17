@@ -2,7 +2,7 @@
 
 Top-down 2D autonomous combat racing for the browser. Cars follow the circuit by themselves;
 you control a persistent throttle, your lane, two weapons and one piece of equipment.
-Version 1.0.0. History of every milestone: `CHANGELOG.md`.
+Version 1.0.1. History of every milestone: `CHANGELOG.md`.
 
 ## Play it
 
@@ -16,6 +16,7 @@ npm run serve          # serves the prebuilt dist/ at http://localhost:5173/
 npm install            # only installs TypeScript, needed to rebuild
 npm run build          # tsc -> dist/js, then tools/build.mjs copies assets and writes the single file
 npm test               # seven headless suites, about 15 seconds
+python tools/ui-smoke.py file:///…/dist/battle-drive-standalone.html   # optional: click through the single file (needs Playwright)
 ```
 
 The build is `tsc` plus two small zero-dependency Node scripts (`tools/build.mjs`,
