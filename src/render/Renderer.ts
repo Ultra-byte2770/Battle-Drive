@@ -4,7 +4,7 @@ import { Race } from "../race/Race.js";
 import { Vehicle } from "../vehicle/Vehicle.js";
 import { Assets } from "./Assets.js";
 import { Camera } from "./Camera.js";
-import { TrackLayer } from "./TrackRenderer.js";
+import { PX_PER_M, TrackLayer } from "./TrackRenderer.js";
 
 interface Tracer {
   x1: number;
@@ -49,6 +49,11 @@ export class Renderer {
   private shake = 0;
   shakeEnabled = true;
   minimapEnabled = true;
+  /** Frame-rate readout (Settings). */
+  showFps = false;
+  private fpsFrames = 0;
+  private fpsTime = 0;
+  private fpsText = "";
   private minimap: { canvas: HTMLCanvasElement; scale: number; ox: number; oy: number; w: number; h: number } | null = null;
   private pulses: Pulse[] = [];
   private clock = 0;
@@ -91,6 +96,7 @@ export class Renderer {
   addPulse(x: number, y: number, radius: number, kind: PulseKind): void {
     const max = kind === "explosion" ? 0.45 : 0.35;
     this.pulses.push({ x, y, radius, kind, life: max, max });
+    if (this.pulses.length > 32) this.pulses.splice(0, this.pulses.length - 32);
     if (kind === "explosion") this.addSparks(x, y, 8, "#ffb347");
   }
 
@@ -100,7 +106,7 @@ export class Renderer {
     this.tracers.push({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, life: t.life, max: t.life, color: t.color, width: t.width });
     if (s.hit) this.addSparks(s.x2, s.y2, s.weapon.damage * 0.25, s.hit.def.color);
     else if (s.blocked) this.addSparks(s.x2, s.y2, 0.6, "#9fb4ff");
-    if (this.tracers.length > 200) this.tracers.splice(0, this.tracers.length - 200);
+    if (this.tracers.length > 120) this.tracers.splice(0, this.tracers.length - 120);
   }
 
   /** Visual-only particles for impacts. */
@@ -134,9 +140,16 @@ export class Renderer {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
 
+    // Visible world rectangle: only that part of the pre-rendered layers is drawn.
+    const view = { x: camera.x - (viewW / 2 + 20) / z, y: camera.y - (viewH / 2 + 20) / z, w: (viewW + 40) / z, h: (viewH + 40) / z };
     if (this.layer) {
       const l = this.layer;
-      ctx.drawImage(l.canvas, l.originX, l.originY, l.width, l.height);
+      // Zoomed out, the half-resolution copy looks the same and costs a quarter as much.
+      const useHalf = z * this.dpr < PX_PER_M * 0.75;
+      // Bilinear filtering is plenty for the background and several times cheaper than "high".
+      ctx.imageSmoothingQuality = "low";
+      this.blitPart(ctx, useHalf ? l.half : l.canvas, useHalf ? PX_PER_M / 2 : PX_PER_M, l.originX, l.originY, l.width, l.height, view);
+      ctx.imageSmoothingQuality = "high";
     }
 
     if (!simPaused) this.clock += frameDt;
@@ -144,7 +157,12 @@ export class Renderer {
     const bridge = this.layer?.overlay ?? null;
     this.drawFields(ctx, race);
     for (const level of bridge ? [0, 1] : [-1]) {
-      if (level === 1 && this.layer && bridge) ctx.drawImage(bridge, this.layer.originX, this.layer.originY, this.layer.width, this.layer.height);
+      if (level === 1 && this.layer && bridge) {
+        const r = this.layer.overlayRect;
+        ctx.imageSmoothingQuality = "low";
+        this.blitPart(ctx, bridge, PX_PER_M, r.x, r.y, r.w, r.h, view);
+        ctx.imageSmoothingQuality = "high";
+      }
       this.drawHazards(ctx, race, z, level);
       for (const car of race.vehicles) if (level < 0 || car.level === level) this.drawCar(ctx, car, alpha, z);
       for (const d of race.combat.decoys) if (level < 0 || d.level === level) this.drawCar(ctx, d, alpha, z);
@@ -237,6 +255,21 @@ export class Renderer {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.drawMarkers(ctx, race, camera, alpha);
     if (this.minimapEnabled && camera.mode === "follow") this.drawMinimap(ctx, race, alpha);
+    if (this.showFps) {
+      this.fpsFrames++;
+      this.fpsTime += frameDt;
+      if (this.fpsTime >= 0.5) {
+        this.fpsText = `${Math.round(this.fpsFrames / this.fpsTime)} fps · ${((this.fpsTime / this.fpsFrames) * 1000).toFixed(1)} ms`;
+        this.fpsFrames = 0;
+        this.fpsTime = 0;
+      }
+      ctx.font = "600 11px Consolas, monospace";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(6,8,16,0.75)";
+      ctx.fillRect(this.viewW / 2 - 70, this.viewH - 64, 140, 18);
+      ctx.fillStyle = "#7dffb0";
+      ctx.fillText(this.fpsText, this.viewW / 2 - 64, this.viewH - 55);
+    }
   }
 
   private carPos(car: Vehicle, alpha: number): { x: number; y: number; h: number } {
@@ -338,6 +371,20 @@ export class Renderer {
       ctx.globalCompositeOperation = "source-over";
     }
     ctx.restore();
+  }
+
+  /**
+   * Draw the part of a pre-rendered layer (covering world rect ox, oy, w, h at `ppm` pixels per
+   * metre) that falls inside the visible world rectangle.
+   */
+  private blitPart(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, ppm: number, ox: number, oy: number, w: number, h: number, view: { x: number; y: number; w: number; h: number }): void {
+    const x0 = Math.max(ox, view.x), y0 = Math.max(oy, view.y);
+    const x1 = Math.min(ox + w, view.x + view.w), y1 = Math.min(oy + h, view.y + view.h);
+    if (x1 <= x0 || y1 <= y0) return;
+    const sx = (x0 - ox) * ppm, sy = (y0 - oy) * ppm;
+    const sw = Math.min(img.width - sx, (x1 - x0) * ppm), sh = Math.min(img.height - sy, (y1 - y0) * ppm);
+    if (sw <= 0 || sh <= 0) return;
+    ctx.drawImage(img, sx, sy, sw, sh, x0, y0, sw / ppm, sh / ppm);
   }
 
   /** Small map of the whole circuit with every car on it (following camera only). */

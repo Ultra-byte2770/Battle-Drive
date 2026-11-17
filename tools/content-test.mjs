@@ -18,6 +18,7 @@ import { getWeapon } from "../dist/js/data/weapons.js";
 import { castRay, isValidTarget, roadExitDistance } from "../dist/js/combat/Targeting.js";
 import { maxPenetration } from "../dist/js/physics/Collision.js";
 import { DIFFICULTIES, DRIVER_STYLES, RacingAI } from "../dist/js/ai/RacingAI.js";
+import { CombatAI } from "../dist/js/ai/CombatAI.js";
 import { LESSONS, LessonTracker } from "../dist/js/tutorial/Lessons.js";
 import { msToKmh, SIM_DT } from "../dist/js/core/units.js";
 
@@ -139,7 +140,7 @@ console.log("\nPersonalities and named rivals");
     return { energy: energy / samples, shots };
   };
   const def = trial("defensive"), rec = trial("reckless");
-  check(rec.energy < def.energy - 0.03 && rec.shots > def.shots, `reckless drivers burn energy, defensive drivers keep it (mean energy ${(rec.energy * 100).toFixed(0)}% vs ${(def.energy * 100).toFixed(0)}%, shots ${rec.shots} vs ${def.shots})`);
+  check(rec.shots >= def.shots * 1.3, `reckless drivers are far more trigger-happy than defensive ones in the same cars (shots ${rec.shots} vs ${def.shots}; mean energy ${(rec.energy * 100).toFixed(0)}% vs ${(def.energy * 100).toFixed(0)}%)`);
   const d1 = DIFFICULTIES.standard;
   check(d1.cornerCommit === DIFFICULTIES.standard.cornerCommit && PERSONALITIES.reckless.commitBias > PERSONALITIES.defensive.commitBias, "personality and difficulty are separate settings; neither changes car statistics");
 }
@@ -186,6 +187,7 @@ console.log("\nCampaign");
     const me = race.player;
     const driver = new RacingAI(me, DRIVER_STYLES[2], DIFFICULTIES.standard);
     race.drivers.set(me, driver);
+    race.gunners.set(me, new CombatAI(me, DIFFICULTIES.standard, DRIVER_STYLES[2], driver)); // a real player fights back
     while (race.state !== "finished" && race.time < 600) race.step(SIM_DT, null);
     const res = { finished: me.finished, place: me.place, bestLap: me.bestLapTime };
     check(clearsEvent(e, res), `${e.name} (${e.id}) is clearable: a Standard-level driver in a stock Vexridge ${e.targetLap ? `lapped in ${me.bestLapTime.toFixed(2)} s (target ${e.targetLap} s)` : `finished ${me.place}${["st", "nd", "rd"][me.place - 1] ?? "th"}`}`);

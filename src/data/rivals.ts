@@ -19,14 +19,16 @@ export interface PersonalityDef {
   defends: boolean | null;
   /** Raises defensive equipment when health is below this fraction (and under fire). */
   shieldBelow: number;
+  /** Scales how often the driver is ready to pull the trigger (trigger-happy > 1). */
+  fireDutyMul: number;
   blurb: string;
 }
 
 export const PERSONALITIES: Record<Personality, PersonalityDef> = {
-  defensive: { label: "Defensive", aggression: 0.3, commitBias: -0.02, energyReserveMul: 1.5, defends: true, shieldBelow: 0.95, blurb: "Protects position, keeps energy in hand, shields early." },
-  tactical: { label: "Tactical", aggression: 0.55, commitBias: 0, energyReserveMul: 1, defends: null, shieldBelow: 0.8, blurb: "Balanced. Picks its moments." },
-  aggressive: { label: "Aggressive", aggression: 0.8, commitBias: 0.015, energyReserveMul: 0.7, defends: null, shieldBelow: 0.6, blurb: "Attacks whenever it can and squeezes into gaps." },
-  reckless: { label: "Reckless", aggression: 1, commitBias: 0.04, energyReserveMul: 0.35, defends: false, shieldBelow: 0.4, blurb: "Overdrives corners and empties its energy." },
+  defensive: { label: "Defensive", aggression: 0.3, commitBias: -0.02, energyReserveMul: 1.5, defends: true, shieldBelow: 0.95, fireDutyMul: 0.85, blurb: "Protects position, keeps energy in hand, shields early." },
+  tactical: { label: "Tactical", aggression: 0.55, commitBias: 0, energyReserveMul: 1, defends: null, shieldBelow: 0.8, fireDutyMul: 1, blurb: "Balanced. Picks its moments." },
+  aggressive: { label: "Aggressive", aggression: 0.8, commitBias: 0.015, energyReserveMul: 0.7, defends: null, shieldBelow: 0.6, fireDutyMul: 1.15, blurb: "Attacks whenever it can and squeezes into gaps." },
+  reckless: { label: "Reckless", aggression: 1, commitBias: 0.04, energyReserveMul: 0.35, defends: false, shieldBelow: 0.4, fireDutyMul: 1.35, blurb: "Overdrives corners and empties its energy." },
 };
 
 /** A named rival: a driver with a personality, a preferred vehicle and an equipment strategy. */
@@ -44,7 +46,7 @@ export const RIVALS: RivalDef[] = [
   { id: "bulwark", name: "Bulwark", car: "aegisfall", personality: "defensive", loadout: { weapons: ["pulse-carbine", "emp-pulse"], equipment: "barrier-grid" }, bio: "Sits behind a Barrier Grid and grinds you down." },
   { id: "cipher", name: "Cipher", car: "quantumis", personality: "tactical", loadout: { weapons: ["railgun", "vulcan-cannon"], equipment: "holo-decoy" }, bio: "Lines up the Railgun and leaves a hologram for you to shoot at." },
   { id: "riot", name: "Riot", car: "vexridge", personality: "reckless", loadout: { weapons: ["flamethrower", "spike-strip"], equipment: "grappling-hook" }, bio: "Hooks on and burns everything, including its own energy." },
-  { id: "specter", name: "Specter", car: "quantumis", personality: "defensive", loadout: { weapons: ["gravity-well", "displacement-pulse"], equipment: "phase-shield" }, bio: "Bends the road around you and is never quite there when you fire." },
+  { id: "specter", name: "Specter", car: "quantumis", personality: "defensive", loadout: { weapons: ["vulcan-cannon", "gravity-well"], equipment: "phase-shield" }, bio: "Drags you into its Vulcan with a Gravity Well and is never quite there when you fire back." },
   { id: "vector", name: "Vector", car: "razorvolt", personality: "tactical", loadout: { weapons: ["razor-darts", "vector-field"], equipment: "boost-core" }, bio: "Faster than you and more accurate the faster it goes." },
 ];
 

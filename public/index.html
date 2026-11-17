@@ -63,7 +63,7 @@
     <div id="countdown"></div>
     <div class="bottom">
       <span id="hud-camera">FOLLOW CAM</span>
-      <span class="keys"><kbd>W</kbd><kbd>S</kbd> throttle <kbd>A</kbd><kbd>D</kbd> lane <kbd>LMB</kbd> fire <kbd>RMB</kbd> swap <kbd>Space</kbd> equipment <kbd>F</kbd> target <kbd>C</kbd> camera <kbd>Esc</kbd> pause</span>
+      <span class="keys" id="hud-keys"></span>
     </div>
   </div>
 
@@ -81,7 +81,8 @@
         <button data-go="settings" class="mm"><b>Settings</b><small>Audio, display and controls</small></button>
       </nav>
       <div id="main-stats" class="main-stats"></div>
-      <div class="main-foot">W/S throttle · A/D lane · Left mouse fire · Right mouse switch weapon · Space equipment · F target · C camera · Esc pause</div>
+      <div class="main-version">Battle Drive v1.0.0</div>
+      <div class="main-foot" id="main-keys"></div>
     </div>
   </div>
 
@@ -158,9 +159,7 @@
       </div>
     </div>
     <footer>
-      <div class="controls">
-        <b>W/S</b> throttle · <b>A/D</b> lane · <b>LMB</b>/J fire · <b>RMB</b>/K swap · <b>Space</b> equipment · <b>F</b> target
-      </div>
+      <div class="controls" id="prep-keys"></div>
       <button id="btn-start" class="cta">START RACE</button>
     </footer>
   </div>

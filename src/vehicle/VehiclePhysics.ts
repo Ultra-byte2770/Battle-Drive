@@ -40,6 +40,32 @@ export const PHYS = {
   wallScrapeSlide: 0.6,
 };
 
+/** Slipstream tuning: strongest right behind a car, fading to nothing at `range` metres. */
+export const SLIPSTREAM = { topSpeed: 0.07, accel: 0.2, minGap: 3, range: 26, laneWidth: 2.6 };
+
+/**
+ * Work out each car's slipstream for this step: the strongest tow from a solid car on the same
+ * level that is ahead, close, and roughly in the same lane.
+ */
+export function computeDrafts(cars: Vehicle[], track: Track): void {
+  for (const v of cars) {
+    let best = 0;
+    if (!v.intangible) {
+      for (const o of cars) {
+        if (o === v || o.level !== v.level || o.intangible || o.speed < 8) continue;
+        const gap = track.delta(v.s, o.s) - (v.halfLength + o.halfLength);
+        if (gap < SLIPSTREAM.minGap - 2 || gap > SLIPSTREAM.range) continue;
+        const lane = 1 - Math.abs(o.d - v.d) / SLIPSTREAM.laneWidth;
+        if (lane <= 0) continue;
+        const near = 1 - Math.max(0, gap - SLIPSTREAM.minGap) / (SLIPSTREAM.range - SLIPSTREAM.minGap);
+        best = Math.max(best, Math.min(1, near * Math.min(1, lane * 1.6)));
+      }
+    }
+    // Ease in and out so the tow does not flicker on and off.
+    v.draft += (best - v.draft) * 0.15;
+  }
+}
+
 export interface WallHit {
   vehicle: Vehicle;
   x: number;
@@ -80,7 +106,8 @@ export function stepVehicle(v: Vehicle, track: Track, dt: number, canDrive: bool
   const m = v.mods;
   v.traction = m.traction;
   const traction = clamp(v.traction, 0.05, 1);
-  const topSpeed = st.topSpeed * m.topSpeed;
+  // Slipstream: running close behind another car cuts drag, so a little more top speed and pull.
+  const topSpeed = st.topSpeed * m.topSpeed * (1 + SLIPSTREAM.topSpeed * v.draft);
   const handling = st.handling * m.handling;
 
   if (v.stagger > 0) v.stagger = Math.max(0, v.stagger - dt);
@@ -92,7 +119,7 @@ export function stepVehicle(v: Vehicle, track: Track, dt: number, canDrive: bool
   if (v.speed < target) {
     const r = Math.min(1, v.speed / topSpeed);
     const drive = v.stagger > 0 ? PHYS.staggerAccel : 1;
-    const a = st.accel * m.accel * (1 - PHYS.accelFade * r * r) * (0.4 + 0.6 * traction) * drive;
+    const a = st.accel * m.accel * (1 + SLIPSTREAM.accel * v.draft) * (1 - PHYS.accelFade * r * r) * (0.4 + 0.6 * traction) * drive;
     v.speed = Math.min(target, v.speed + a * dt);
   } else if (v.speed > target) {
     v.speed = Math.max(target, v.speed - st.brake * (disabled ? PHYS.disabledDrag : 1) * (0.4 + 0.6 * traction) * dt);

@@ -31,6 +31,8 @@ export class CombatAI {
   private wantEquip = false;
   private pulseToggle = false;
   private decoyTimer = 0;
+  /** Trigger-discipline cycle (see DifficultyDef.fireDuty). */
+  private dutyClock = 0;
   /** Holograms this driver has already seen through. */
   private knownDecoys = new WeakSet<Vehicle>();
   private ahead: Neighbour | null = null;
@@ -59,6 +61,9 @@ export class CombatAI {
       return;
     }
     this.sinceSwitch += dt;
+    // Drivers below Master spend part of every couple of seconds not ready to shoot.
+    this.dutyClock = (this.dutyClock + dt) % 2.2;
+    const ready = this.dutyClock < 2.2 * diff.fireDuty;
 
     // ---- energy discipline: do not run dry; a drained car cannot defend itself later ----
     const frac = c.energy / c.maxEnergy;
@@ -91,7 +96,7 @@ export class CombatAI {
       ctl.swap = true;
       this.sinceSwitch = 0;
       this.lockedFor = 0;
-    } else {
+    } else if (ready || c.weapon.charge) {
       this.operateWeapon(dt);
     }
     this.operateEquipment();

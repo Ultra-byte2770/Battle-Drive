@@ -54,7 +54,26 @@ export function codeLabel(code: string): string {
   if (code.startsWith("Key")) return code.slice(3);
   if (code.startsWith("Digit")) return code.slice(5);
   if (code.startsWith("Arrow")) return code.slice(5) + " arrow";
+  if (code === "Escape") return "Esc";
   return code.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
+
+/** Short "key: action" hints built from the current bindings (first binding of each action). */
+export function keyHints(b: Bindings, html: boolean): string {
+  const k = (a: Action): string => (b[a][0] ? codeLabel(b[a][0]).replace(" mouse", " mouse").replace("Left mouse", "LMB").replace("Right mouse", "RMB") : "?");
+  const items: [string, string][] = [
+    [`${k("throttleUp")} ${k("throttleDown")}`, "throttle"],
+    [`${k("steerLeft")} ${k("steerRight")}`, "lane"],
+    [k("fire"), "fire"],
+    [k("swapWeapon"), "swap"],
+    [k("equipment"), "equipment"],
+    [k("cycleTarget"), "target"],
+    [k("camera"), "camera"],
+    [k("pause"), "pause"],
+  ];
+  return html
+    ? items.map(([key, what]) => `${key.split(" ").map((x) => `<kbd>${x}</kbd>`).join("")} ${what}`).join(" ")
+    : items.map(([key, what]) => `${key.replace(" ", "/")} ${what}`).join(" · ");
 }
 
 export class Input {

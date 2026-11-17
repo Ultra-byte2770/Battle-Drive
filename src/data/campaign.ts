@@ -33,7 +33,7 @@ export interface EventDef {
 
 export const DIVISIONS: DivisionDef[] = [
   { id: "rookie", name: "Rookie Division", blurb: "Learn the circuits. Rookie drivers, stock machinery.", needs: 0 },
-  { id: "combat", name: "Combat Division", blurb: "Weapons free. Standard drivers with lightly tuned cars.", needs: 3 },
+  { id: "combat", name: "Combat Division", blurb: "Weapons free. Standard drivers; tuned cars from the third event.", needs: 3 },
   { id: "advanced", name: "Advanced Division", blurb: "Expert drivers, upgraded hardware, longer events.", needs: 3 },
   { id: "championship", name: "Championship", blurb: "Master drivers in fully developed cars.", needs: 3 },
 ];
@@ -43,22 +43,22 @@ export const EVENTS: EventDef[] = [
   { id: "r1", division: "rookie", name: "First Lights", blurb: "A clean race to learn Neon Circuit.", track: "neon-circuit", mode: "race", laps: 3, difficulty: "rookie", rivals: ["bulwark", "riot", "blitz"], tier: 1, clearPlace: 3, firstClear: 100 },
   { id: "r2", division: "rookie", name: "Live Fire", blurb: "Same circuit, weapons enabled.", track: "neon-circuit", mode: "battleRace", laps: 3, difficulty: "rookie", rivals: ["bulwark", "cipher", "blitz"], tier: 1, clearPlace: 3, firstClear: 100 },
   { id: "r3", division: "rookie", name: "Against the Clock", blurb: "Lap Switchback in 33 seconds or less.", track: "switchback", mode: "timeTrial", laps: 3, difficulty: "rookie", rivals: [], tier: 1, targetLap: 33, firstClear: 100 },
-  { id: "r4", division: "rookie", name: "Rookie Cup", blurb: "Battle Race on the long straights of Velocity Run.", track: "velocity-run", mode: "battleRace", laps: 4, difficulty: "rookie", rivals: ["vector", "riot", "specter"], tier: 1, clearPlace: 3, firstClear: 150 },
+  { id: "r4", division: "rookie", name: "Rookie Cup", blurb: "Battle Race on the long straights of Velocity Run.", track: "velocity-run", mode: "battleRace", laps: 4, difficulty: "rookie", rivals: ["vector", "riot", "bulwark"], tier: 1, clearPlace: 3, firstClear: 150 },
   // ---------------------------------------------------------------- Combat
-  { id: "c1", division: "combat", name: "Close Quarters", blurb: "Hairpins and Flamethrowers.", track: "switchback", mode: "battleRace", laps: 5, difficulty: "standard", rivals: ["riot", "blitz", "bulwark"], tier: 2, clearPlace: 3, firstClear: 125 },
-  { id: "c2", division: "combat", name: "Arena", blurb: "Battle: first to 6 takedowns, or the best score after 4 minutes.", track: "neon-circuit", mode: "battle", laps: 99, difficulty: "standard", rivals: ["blitz", "riot", "cipher"], tier: 2, clearPlace: 2, firstClear: 125, battle: { takedowns: 6, seconds: 240 } },
+  { id: "c1", division: "combat", name: "Close Quarters", blurb: "Hairpins and Flamethrowers.", track: "switchback", mode: "battleRace", laps: 5, difficulty: "standard", rivals: ["riot", "blitz", "bulwark"], tier: 1, clearPlace: 3, firstClear: 125 },
+  { id: "c2", division: "combat", name: "Arena", blurb: "Battle: first to 6 takedowns, or the best score after 4 minutes.", track: "neon-circuit", mode: "battle", laps: 99, difficulty: "standard", rivals: ["blitz", "riot", "cipher"], tier: 1, clearPlace: 3, firstClear: 125, battle: { takedowns: 6, seconds: 240 } },
   { id: "c3", division: "combat", name: "Iron Crossing", blurb: "Figure-eight with an overpass.", track: "ironworks", mode: "battleRace", laps: 5, difficulty: "standard", rivals: ["bulwark", "specter", "vector"], tier: 2, clearPlace: 3, firstClear: 125 },
   { id: "c4", division: "combat", name: "Combat Cup", blurb: "Five laps of Apex Circuit against the best of the division.", track: "apex-circuit", mode: "battleRace", laps: 5, difficulty: "standard", rivals: ["cipher", "blitz", "specter"], tier: 2, clearPlace: 3, firstClear: 150 },
   // -------------------------------------------------------------- Advanced
-  { id: "a1", division: "advanced", name: "Flat Out", blurb: "No weapons. Pure speed on Velocity Run.", track: "velocity-run", mode: "race", laps: 5, difficulty: "expert", rivals: ["vector", "blitz", "riot"], tier: 3, clearPlace: 3, firstClear: 150 },
-  { id: "a2", division: "advanced", name: "Foundry Brawl", blurb: "Battle on Ironworks: first to 8 takedowns, or five minutes.", track: "ironworks", mode: "battle", laps: 99, difficulty: "expert", rivals: ["riot", "bulwark", "cipher"], tier: 3, clearPlace: 2, firstClear: 150, battle: { takedowns: 8, seconds: 300 } },
-  { id: "a3", division: "advanced", name: "Qualifying Lap", blurb: "Lap Apex Circuit in 42.5 seconds or less.", track: "apex-circuit", mode: "timeTrial", laps: 4, difficulty: "expert", rivals: [], tier: 3, targetLap: 42.5, firstClear: 150 },
+  { id: "a1", division: "advanced", name: "Flat Out", blurb: "No weapons. Pure speed on Velocity Run.", track: "velocity-run", mode: "race", laps: 5, difficulty: "expert", rivals: ["vector", "blitz", "riot"], tier: 2, clearPlace: 3, firstClear: 150 },
+  { id: "a2", division: "advanced", name: "Foundry Brawl", blurb: "Battle on Ironworks: first to 8 takedowns, or five minutes.", track: "ironworks", mode: "battle", laps: 99, difficulty: "expert", rivals: ["riot", "bulwark", "cipher"], tier: 2, clearPlace: 2, firstClear: 150, battle: { takedowns: 8, seconds: 300 } },
+  { id: "a3", division: "advanced", name: "Qualifying Lap", blurb: "Lap Apex Circuit in 42.5 seconds or less.", track: "apex-circuit", mode: "timeTrial", laps: 4, difficulty: "expert", rivals: [], tier: 2, targetLap: 42.5, firstClear: 150 },
   { id: "a4", division: "advanced", name: "Advanced Cup", blurb: "Six laps of Switchback with expert drivers.", track: "switchback", mode: "battleRace", laps: 6, difficulty: "expert", rivals: ["specter", "vector", "cipher"], tier: 3, clearPlace: 3, firstClear: 175 },
   // ---------------------------------------------------------- Championship
-  { id: "x1", division: "championship", name: "Opening Round", blurb: "Back to Neon Circuit, against masters.", track: "neon-circuit", mode: "battleRace", laps: 5, difficulty: "master", rivals: ["blitz", "bulwark", "cipher"], tier: 4, clearPlace: 3, firstClear: 175 },
-  { id: "x2", division: "championship", name: "Speed Trap", blurb: "Velocity Run with fully upgraded rivals.", track: "velocity-run", mode: "battleRace", laps: 5, difficulty: "master", rivals: ["vector", "specter", "riot"], tier: 4, clearPlace: 3, firstClear: 175 },
-  { id: "x3", division: "championship", name: "Iron Crown", blurb: "Ironworks, masters, everything they have.", track: "ironworks", mode: "battleRace", laps: 5, difficulty: "master", rivals: ["cipher", "riot", "bulwark"], tier: 5, clearPlace: 3, firstClear: 175 },
-  { id: "x4", division: "championship", name: "Grand Final", blurb: "Seven laps of Apex Circuit for the title.", track: "apex-circuit", mode: "battleRace", laps: 7, difficulty: "master", rivals: ["vector", "specter", "blitz"], tier: 5, clearPlace: 3, firstClear: 200 },
+  { id: "x1", division: "championship", name: "Opening Round", blurb: "Back to Neon Circuit, against masters.", track: "neon-circuit", mode: "battleRace", laps: 5, difficulty: "master", rivals: ["blitz", "bulwark", "cipher"], tier: 3, clearPlace: 3, firstClear: 175 },
+  { id: "x2", division: "championship", name: "Speed Trap", blurb: "Velocity Run with fully upgraded rivals.", track: "velocity-run", mode: "battleRace", laps: 5, difficulty: "master", rivals: ["vector", "specter", "riot"], tier: 3, clearPlace: 3, firstClear: 175 },
+  { id: "x3", division: "championship", name: "Iron Crown", blurb: "Ironworks, masters, everything they have.", track: "ironworks", mode: "battleRace", laps: 5, difficulty: "master", rivals: ["cipher", "riot", "bulwark"], tier: 4, clearPlace: 3, firstClear: 175 },
+  { id: "x4", division: "championship", name: "Grand Final", blurb: "Seven laps of Apex Circuit for the title.", track: "apex-circuit", mode: "battleRace", laps: 7, difficulty: "master", rivals: ["vector", "specter", "blitz"], tier: 4, clearPlace: 3, firstClear: 200 },
 ];
 
 export const getEvent = (id: string): EventDef => {

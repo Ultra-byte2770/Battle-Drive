@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "credits": 1340,
+  "owned": ["pulse-carbine", "precision-rifle", "tractor-beam", "scattergun", "flamethrower", "standard-barrier"],
+  "itemLevels": { "pulse-carbine": 3, "precision-rifle": 1, "tractor-beam": 2, "scattergun": 2, "flamethrower": 1, "standard-barrier": 1 },
+  "cars": {
+    "razorvolt": { "upgrades": { "topSpeed": 3, "acceleration": 2, "braking": 1, "handling": 1, "stability": 1, "armor": 2 },
+      "presets": [
+        { "name": "Close range", "weapons": ["scattergun", "pulse-carbine"], "equipment": "tractor-beam" },
+        { "name": "Preset 2", "weapons": ["pulse-carbine", "precision-rifle"], "equipment": "tractor-beam" },
+        { "name": "Preset 3", "weapons": ["pulse-carbine", "precision-rifle"], "equipment": "tractor-beam" },
+        { "name": "Preset 4", "weapons": ["pulse-carbine", "precision-rifle"], "equipment": "tractor-beam" },
+        { "name": "Preset 5", "weapons": ["pulse-carbine", "precision-rifle"], "equipment": "tractor-beam" }
+      ], "activePreset": 0 },
+    "aegisfall": { "upgrades": { "topSpeed": 1, "acceleration": 1, "braking": 1, "handling": 1, "stability": 1, "armor": 1 },
+      "presets": [{ "name": "Preset 1", "weapons": ["pulse-carbine", "precision-rifle"], "equipment": "standard-barrier" }], "activePreset": 0 },
+    "vexridge": { "upgrades": { "topSpeed": 1, "acceleration": 1, "braking": 1, "handling": 2, "stability": 1, "armor": 1 },
+      "presets": [{ "name": "Burn", "weapons": ["flamethrower", "scattergun"], "equipment": "tractor-beam" }], "activePreset": 0 },
+    "quantumis": { "upgrades": { "topSpeed": 1, "acceleration": 1, "braking": 1, "handling": 1, "stability": 1, "armor": 1 },
+      "presets": [], "activePreset": 0 }
+  },
+  "selectedCar": "vexridge",
+  "settings": { "laps": 3, "difficulty": "expert", "mode": "battleRace", "field": "mirror", "rivalTech": "matched" },
+  "stats": { "races": 12, "wins": 4, "takedowns": 17, "creditsEarned": 2890 }
+}

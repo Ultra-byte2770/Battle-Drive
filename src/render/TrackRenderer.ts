@@ -1,7 +1,7 @@
 import { makeRng, mod } from "../core/math.js";
 import { Track } from "../track/Track.js";
 
-const PX_PER_M = 8;
+export const PX_PER_M = 8;
 const MARGIN = 45; // metres of scenery drawn around the track bounds
 
 /**
@@ -13,6 +13,10 @@ export class TrackLayer {
   readonly canvas: HTMLCanvasElement;
   /** Elevated road (bridges), drawn above ground-level cars. Null when the track is flat. */
   readonly overlay: HTMLCanvasElement | null = null;
+  /** World rectangle the bridge overlay covers (its canvas holds only this area). */
+  readonly overlayRect = { x: 0, y: 0, w: 0, h: 0 };
+  /** Half-resolution copy of the ground layer, drawn when zoomed out (much cheaper to scale). */
+  readonly half: HTMLCanvasElement;
   readonly originX: number;
   readonly originY: number;
   readonly width: number;
@@ -33,13 +37,28 @@ export class TrackLayer {
     const ctx = this.canvas.getContext("2d")!;
     ctx.setTransform(PX_PER_M, 0, 0, PX_PER_M, -this.originX * PX_PER_M, -this.originY * PX_PER_M);
     this.paint(ctx, gridSlots);
+    this.half = document.createElement("canvas");
+    this.half.width = Math.ceil(this.canvas.width / 2);
+    this.half.height = Math.ceil(this.canvas.height / 2);
+    const hctx = this.half.getContext("2d")!;
+    hctx.imageSmoothingQuality = "high";
+    hctx.drawImage(this.canvas, 0, 0, this.half.width, this.half.height);
 
     if (track.levels.some((l) => l > 0)) {
+      // Only the bridge's own area (plus room for its shadow) gets a canvas.
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let i = 0; i < track.count; i++) {
+        if (track.levels[i] === 0) continue;
+        const r = track.hw[i] + 6;
+        x0 = Math.min(x0, track.px[i] - r); x1 = Math.max(x1, track.px[i] + r);
+        y0 = Math.min(y0, track.py[i] - r); y1 = Math.max(y1, track.py[i] + r);
+      }
+      Object.assign(this.overlayRect, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
       this.overlay = document.createElement("canvas");
-      this.overlay.width = this.canvas.width;
-      this.overlay.height = this.canvas.height;
+      this.overlay.width = Math.ceil((x1 - x0) * PX_PER_M);
+      this.overlay.height = Math.ceil((y1 - y0) * PX_PER_M);
       const octx = this.overlay.getContext("2d")!;
-      octx.setTransform(PX_PER_M, 0, 0, PX_PER_M, -this.originX * PX_PER_M, -this.originY * PX_PER_M);
+      octx.setTransform(PX_PER_M, 0, 0, PX_PER_M, -x0 * PX_PER_M, -y0 * PX_PER_M);
       this.paintBridges(octx);
     }
   }

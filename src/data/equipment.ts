@@ -158,9 +158,10 @@ export const MANUFACTURER_LOADOUTS: Record<string, Loadout[]> = {
     { weapons: ["snare-lance", "timed-charge"], equipment: "dynamic-gearing" },
   ],
   parallax: [
-    { weapons: ["gravity-well", "displacement-pulse"], equipment: "phase-shield" },
+    // Signature build: the Gravity Well bunches rivals up for the Carbine; Phase Shield gets out of trouble.
+    { weapons: ["pulse-carbine", "gravity-well"], equipment: "phase-shield" },
     { weapons: ["railgun", "vulcan-cannon"], equipment: "holo-decoy" },
-    { weapons: ["gravity-well", "pulse-carbine"], equipment: "holo-decoy" },
+    { weapons: ["gravity-well", "displacement-pulse"], equipment: "holo-decoy" },
     { weapons: ["rocket-launcher", "displacement-pulse"], equipment: "phase-shield" },
   ],
 };

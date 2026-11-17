@@ -5,6 +5,11 @@
 import { Race } from "../dist/js/race/Race.js";
 import { Vehicle } from "../dist/js/vehicle/Vehicle.js";
 import { SIM_DT } from "../dist/js/core/units.js";
+import { SLIPSTREAM } from "../dist/js/vehicle/VehiclePhysics.js";
+// Staged rule tests measure one mechanic at a time, so slipstream is off until the full races at the end.
+const SLIP_SAVED = { ...SLIPSTREAM };
+SLIPSTREAM.topSpeed = 0;
+SLIPSTREAM.accel = 0;
 import { getWeapon, WEAPONS } from "../dist/js/data/weapons.js";
 import { EQUIPMENT, isCompatible, MANUFACTURER_LOADOUTS } from "../dist/js/data/equipment.js";
 import { CARS, getCar } from "../dist/js/data/cars.js";
@@ -199,7 +204,7 @@ console.log("\nVantage: Snare Lance");
   a.step({ fire: true }, secs(0.3));
   check(a.race.combat.projectiles.length === 1 && a.lost(a.d) === 0, "fires a physical projectile");
   while (a.race.combat.projectiles.length) a.step({});
-  check(a.lost(a.d) === 12, "12 damage on a direct hit");
+  check(a.lost(a.d) === 16, "16 damage on a direct hit");
   check(near(a.d.mods.accel, 0.6, 0.001) && near(a.d.mods.handling, 0.6, 0.001), "reduces acceleration and lateral handling (-40%)");
   a.step({}, secs(3.1));
   check(a.d.mods.accel === 1 && a.d.mods.handling === 1, "wears off after 3 s");
@@ -404,6 +409,7 @@ console.log("\nParallax: Displacement Pulse");
   check(a.dummies[0].d - d0 > 1, `the car really moves across the road (${(a.dummies[0].d - d0).toFixed(1)} m)`);
 }
 
+Object.assign(SLIPSTREAM, SLIP_SAVED);
 console.log("\nFull AI Battle Races with manufacturer loadouts (4 cars, 5 laps)");
 const used = new Map();
 const bump = (k) => used.set(k, (used.get(k) || 0) + 1);

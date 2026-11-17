@@ -9,7 +9,7 @@ import { getTrack } from "../data/tracks.js";
 import { CarHit, resolveVehicleCollisions } from "../physics/Collision.js";
 import { Track } from "../track/Track.js";
 import { ControlInput, Vehicle } from "../vehicle/Vehicle.js";
-import { stepVehicle, WallHit } from "../vehicle/VehiclePhysics.js";
+import { computeDrafts, stepVehicle, WallHit } from "../vehicle/VehiclePhysics.js";
 
 export type RaceState = "countdown" | "racing" | "finished";
 
@@ -157,6 +157,7 @@ export class Race {
         energyResume: Math.max(diff.energyResume, diff.energyReserve * p.energyReserveMul + 0.15),
         defends: p.defends ?? diff.defends,
         shieldBelow: p.shieldBelow,
+        fireDuty: Math.min(1, diff.fireDuty * p.fireDutyMul),
       };
       const driver = new RacingAI(car, style, mind);
       this.drivers.set(car, driver);
@@ -258,6 +259,7 @@ export class Race {
 
     // Physics.
     const before = this.vehicles.map((c) => c.totalDist);
+    if (canDrive) computeDrafts(this.vehicles, this.track);
     for (const car of this.vehicles) stepVehicle(car, this.track, dt, canDrive, ev.wallHits);
     if (canDrive) {
       resolveVehicleCollisions(this.vehicles, this.track, ev.carHits);

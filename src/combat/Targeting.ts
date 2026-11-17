@@ -18,8 +18,7 @@ export function roadExitDistance(track: Track, x1: number, y1: number, x2: numbe
     const t = i / n;
     const px = x1 + (x2 - x1) * t, py = y1 + (y2 - y1) * t;
     // On tracks with an overpass, stay on the road at the shooter's own elevation.
-    const p = track.project(px, py, undefined, track.crossing ? level : undefined);
-    if (Math.abs(p.d) > track.halfWidthAt(p.s) + BARRIER_SLACK) return len * t;
+    if (!track.onRoad(px, py, BARRIER_SLACK, track.crossing ? level : undefined)) return len * t;
   }
   for (const o of track.def.obstacles) {
     // Solid line-of-sight obstacles defined by the track (none on Neon Circuit).

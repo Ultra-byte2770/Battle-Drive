@@ -41,6 +41,9 @@ export interface DerivedStats {
   maxEnergy: number;
 }
 
+/** Cornering grip model, m/s^2. Exported so balance tools can sweep it. */
+export const GRIP = { base: 11, perHandling: 1.6 };
+
 export function deriveStats(def: CarDef, upgrades?: CarUpgrades): DerivedStats {
   // Upgrades are additive percentages on the Level 1 base values; mass and energy never change.
   const s = upgradedStats(def.stats, upgrades);
@@ -50,7 +53,8 @@ export function deriveStats(def: CarDef, upgrades?: CarUpgrades): DerivedStats {
     accel: kmhToMs(s.acceleration),
     brake: kmhToMs(s.braking),
     handling: s.handling,
-    grip: 13.5 + s.handling * 0.9,
+    // Handling also sets how much speed a car can carry through corners (tuned in Milestone 8).
+    grip: GRIP.base + s.handling * GRIP.perHandling,
     stability: s.stability,
     mass: s.mass,
     inertia: s.mass * (0.5 + 0.5 * stabilityFactor),
@@ -131,6 +135,8 @@ export class Vehicle {
   // --- feedback for effects / HUD ----------------------------------------------
   /** How far beyond the grip limit the car currently is (m/s^2). 0 = gripping. */
   sliding = 0;
+  /** 0..1: how much slipstream the car is getting from a car ahead (Milestone 8). */
+  draft = 0;
   /** Seconds of reduced drive remaining after a hard barrier impact. */
   stagger = 0;
   /** -1 / +1 while scraping the left / right barrier, else 0. */

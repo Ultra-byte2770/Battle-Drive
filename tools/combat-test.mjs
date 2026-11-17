@@ -5,6 +5,11 @@
 //   npm run build && npm run test:combat
 import { Race } from "../dist/js/race/Race.js";
 import { SIM_DT } from "../dist/js/core/units.js";
+import { SLIPSTREAM } from "../dist/js/vehicle/VehiclePhysics.js";
+// Staged rule tests measure one mechanic at a time, so slipstream is off until the full races at the end.
+const SLIP_SAVED = { ...SLIPSTREAM };
+SLIPSTREAM.topSpeed = 0;
+SLIPSTREAM.accel = 0;
 import { COMBAT, getWeapon } from "../dist/js/data/weapons.js";
 import { castRay, isValidTarget, roadExitDistance } from "../dist/js/combat/Targeting.js";
 
@@ -189,6 +194,7 @@ console.log("\nRace mode");
   check(p.combat.shotsFired === 0 && dummy.combat.health === dummy.combat.maxHealth, "Race mode: no weapons, no health damage");
 }
 
+Object.assign(SLIPSTREAM, SLIP_SAVED);
 console.log("\nFull AI Battle Races (4 cars, 5 laps)");
 for (const difficulty of ["rookie", "standard", "expert", "master"]) {
   for (const field of [undefined, ["vexridge", "vexridge", "vexridge"]]) {

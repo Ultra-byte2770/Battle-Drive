@@ -42,15 +42,20 @@ export interface DifficultyDef {
   energyResume: number;
   /** Seconds of aiming at a Holo Decoy before the driver realises and looks elsewhere. */
   decoySense: number;
+  /**
+   * Trigger discipline: share of the time the driver is actually ready to fire (the rest it is
+   * busy driving, hesitating or looking elsewhere). Decision quality only: no effect on damage.
+   */
+  fireDuty: number;
   /** Personality: raise defensive equipment below this health fraction when under fire (default 0.8). */
   shieldBelow?: number;
 }
 
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
-  rookie: { label: "Rookie", cornerCommit: 0.8, brakeTrust: 0.7, reaction: 0.45, lineQuality: 0.15, error: 0.07, prediction: 0.3, defends: false, aimDelay: 0.55, usesBothWeapons: false, energyReserve: 0.08, energyResume: 0.3, decoySense: Infinity },
-  standard: { label: "Standard", cornerCommit: 0.92, brakeTrust: 0.84, reaction: 0.25, lineQuality: 0.55, error: 0.03, prediction: 0.7, defends: true, aimDelay: 0.25, usesBothWeapons: true, energyReserve: 0.18, energyResume: 0.45, decoySense: 1.6 },
-  expert: { label: "Expert", cornerCommit: 0.98, brakeTrust: 0.92, reaction: 0.14, lineQuality: 0.85, error: 0.012, prediction: 1.0, defends: true, aimDelay: 0.1, usesBothWeapons: true, energyReserve: 0.22, energyResume: 0.5, decoySense: 0.7 },
-  master: { label: "Master", cornerCommit: 1.02, brakeTrust: 0.97, reaction: 0.08, lineQuality: 1, error: 0, prediction: 1.3, defends: true, aimDelay: 0.03, usesBothWeapons: true, energyReserve: 0.25, energyResume: 0.5, decoySense: 0.3 },
+  rookie: { label: "Rookie", cornerCommit: 0.8, brakeTrust: 0.7, reaction: 0.45, lineQuality: 0.15, error: 0.07, prediction: 0.3, defends: false, aimDelay: 0.55, usesBothWeapons: false, energyReserve: 0.08, energyResume: 0.3, decoySense: Infinity, fireDuty: 0.4 },
+  standard: { label: "Standard", cornerCommit: 0.92, brakeTrust: 0.84, reaction: 0.25, lineQuality: 0.55, error: 0.03, prediction: 0.7, defends: true, aimDelay: 0.25, usesBothWeapons: true, energyReserve: 0.18, energyResume: 0.45, decoySense: 1.6, fireDuty: 0.75 },
+  expert: { label: "Expert", cornerCommit: 0.98, brakeTrust: 0.92, reaction: 0.14, lineQuality: 0.85, error: 0.012, prediction: 1.0, defends: true, aimDelay: 0.1, usesBothWeapons: true, energyReserve: 0.22, energyResume: 0.5, decoySense: 0.7, fireDuty: 0.92 },
+  master: { label: "Master", cornerCommit: 1.02, brakeTrust: 0.97, reaction: 0.08, lineQuality: 1, error: 0, prediction: 1.3, defends: true, aimDelay: 0.03, usesBothWeapons: true, energyReserve: 0.25, energyResume: 0.5, decoySense: 0.3, fireDuty: 1 },
 };
 
 /** Per-driver habits, independent of difficulty. */

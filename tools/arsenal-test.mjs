@@ -5,6 +5,11 @@
 //   npm run build && npm run test:arsenal
 import { Race } from "../dist/js/race/Race.js";
 import { SIM_DT } from "../dist/js/core/units.js";
+import { SLIPSTREAM } from "../dist/js/vehicle/VehiclePhysics.js";
+// Staged rule tests measure one mechanic at a time, so slipstream is off until the full races at the end.
+const SLIP_SAVED = { ...SLIPSTREAM };
+SLIPSTREAM.topSpeed = 0;
+SLIPSTREAM.accel = 0;
 import { getWeapon } from "../dist/js/data/weapons.js";
 import { GENERIC_RIVAL_LOADOUTS } from "../dist/js/data/equipment.js";
 import { castRay } from "../dist/js/combat/Targeting.js";
@@ -389,6 +394,7 @@ console.log("\nStatus caps");
   check(near(m.topSpeed, 0.55, 1e-9) && near(m.handling, 0.5, 1e-9) && near(m.traction, 0.4, 1e-9), "caps: speed -45%, lateral agility -50%, traction -60%");
 }
 
+Object.assign(SLIPSTREAM, SLIP_SAVED);
 console.log("\nFull AI Battle Races with rival loadouts (4 cars, 5 laps)");
 const used = new Map();
 for (const difficulty of ["rookie", "standard", "expert", "master"]) {

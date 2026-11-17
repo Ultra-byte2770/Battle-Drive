@@ -1,7 +1,7 @@
 import { Audio } from "../audio/Audio.js";
 import { EVENTS, getEvent } from "../data/campaign.js";
 import { getCar } from "../data/cars.js";
-import { Input } from "../input/Input.js";
+import { Input, keyHints } from "../input/Input.js";
 import { computeReward, RaceReward } from "../progression/Rewards.js";
 import { Progress, SaveStorage } from "../progression/Save.js";
 import { Race, RaceConfig } from "../race/Race.js";
@@ -135,6 +135,11 @@ export class Game {
     this.audio.setVolumes(o.volume, o.engineVolume);
     this.renderer.shakeEnabled = o.shake;
     this.renderer.minimapEnabled = o.minimap;
+    this.renderer.showFps = o.showFps;
+    // Key hints always show the current bindings.
+    document.getElementById("hud-keys")!.innerHTML = keyHints(this.input.bindings, true);
+    document.getElementById("main-keys")!.textContent = keyHints(this.input.bindings, false);
+    document.getElementById("prep-keys")!.textContent = keyHints(this.input.bindings, false);
   }
 
   private autoPause(): void {

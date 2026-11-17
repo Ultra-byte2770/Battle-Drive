@@ -187,7 +187,7 @@ export const WEAPONS: WeaponDef[] = [
   },
   {
     id: "snare-lance", name: "Snare Lance", category: "projectile", kind: "projectile", payload: "snare", manufacturer: "vantage",
-    damage: 12, rays: 0, range: 35, energy: 14, interval: 4, cone: 14 * DEG, lockTime: 0.25, spread: 0.5 * DEG, projectileSpeed: 72,
+    damage: 16, rays: 0, range: 35, energy: 14, interval: 3.2, cone: 14 * DEG, lockTime: 0.25, spread: 0.5 * DEG, projectileSpeed: 72,
     inflicts: { type: "snare", amount: 0.4, seconds: 3 },
     tracer: { color: "#b6ff1a", width: 0, life: 0 },
     blurb: "Lance that cuts acceleration and handling.",

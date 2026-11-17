@@ -44,6 +44,9 @@ export class Track {
   readonly elevation: ElevationSpan[];
   /** Elevation level of every centreline sample. */
   readonly levels: Uint8Array;
+  /** Uniform grid of centreline sample indices, for fast nearest-road lookups. */
+  private grid = new Map<number, number[]>();
+  private static readonly CELL = 10;
   /** Where the centreline crosses itself (figure-8 layouts), if it does. */
   readonly crossing: { sUpper: number; sLower: number; x: number; y: number } | null = null;
 
@@ -164,6 +167,47 @@ export class Track {
       minY = Math.min(minY, this.py[i] - h); maxY = Math.max(maxY, this.py[i] + h);
     }
     this.bounds = { minX, minY, maxX, maxY };
+    for (let i = 0; i < N; i++) {
+      const key = this.cellKey(Math.floor(this.px[i] / Track.CELL), Math.floor(this.py[i] / Track.CELL));
+      let list = this.grid.get(key);
+      if (!list) this.grid.set(key, (list = []));
+      list.push(i);
+    }
+  }
+
+  private cellKey(cx: number, cy: number): number {
+    return (cx + 512) * 4096 + (cy + 512);
+  }
+
+  /** Nearest centreline sample within `maxDist` metres (optionally only at one elevation), or -1. */
+  private nearestSample(x: number, y: number, maxDist: number, level?: number): number {
+    const C = Track.CELL;
+    const r = Math.ceil(maxDist / C);
+    const cx = Math.floor(x / C), cy = Math.floor(y / C);
+    let best = -1, bestD = maxDist * maxDist;
+    for (let gx = cx - r; gx <= cx + r; gx++) {
+      for (let gy = cy - r; gy <= cy + r; gy++) {
+        const list = this.grid.get(this.cellKey(gx, gy));
+        if (!list) continue;
+        for (const i of list) {
+          if (level !== undefined && this.levels[i] !== level) continue;
+          const q = (this.px[i] - x) ** 2 + (this.py[i] - y) ** 2;
+          if (q < bestD) { bestD = q; best = i; }
+        }
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Is a world point over the road surface (within the barriers, plus `slack`)? Used for
+   * line of sight, many times per step, so it only looks at nearby road samples.
+   */
+  onRoad(x: number, y: number, slack: number, level?: number): boolean {
+    const i = this.nearestSample(x, y, 9.5 + slack, level);
+    if (i < 0) return false; // nothing within reach of any road edge
+    const d = -(x - this.px[i]) * this.ty[i] + (y - this.py[i]) * this.tx[i];
+    return Math.abs(d) <= this.hw[i] + slack;
   }
 
   wrap(s: number): number {
@@ -237,11 +281,17 @@ export class Track {
     if (hintS === undefined) {
       // With `level`, only road at that elevation counts: a bridge and the road under it
       // overlap on screen but are different places.
-      const lv = this.levels;
-      for (let i = 0; i < N; i += 4) {
-        if (level !== undefined && lv[i] !== level) continue;
-        const q = (this.px[i] - x) ** 2 + (this.py[i] - y) ** 2;
-        if (q < bestD) { bestD = q; best = i; }
+      const near = this.nearestSample(x, y, 30, level);
+      if (near >= 0) {
+        best = near;
+        bestD = (this.px[near] - x) ** 2 + (this.py[near] - y) ** 2;
+      } else {
+        const lv = this.levels;
+        for (let i = 0; i < N; i += 4) {
+          if (level !== undefined && lv[i] !== level) continue;
+          const q = (this.px[i] - x) ** 2 + (this.py[i] - y) ** 2;
+          if (q < bestD) { bestD = q; best = i; }
+        }
       }
     } else {
       best = Math.round(mod(hintS, this.length) / this.step) % N;

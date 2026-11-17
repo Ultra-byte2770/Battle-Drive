@@ -1,5 +1,6 @@
 import { clearsEvent, DIVISIONS, EVENTS, eventsIn, getEvent } from "../data/campaign.js";
 import { CARS, getCar } from "../data/cars.js";
+import { TRACKS } from "../data/tracks.js";
 import { isCompatible, Loadout } from "../data/equipment.js";
 import {
   ALL_ITEMS, CAR_UPGRADES, carUpgradePrice, CarUpgrades, getItem, isWeapon, itemUpgradePrice, MAX_LEVEL, PRICES, STARTER_ITEMS, STARTING_CREDITS, stockUpgrades, UpgradeCategory,
@@ -42,6 +43,7 @@ export interface Options {
   camera: string;
   minimap: boolean;
   shake: boolean;
+  showFps: boolean;
   /** Action -> key / button codes. Empty = defaults. */
   bindings: Record<string, string[]>;
 }
@@ -100,7 +102,7 @@ export function newSave(): SaveData {
     campaign: {},
     records: {},
     lessons: [],
-    options: { volume: 0.7, engineVolume: 0.5, camera: "follow", minimap: true, shake: true, bindings: {} },
+    options: { volume: 0.7, engineVolume: 0.5, camera: "follow", minimap: true, shake: true, showFps: false, bindings: {} },
   };
 }
 
@@ -141,7 +143,19 @@ export function sanitizeSave(raw: unknown): SaveData {
     cs.activePreset = Math.min(PRESETS_PER_CAR - 1, Math.max(0, Math.floor(Number(rc.activePreset)) || 0));
   }
   if (typeof r.selectedCar === "string" && s.cars[r.selectedCar]) s.selectedCar = r.selectedCar;
-  if (r.settings && typeof r.settings === "object") s.settings = { ...s.settings, ...r.settings };
+  if (r.settings && typeof r.settings === "object") {
+    // Only accept values the menus can actually offer; anything else keeps its default.
+    const rs = r.settings as Partial<RaceSettings>, d = s.settings;
+    const pick = <T>(v: unknown, allowed: readonly T[], def: T): T => (allowed.includes(v as T) ? (v as T) : def);
+    d.laps = pick(Number(rs.laps), [1, 3, 5, 7, 10], d.laps);
+    d.difficulty = pick(rs.difficulty, ["rookie", "standard", "expert", "master"], d.difficulty);
+    d.mode = pick(rs.mode, ["battleRace", "race", "battle", "timeTrial"], d.mode);
+    d.field = pick(rs.field, ["mixed", "mirror", "rivals"], d.field);
+    d.rivalTech = pick(rs.rivalTech, ["stock", "matched"], d.rivalTech);
+    d.track = pick(rs.track, TRACKS.map((t) => t.id), d.track);
+    d.opponents = pick(Number(rs.opponents), [1, 2, 3, 4, 5], d.opponents);
+    d.personality = pick(rs.personality, ["tactical", "defensive", "aggressive", "reckless", "mixed"], d.personality);
+  }
   if (r.campaign && typeof r.campaign === "object") {
     for (const e of EVENTS) {
       const rec = r.campaign[e.id];
@@ -160,6 +174,7 @@ export function sanitizeSave(raw: unknown): SaveData {
     s.options.camera = o.camera === "full" ? "full" : "follow";
     s.options.minimap = o.minimap !== false;
     s.options.shake = o.shake !== false;
+    s.options.showFps = o.showFps === true;
     if (o.bindings && typeof o.bindings === "object") {
       for (const [k, v] of Object.entries(o.bindings)) if (Array.isArray(v)) s.options.bindings[k] = v.filter((c) => typeof c === "string").slice(0, 4);
     }
