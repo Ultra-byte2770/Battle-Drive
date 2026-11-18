@@ -2,7 +2,7 @@
 
 Top-down 2D autonomous combat racing for the browser. Cars follow the circuit by themselves;
 you control a persistent throttle, your lane, two weapons and one piece of equipment.
-Version 1.0.1. History of every milestone: `CHANGELOG.md`.
+Version 1.0.2. History of every milestone: `CHANGELOG.md`.
 
 ## Play it
 
@@ -45,7 +45,7 @@ Every control can be rebound in Settings; on-screen key hints follow your bindin
   specified Level 1 statistics, all unlocked.
 - **Five tracks:** Neon Circuit 650 m, Velocity Run 900 m, Switchback 580 m, Ironworks 750 m
   (figure-eight with a real overpass), Apex Circuit 850 m.
-- **Modes:** Battle Race, Race, Battle (takedowns), Time Trial (per-track records).
+- **Modes:** Battle Race, Race, Battle (takedowns; the AI hunts rather than races), Time Trial (per-track records).
 - **Campaign:** four divisions of four events with first-clear bonuses; six named rivals with
   their own cars, loadouts and personalities.
 - **Free Play:** track, mode, laps, AI difficulty (Rookie to Master), 1-5 opponents, field,

@@ -257,7 +257,10 @@ export class Menu {
     // Lap-by-lap table.
     const cars = race.standings;
     let rows = "";
-    for (let lap = 0; lap < race.config.laps; lap++) {
+    // Only laps someone actually drove (Battle mode has no lap target, so its lap count is open-ended).
+    const lapsDriven = Math.max(0, ...cars.map((v) => v.lapTimes.length));
+    const lapRows = race.mode === "battle" ? lapsDriven : Math.max(lapsDriven, Math.min(race.config.laps, 99));
+    for (let lap = 0; lap < lapRows; lap++) {
       rows += `<tr><td>Lap ${lap + 1}</td>`;
       for (const v of cars) {
         const t = v.lapTimes[lap];
@@ -267,7 +270,7 @@ export class Menu {
       rows += "</tr>";
     }
     $("results-laps").innerHTML =
-      `<table><tr><th>Lap times</th>${cars.map((v) => `<th style="color:${v.def.color}">${v.isPlayer ? "You" : v.driverName}</th>`).join("")}</tr>${rows}</table>` +
+      `<div class="laps-scroll"><table><thead><tr><th>Lap times</th>${cars.map((v) => `<th style="color:${v.def.color}">${v.isPlayer ? "You" : v.driverName}</th>`).join("")}</tr></thead><tbody>${rows || `<tr><td colspan="${cars.length + 1}">No laps completed</td></tr>`}</tbody></table></div>` +
       `<div class="legend">AI: ${race.difficulty.toUpperCase()} · <span style="color:#b6ff1a">green</span> personal best · <span style="color:#d58bff">purple</span> fastest lap of the race</div>`;
   }
 }

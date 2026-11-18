@@ -225,5 +225,41 @@ for (const difficulty of ["rookie", "standard", "expert", "master"]) {
   }
 }
 
+console.log("\nBattle mode: drivers hunt instead of racing off");
+{
+  // Same battles with the hunting behaviour on (as shipped) and off (pure racing lines).
+  const run = (hunt) => {
+    let spread = 0, td = 0, near = 0, steps = 0, ended = 0;
+    for (const trackId of ["neon-circuit", "ironworks"]) for (const difficulty of ["rookie", "expert"]) {
+      const race = new Race({ trackId, laps: 99, mode: "battle", playerCarId: "razorvolt", autopilot: true, difficulty, battle: { takedowns: 99, seconds: 120 } });
+      for (const g of race.gunners.values()) g.hunting = hunt && g.vehicle !== race.player;
+      const L = race.track.length;
+      let n = 0;
+      while (race.state !== "finished" && n < 60 * 200) {
+        race.step(SIM_DT, null);
+        n++;
+        if (n < 300) continue;
+        const ss = race.vehicles.map((v) => v.s).sort((a, b) => a - b);
+        let maxGap = 0;
+        for (let i = 0; i < ss.length; i++) maxGap = Math.max(maxGap, (((ss[(i + 1) % ss.length] - ss[i]) % L) + L) % L || L);
+        spread += 1 - maxGap / L;
+        const me = race.player;
+        if (race.vehicles.some((o) => o !== me && Math.hypot(o.x - me.x, o.y - me.y) < 30)) near++;
+        steps++;
+      }
+      if (race.state === "finished") ended++;
+      td += race.vehicles.reduce((a, v) => a + v.combat.takedowns, 0);
+    }
+    return { spread: spread / steps, td, near: near / steps, ended };
+  };
+  const on = run(true), off = run(false);
+  console.log(`  hunting: field spread ${(100 * on.spread).toFixed(0)}% of the lap, player has company ${(100 * on.near).toFixed(0)}%, takedowns ${on.td}` +
+    `  |  racing: ${(100 * off.spread).toFixed(0)}%, ${(100 * off.near).toFixed(0)}%, ${off.td}`);
+  check(on.ended === 4 && off.ended === 4, "every battle reaches its time limit and ends");
+  check(on.spread < off.spread, "hunters keep the field closer together than racers do");
+  check(on.td > off.td, "hunters score more takedowns than racers do");
+  check(on.near >= off.near, "a player who just drives laps has company at least as often");
+}
+
 console.log(failures === 0 ? "\nALL COMBAT CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

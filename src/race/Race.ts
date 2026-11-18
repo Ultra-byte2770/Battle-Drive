@@ -173,6 +173,10 @@ export class Race {
       this.drivers.set(this.player, driver);
       this.gunners.set(this.player, new CombatAI(this.player, diff, DRIVER_STYLES[3], driver));
     }
+    if (this.mode === "battle") {
+      // Takedowns win a battle, not laps: unscripted drivers hunt instead of racing away.
+      for (const [car, gunner] of this.gunners) if (!this.scripted.has(car)) gunner.hunting = true;
+    }
     this.combat = new CombatSystem(this.track, this.vehicles, this.mode === "battleRace" || this.mode === "battle");
     this.battleTarget = config.battle ?? { takedowns: 10, seconds: 300 };
 

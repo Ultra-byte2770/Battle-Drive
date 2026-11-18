@@ -4,6 +4,14 @@ import { Track } from "../track/Track.js";
 import { Vehicle } from "../vehicle/Vehicle.js";
 import type { DifficultyDef, DriverStyle, RacingAI } from "./RacingAI.js";
 
+/** Who each hunter is currently stalking (so two hunters do not crowd one car while another is alone). */
+const clamp = (x: number, a: number, b: number): number => (x < a ? a : x > b ? b : x);
+
+/** How far back (m) a lone car can be for a hunter to ease off and wait for it. */
+const WAIT_RANGE = 600;
+
+const QUARRY = new WeakMap<Vehicle, Vehicle | null>();
+
 interface Neighbour {
   v: Vehicle;
   /** Metres along the road (always positive). */
@@ -37,6 +45,13 @@ export class CombatAI {
   private knownDecoys = new WeakSet<Vehicle>();
   private ahead: Neighbour | null = null;
   private behind: Neighbour | null = null;
+  /**
+   * Battle mode (takedowns, not laps): close in on the nearest car ahead and sit at
+   * weapon range behind it instead of driving away from the fight.
+   */
+  hunting = false;
+  private quarry: Vehicle | null = null;
+  private quarryTimer = 0;
 
   constructor(
     readonly vehicle: Vehicle,
@@ -58,8 +73,10 @@ export class CombatAI {
     if (this.driver) this.driver.tacticalLane = null;
     if (c.disabled || v.finished) {
       this.lockedFor = 0;
+      if (this.hunting) this.stopHunting();
       return;
     }
+    if (this.hunting) this.hunt(track, vehicles, dt);
     this.sinceSwitch += dt;
     // Drivers below Master spend part of every couple of seconds not ready to shoot.
     this.dutyClock = (this.dutyClock + dt) % 2.2;
@@ -101,6 +118,88 @@ export class CombatAI {
     }
     this.operateEquipment();
     this.suggestLane(track, vehicles);
+  }
+
+  // ------------------------------------------------------------------ hunting
+
+  private stopHunting(): void {
+    this.quarry = null;
+    if (this.driver) this.driver.speedLimit = null;
+  }
+
+  /** The gap to sit at: comfortably inside the shortest-ranged aimed weapon. */
+  private idealGap(): number {
+    let range = Infinity;
+    for (const w of this.vehicle.combat.slots) if (needsLock(w.def)) range = Math.min(range, w.def.range);
+    if (!isFinite(range)) range = 22;
+    return Math.max(7, Math.min(22, range * 0.55));
+  }
+
+  private hunt(track: Track, vehicles: Vehicle[], dt: number): void {
+    const v = this.vehicle;
+    const driver = this.driver;
+    if (!driver) return;
+    const L = track.length;
+    const counts = (o: Vehicle): boolean => o !== v && isVulnerable(o) && !o.intangible && !o.finished;
+    const forward = (o: Vehicle): number => (((o.s - v.s) % L) + L) % L - (v.halfLength + o.halfLength);
+    const backward = (o: Vehicle): number => (((v.s - o.s) % L) + L) % L - (v.halfLength + o.halfLength);
+    // Re-pick at the driver's reaction rate, or at once if the quarry stops counting.
+    this.quarryTimer -= dt;
+    if (this.quarry && !counts(this.quarry)) this.quarry = null;
+    if (!this.quarry || this.quarryTimer <= 0) {
+      this.quarryTimer = 0.5 + this.difficulty.reaction;
+      let best: Vehicle | null = null, bestGap = Infinity;
+      for (const o of vehicles) {
+        if (!counts(o)) continue;
+        let g = forward(o);
+        if (g < 0) g += L; // alongside: not "ahead" yet
+        if (o === this.quarry) g -= 15; // stick with the current choice unless another is clearly nearer
+        if (g < bestGap) {
+          bestGap = g;
+          best = o;
+        }
+      }
+      this.quarry = best;
+    }
+    QUARRY.set(v, this.quarry);
+    const q = this.quarry;
+    driver.speedLimit = null;
+    if (!q) return;
+    const ideal = this.idealGap();
+    const gap = forward(q) < 0 ? forward(q) + L : forward(q);
+
+    // Is somebody nearer behind who has nobody to fight? Then ease off and let them come to us
+    // (they pass, or they sit on our tail; either way there is a fight). This keeps the field
+    // from stringing out round the lap, and it is how a lone car out in front gets company.
+    let chaser: Vehicle | null = null, chaserGap = Infinity;
+    for (const o of vehicles) {
+      if (!counts(o)) continue;
+      const back = backward(o);
+      if (back > 0 && back < chaserGap) {
+        chaserGap = back;
+        chaser = o;
+      }
+    }
+    if (chaser && chaserGap > ideal + 10 && chaserGap < WAIT_RANGE) {
+      // Already fighting up ahead, and no one else is on our quarry? Then stay on it.
+      let rivalsOnQuarry = 0;
+      for (const o of vehicles) if (o !== v && QUARRY.get(o) === q && forward(o) > 0 && forward(o) < gap) rivalsOnQuarry++;
+      const busyAhead = gap < 90 && rivalsOnQuarry === 0;
+      // The chaser is alone if nobody else is near it either.
+      let chaserCompany = false;
+      for (const o of vehicles) {
+        if (o === chaser || o === v || !counts(o)) continue;
+        if (Math.abs(track.delta(chaser.s, o.s)) < 60) chaserCompany = true;
+      }
+      if (!busyAhead && (!chaserCompany || gap > 150)) {
+        // Ease off just enough that their speed is matched by the time they reach fighting range,
+        // so they get a target in front of them rather than a car to drive straight past.
+        driver.speedLimit = Math.max(10, chaser.speed - clamp((chaserGap - ideal - 10) / 10, 0, 8));
+        return;
+      }
+    }
+    // Otherwise race flat out towards the quarry. (Holding station behind it was tried: it cost
+    // the whole field its pace, and a player who simply drove fast left everyone behind.)
   }
 
   // ------------------------------------------------------------------ perception

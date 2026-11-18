@@ -2,6 +2,29 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.0.2 — Battle mode hunting, results screen fits the window
+
+- **Battle mode drivers now hunt instead of racing.** Takedowns win a Battle, so the AI no longer
+  drives as if laps mattered. Each driver goes after the nearest car ahead. When a car closer
+  behind has nobody to fight (often you, out in front or trailing), drivers ease off and let it
+  catch up, matching its speed by the time it reaches weapon range. They don't stop dead, and
+  they don't leave a fight they're already in. They follow the same driving rules as before, and
+  difficulty still sets how well they shoot.
+  In simulation, with a player who simply drives laps, Battle mode now has:
+  - someone in front to shoot at about 22% of the time (was 15%);
+  - an opponent within 30 m about 60% of the time (was 52%);
+  - roughly half again as many takedowns per minute across the field.
+  Against a faster player, time spent alone out in front fell from about 15% to 8%. Battle Race
+  is unchanged: it's still won by finishing first, so its drivers still race.
+- **Results screen fits the window.** The lap-time table scrolls inside its own panel (the
+  column headers stay in place), and the buttons stay pinned to the bottom of the results box
+  on short windows.
+- **Battle results list only the laps that were driven.** They used to list 99 empty lap rows,
+  because a Battle has no lap target.
+- New regression check (combat suite): in Battle mode, hunters keep the field closer together,
+  score more takedowns, and give a lap-driving player company at least as often as racing
+  drivers do.
+
 ## 1.0.1 — Fixes from play-testing
 
 - **Fixed: campaign events with rival drivers did nothing when clicked** in the single-file
