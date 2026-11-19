@@ -2,6 +2,50 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.1.0 — Visual update: tracks and attacks
+
+**Tracks**
+- Every circuit has its own setting:
+  - Neon Circuit: city blocks with rooftop plant, helipads and neon trim.
+  - Velocity Run: a palm-lined boulevard with villas and rooftop pools.
+  - Switchback: forest with rocks and cabins.
+  - Ironworks: storage tanks, pipework, container stacks and chimneys.
+  - Apex Circuit: grandstands and car parks.
+- Buildings, trees and stands cast shadows.
+- Grandstands with crowds line the start straight.
+- Asphalt is textured, with a rubbered-in racing line, repair patches, old skid marks into
+  braking zones, white edge lines, numbered grid boxes and the track name painted after the line.
+- Kerbs now run on both sides of corners, and tyre walls sit outside the tightest ones.
+- Walls are concrete with the neon strip on top. Lamp posts light the road, and a start gantry
+  stands at the line.
+- The Ironworks bridge matches the new road, with a deeper shadow and hazard markings.
+
+**Attacks and effects**
+- New particle system with additive light.
+- Each weapon has its own look:
+  - Railgun: a corkscrew beam that leaves ionised air behind.
+  - Precision Rifle: a vapour trail.
+  - Vulcan Cannon: ejects spent casings.
+  - Every shot: a muzzle flash, plus impact sparks and flashes.
+- Explosions combine a flash, fireball, shockwave, debris, lingering smoke and a scorch mark.
+- Shock and EMP pulses throw lightning, and jammer pulses scatter glitch fragments.
+- Rockets trail smoke. Snare Lances and Gravity Wells glow, and the wells draw particles inwards.
+- The Flamethrower throws real flame.
+- Mines and charges blink with light; charges blink faster as the fuse runs down.
+- Damaged cars smoke, nearly destroyed cars burn, and disabled cars smoke heavily and crackle.
+  Takedowns explode.
+- Shields ripple when hit and shatter when they break.
+- Tractor beams pull visible energy. Boosts leave exhaust trails.
+- Cars have headlights and tail lights; the tail lights brighten under braking.
+- Cars lay tyre marks when sliding or braking hard.
+- Wall-strike sparks match the wall's colour.
+- A soft vignette frames the view.
+
+**Settings:** a new Effects option (Full / Reduced) for slower machines. Older saves default to Full.
+
+Building a track now takes about 0.3–0.7 s at race start. Everything here is visual only:
+the simulation, balance and tests are unchanged.
+
 ## 1.0.2 — Battle mode hunting, results screen fits the window
 
 - **Battle mode drivers now hunt instead of racing.** Takedowns win a Battle, so the AI no longer

@@ -2,7 +2,7 @@
 
 Top-down 2D autonomous combat racing for the browser. Cars follow the circuit by themselves;
 you control a persistent throttle, your lane, two weapons and one piece of equipment.
-Version 1.0.2. History of every milestone: `CHANGELOG.md`.
+Version 1.1.0. History of every milestone: `CHANGELOG.md`.
 
 ## Play it
 

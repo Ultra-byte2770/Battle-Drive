@@ -43,6 +43,8 @@ export interface Options {
   camera: string;
   minimap: boolean;
   shake: boolean;
+  /** Particle effects: "full", or "reduced" for slower machines. */
+  effects: string;
   showFps: boolean;
   /** Action -> key / button codes. Empty = defaults. */
   bindings: Record<string, string[]>;
@@ -102,7 +104,7 @@ export function newSave(): SaveData {
     campaign: {},
     records: {},
     lessons: [],
-    options: { volume: 0.7, engineVolume: 0.5, camera: "follow", minimap: true, shake: true, showFps: false, bindings: {} },
+    options: { volume: 0.7, engineVolume: 0.5, camera: "follow", minimap: true, shake: true, effects: "full", showFps: false, bindings: {} },
   };
 }
 
@@ -174,6 +176,7 @@ export function sanitizeSave(raw: unknown): SaveData {
     s.options.camera = o.camera === "full" ? "full" : "follow";
     s.options.minimap = o.minimap !== false;
     s.options.shake = o.shake !== false;
+    s.options.effects = o.effects === "reduced" ? "reduced" : "full";
     s.options.showFps = o.showFps === true;
     if (o.bindings && typeof o.bindings === "object") {
       for (const [k, v] of Object.entries(o.bindings)) if (Array.isArray(v)) s.options.bindings[k] = v.filter((c) => typeof c === "string").slice(0, 4);

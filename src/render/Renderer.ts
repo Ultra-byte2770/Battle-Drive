@@ -3,19 +3,9 @@ import { lerp, lerpAngle } from "../core/math.js";
 import { Race } from "../race/Race.js";
 import { Vehicle } from "../vehicle/Vehicle.js";
 import { Assets } from "./Assets.js";
+import { Effects, PK } from "./Effects.js";
 import { Camera } from "./Camera.js";
 import { PX_PER_M, TrackLayer } from "./TrackRenderer.js";
-
-interface Tracer {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  life: number;
-  max: number;
-  color: string;
-  width: number;
-}
 
 interface Pulse {
   x: number;
@@ -26,16 +16,6 @@ interface Pulse {
   max: number;
 }
 
-interface Spark {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  max: number;
-  color: string;
-}
-
 /**
  * Canvas 2D renderer. Reads simulation state, never writes it. Vehicles are drawn
  * interpolated between their previous and current simulation positions.
@@ -43,8 +23,13 @@ interface Spark {
 export class Renderer {
   private ctx: CanvasRenderingContext2D;
   private layer: TrackLayer | null = null;
-  private sparks: Spark[] = [];
-  private tracers: Tracer[] = [];
+  /** Particles, beams, lightning and road decals (visual only). */
+  readonly fx = new Effects();
+  private race: Race | null = null;
+  /** Per-car state the effects need between frames (previous speed, wheel keys, emission clocks). */
+  private carFx = new WeakMap<Vehicle, { prevSpeed: number; wheels: object[]; smokeClock: number; arcClock: number }>();
+  private vignette: HTMLCanvasElement | null = null;
+  private headlight: HTMLCanvasElement | null = null;
   /** Screen shake (view only): current strength in pixels. */
   private shake = 0;
   shakeEnabled = true;
@@ -80,8 +65,9 @@ export class Renderer {
 
   setRace(race: Race): void {
     this.layer = new TrackLayer(race.track, race.gridSlots);
-    this.sparks.length = 0;
-    this.tracers.length = 0;
+    this.race = race;
+    this.fx.clear();
+    this.carFx = new WeakMap();
     this.pulses.length = 0;
     this.shake = 0;
     this.minimap = null;
@@ -92,33 +78,270 @@ export class Renderer {
     if (this.shakeEnabled) this.shake = Math.min(14, Math.max(this.shake, px));
   }
 
-  /** Area effect: explosion, shock pulse or jammer pulse. */
+  /** Effects quality from Settings: "full" or "reduced" (fewer particles, no smoke trails). */
+  set effectsQuality(q: "full" | "reduced") {
+    this.fx.density = q === "full" ? 1 : 0.4;
+  }
+
+  /** Level (ground or bridge) of whatever is nearest to a point, for decals. */
+  private levelNear(x: number, y: number): number {
+    if (!this.race || !this.layer?.overlay) return 0;
+    let best = 0, bd = 14;
+    for (const v of this.race.vehicles) {
+      const d = Math.hypot(v.x - x, v.y - y);
+      if (d < bd) {
+        bd = d;
+        best = v.level;
+      }
+    }
+    return best;
+  }
+
+  /** Area effect: explosion, shock pulse, jammer pulse and the rest. */
   addPulse(x: number, y: number, radius: number, kind: PulseKind): void {
     const max = kind === "explosion" ? 0.45 : 0.35;
     this.pulses.push({ x, y, radius, kind, life: max, max });
     if (this.pulses.length > 32) this.pulses.splice(0, this.pulses.length - 32);
-    if (kind === "explosion") this.addSparks(x, y, 8, "#ffb347");
+    const fx = this.fx;
+    switch (kind) {
+      case "explosion":
+        fx.explosion(x, y, radius, this.levelNear(x, y));
+        break;
+      case "shock":
+        fx.flash(x, y, radius * 0.7, "#8ad7ff", 0.16, 0.8);
+        fx.ring(x, y, 1, radius, 0.3, "#bfe9ff", 0.4);
+        fx.ring(x, y, 0.5, radius * 0.75, 0.42, "#4aa8ff", 0.2, 0.6);
+        fx.lightning(x, y, radius, "#bfe9ff", 0.22, 9);
+        fx.sparks(x, y, 18, "#9fdcff", radius * 3.2, undefined, Math.PI, 0.3);
+        break;
+      case "emp":
+        fx.flash(x, y, radius * 0.8, "#6aa8ff", 0.2, 0.7);
+        for (const [d, w] of [[0, 0.45], [0.08, 0.25], [0.16, 0.15]] as const) fx.ring(x, y, 0.5 + d * 10, radius, 0.36 + d, "#8ab8ff", w, 0.85);
+        fx.lightning(x, y, radius * 0.9, "#a8c8ff", 0.3, 12);
+        break;
+      case "jam":
+        fx.ring(x, y, 1, radius, 0.36, "#c878ff", 0.25);
+        fx.ring(x, y, 0.5, radius * 0.6, 0.5, "#ff5ad8", 0.12, 0.6);
+        fx.chips(x, y, 30, "#c878ff", radius * 2.4, 0.3, 0.5);
+        fx.chips(x, y, 14, "#ff5ad8", radius * 1.6, 0.22, 0.5);
+        break;
+      case "vector":
+        fx.flash(x, y, radius * 0.6, "#ff5a6e", 0.14, 0.7);
+        fx.ring(x, y, 1, radius, 0.3, "#ff8a9a", 0.35);
+        fx.sparks(x, y, 26, "#ff5a6e", radius * 3.5, undefined, Math.PI, 0.32);
+        break;
+      case "displace":
+        fx.flash(x, y, radius * 0.7, "#22e6ff", 0.18, 0.7);
+        fx.ring(x, y, radius, 0.6, 0.36, "#7ff4ff", 0.3);
+        fx.ring(x, y, 1, radius, 0.3, "#22e6ff", 0.3);
+        fx.sparks(x, y, 20, "#7ff4ff", radius * 3, undefined, Math.PI, 0.32);
+        break;
+    }
   }
 
-  /** Weapon fire: a brief tracer along the ray, a muzzle flash, and sparks where it lands. */
+  /** Weapon fire: the shot itself, a muzzle flash, and what happens where it lands. */
   addShot(s: ShotEvent): void {
-    const t = s.weapon.tracer;
-    this.tracers.push({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, life: t.life, max: t.life, color: t.color, width: t.width });
-    if (s.hit) this.addSparks(s.x2, s.y2, s.weapon.damage * 0.25, s.hit.def.color);
-    else if (s.blocked) this.addSparks(s.x2, s.y2, 0.6, "#9fb4ff");
-    if (this.tracers.length > 120) this.tracers.splice(0, this.tracers.length - 120);
+    const fx = this.fx;
+    const w = s.weapon;
+    const col = w.tracer.color;
+    const ang = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
+    const len = Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
+    switch (w.id) {
+      case "railgun":
+        fx.bolt({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, color: col, life: 0.5, width: 0.45, style: "rail" });
+        fx.flash(s.x1, s.y1, 3.4, col, 0.16);
+        fx.ring(s.x1, s.y1, 0.4, 3.2, 0.28, col, 0.3, 0.8);
+        // Ionised air left hanging along the path.
+        for (let d = 0; d < len; d += 1.2 / Math.max(0.4, fx.density)) {
+          const u = d / len;
+          fx.add(PK.Glow, s.x1 + (s.x2 - s.x1) * u, s.y1 + (s.y2 - s.y1) * u, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2, 0.5 + Math.random() * 0.5, 0.35, 0.9, col, 0.35, 0.3);
+        }
+        break;
+      case "precision-rifle":
+        fx.bolt({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, color: col, life: 0.26, width: 0.24, style: "beam" });
+        fx.flash(s.x1, s.y1, 2.2, "#ffe9a8", 0.1);
+        fx.sparks(s.x1, s.y1, 4, "#fff3b0", 10, ang, 0.35, 0.18);
+        // Vapour trail.
+        if (fx.density > 0.5) for (let d = 1; d < len; d += 1.6) {
+          const u = d / len;
+          fx.add(PK.Smoke, s.x1 + (s.x2 - s.x1) * u, s.y1 + (s.y2 - s.y1) * u, (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, 0.8 + Math.random() * 0.4, 0.25, 0.8, "rgb(150,150,160)", 0.16, 0.5);
+        }
+        break;
+      case "scattergun":
+        fx.bolt({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, color: col, life: 0.09, width: 0.09, style: "bolt" });
+        fx.flash(s.x1, s.y1, 1.3, "#ffcf7a", 0.06, 0.5);
+        if (Math.random() < 0.3) fx.smoke(s.x1, s.y1, 1, 0.5, 0.5, 90, 1, 0.2);
+        break;
+      case "vulcan-cannon":
+        fx.bolt({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, color: col, life: 0.07, width: 0.14, style: "bolt" });
+        fx.flash(s.x1, s.y1, 1.2, "#ffb070", 0.05);
+        // Spent casing flicked out to the side.
+        fx.add(PK.Chip, s.x1, s.y1, Math.cos(ang + Math.PI / 2) * 5 + (Math.random() - 0.5) * 2, Math.sin(ang + Math.PI / 2) * 5 + (Math.random() - 0.5) * 2, 0.4, 0.14, 0.12, "#d9b45a", 1, 0.05);
+        break;
+      default:
+        fx.bolt({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, color: col, life: Math.max(0.08, w.tracer.life), width: Math.max(0.1, w.tracer.width), style: "bolt" });
+        fx.flash(s.x1, s.y1, 1.1, col, 0.06);
+    }
+    // Where it lands.
+    const heavy = w.id === "railgun" || w.id === "precision-rifle";
+    if (s.hit) {
+      fx.flash(s.x2, s.y2, heavy ? 2.6 : 1.1, col, heavy ? 0.14 : 0.07);
+      fx.sparks(s.x2, s.y2, heavy ? 14 : 4, "#ffd27a", heavy ? 18 : 11, ang + Math.PI, 1.1, 0.3);
+      fx.sparks(s.x2, s.y2, heavy ? 6 : 2, s.hit.def.color, 9, ang + Math.PI, 1.3, 0.3);
+      if (heavy) fx.ring(s.x2, s.y2, 0.3, 2.2, 0.22, col, 0.2, 0.7);
+      if (w.id === "razor-darts") fx.chips(s.x2, s.y2, 2, "#ff5a6a", 6, 0.12, 0.3);
+    } else if (s.blocked) {
+      fx.flash(s.x2, s.y2, 0.9, col, 0.06, 0.7);
+      fx.sparks(s.x2, s.y2, heavy ? 8 : 3, "#c8d4ff", 9, ang + Math.PI, 1.2, 0.25);
+      fx.smoke(s.x2, s.y2, heavy ? 3 : 1, 0.6, 0.6, 110, 1, 0.22);
+    }
   }
 
-  /** Visual-only particles for impacts. */
+  /** Visual-only particles for impacts (collisions, wall strikes, shield breaks). */
   addSparks(x: number, y: number, intensity: number, color = "#ffd27a"): void {
     const n = Math.min(18, 4 + Math.round(intensity * 2.5));
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const sp = (2 + Math.random() * 7) * (0.6 + intensity * 0.12);
-      const max = 0.25 + Math.random() * 0.3;
-      this.sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: max, max, color });
+    this.fx.sparks(x, y, n, color, (2 + intensity) * 2.2, undefined, Math.PI, 0.4);
+    this.fx.sparks(x, y, Math.ceil(n / 3), "#fff2c8", (2 + intensity) * 2.5, undefined, Math.PI, 0.25);
+    if (intensity > 3) {
+      this.fx.flash(x, y, 0.8 + intensity * 0.15, color, 0.08, 0.6);
+      this.fx.chips(x, y, Math.round(intensity / 2), "#3a3f4c", 6 + intensity, 0.16, 0.5);
     }
-    if (this.sparks.length > 400) this.sparks.splice(0, this.sparks.length - 400);
+  }
+
+  /** A car knocked out: a burst at the car with crackling arcs. */
+  addTakedown(v: Vehicle): void {
+    this.fx.explosion(v.x, v.y, 7, v.level, true);
+    this.fx.lightning(v.x, v.y, 5, "#bfe9ff", 0.5, 6);
+  }
+
+  /** A conventional shield absorbing a hit, or collapsing. */
+  addShieldHit(v: Vehicle, broke: boolean): void {
+    const len = v.def.visualLength;
+    if (broke) {
+      this.fx.ring(v.x, v.y, len * 0.5, len * 1.4, 0.4, "#8ad0ff", 0.25);
+      this.fx.chips(v.x, v.y, 18, "#9fd8ff", 12, 0.3, 0.6);
+      this.fx.flash(v.x, v.y, len, "#6ab8ff", 0.16, 0.8);
+    } else {
+      this.fx.ring(v.x, v.y, len * 0.55, len * 0.75, 0.18, "#bfe2ff", 0.14, 0.7);
+    }
+  }
+
+  /**
+   * Continuous effects driven by the state of the race (not by events): exhaust and smoke
+   * trails, fire, damaged and disabled cars, boosts, tyre marks, beams.
+   */
+  private ambient(race: Race, dt: number, alpha: number): void {
+    const fx = this.fx;
+    const rate = (perSecond: number): number => {
+      const k = perSecond * dt * fx.density;
+      return Math.floor(k) + (Math.random() < k % 1 ? 1 : 0);
+    };
+    // Projectiles.
+    for (const p of race.combat.projectiles) {
+      const payload = p.def.payload ?? "rocket";
+      if (payload === "rocket") {
+        for (let i = rate(70); i > 0; i--) {
+          const back = Math.random() * 1.2 + 0.6;
+          fx.add(PK.Smoke, p.x - p.dx * back, p.y - p.dy * back, (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5, 0.9 + Math.random() * 0.6, 0.35, 1.5, "rgb(118,116,122)", 0.32, 0.4);
+        }
+        for (let i = rate(40); i > 0; i--) fx.add(PK.Fire, p.x - p.dx * 0.8, p.y - p.dy * 0.8, -p.dx * 6, -p.dy * 6, 0.1, 0.35, 0.6, "#ffe9a8", 0.9, 0.3);
+      } else if (payload === "snare") {
+        for (let i = rate(60); i > 0; i--) fx.add(PK.Glow, p.x - p.dx * 0.6, p.y - p.dy * 0.6, (Math.random() - 0.5), (Math.random() - 0.5), 0.35, 0.3, 0.1, "#b6ff1a", 0.6, 0.3);
+      } else {
+        // Gravity orb: motes spiralling in.
+        for (let i = rate(40); i > 0; i--) {
+          const a = Math.random() * Math.PI * 2, r = 2.2;
+          fx.add(PK.Glow, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, -Math.cos(a) * 4 + -Math.sin(a) * 3 + p.dx * p.speed, -Math.sin(a) * 4 + Math.cos(a) * 3 + p.dy * p.speed, 0.4, 0.25, 0.1, "#c58bff", 0.8, 0.5);
+        }
+      }
+    }
+    // Gravity Well fields: motes drawn in from the edge.
+    for (const f of race.combat.fields) {
+      for (let i = rate(50); i > 0; i--) {
+        const a = Math.random() * Math.PI * 2, r = f.radius * (0.7 + Math.random() * 0.3);
+        const sp = r / 0.8;
+        fx.add(PK.Glow, f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, -Math.cos(a) * sp - Math.sin(a) * sp * 0.6, -Math.sin(a) * sp + Math.cos(a) * sp * 0.6, 0.75, 0.3, 0.12, "#b07cff", 0.7, 0.9);
+      }
+    }
+    for (const car of race.vehicles) {
+      const c = car.combat;
+      let st = this.carFx.get(car);
+      if (!st) this.carFx.set(car, (st = { prevSpeed: car.speed, wheels: [{}, {}, {}, {}], smokeClock: 0, arcClock: 0 }));
+      const p = this.carPos(car, alpha);
+      const ch = Math.cos(p.h), sh = Math.sin(p.h);
+      const vx = ch * car.speed, vy = sh * car.speed;
+      const len = car.def.visualLength;
+      const rearX = p.x - ch * len * 0.45, rearY = p.y - sh * len * 0.45;
+
+      // Flamethrower: the cone shows exactly what burns; the particles make it look like fire.
+      if (c.flame > 0 && c.weapon.def.kind === "flame") {
+        const def = c.weapon.def;
+        const ox = p.x + ch * car.halfLength, oy = p.y + sh * car.halfLength;
+        for (let i = rate(160); i > 0; i--) {
+          const a = p.h + (Math.random() * 2 - 1) * def.cone * 0.85;
+          const sp = def.range / 0.32;
+          fx.add(PK.Fire, ox, oy, vx + Math.cos(a) * sp, vy + Math.sin(a) * sp, 0.3 + Math.random() * 0.08, 0.25, 1.5 + Math.random(), Math.random() < 0.4 ? "#fff1b8" : "#ffb347", 0.75, 0.25);
+        }
+        for (let i = rate(18); i > 0; i--) {
+          const a = p.h + (Math.random() * 2 - 1) * def.cone;
+          fx.add(PK.Smoke, ox + Math.cos(a) * def.range * 0.9, oy + Math.sin(a) * def.range * 0.9, vx * 0.5, vy * 0.5, 0.7, 0.6, 2, "rgb(40,36,36)", 0.3, 0.4);
+        }
+      }
+
+      // Boost exhaust.
+      const s = c.status;
+      const boost = s.has("boostSpeed") ? "#ffb347" : s.has("boostAccel") ? "#b6ff1a" : s.has("boostHandling") ? "#22e6ff" : null;
+      if (boost) {
+        for (let i = rate(70); i > 0; i--) {
+          const side = (Math.random() - 0.5) * car.halfWidth * 1.2;
+          fx.add(PK.Glow, rearX - sh * side, rearY + ch * side, vx * 0.4 - ch * 8, vy * 0.4 - sh * 8, 0.22, 0.45, 0.15, boost, 0.8, 0.2);
+        }
+      }
+
+      // Damage: smoke from a hurt car, fire when it is nearly done, a heavy plume and arcs when disabled.
+      const f = c.health / c.maxHealth;
+      if (c.disabled) {
+        for (let i = rate(26); i > 0; i--) fx.add(PK.Smoke, p.x + (Math.random() - 0.5) * 1.5, p.y + (Math.random() - 0.5) * 1.5, vx * 0.3 + (Math.random() - 0.5) * 1.5 + 1.2, vy * 0.3 + (Math.random() - 0.5) * 1.5 + 1.6, 1.4 + Math.random() * 0.8, 0.8, 3.4, "rgb(58,58,64)", 0.55, 0.5);
+        for (let i = rate(10); i > 0; i--) fx.fire(p.x, p.y, 1, 0.8, 0.35, 1.5, vx * 0.3, vy * 0.3);
+        st.arcClock -= dt;
+        if (st.arcClock <= 0) {
+          st.arcClock = 0.25 + Math.random() * 0.5;
+          fx.lightning(p.x, p.y, 2.4, "#9fd8ff", 0.12, 3);
+        }
+      } else if (f < 0.4 && !car.finished) {
+        const k = (0.4 - f) / 0.4;
+        for (let i = rate(6 + k * 26); i > 0; i--) fx.add(PK.Smoke, rearX, rearY, vx * 0.55 + (Math.random() - 0.5) * 1.2, vy * 0.55 + (Math.random() - 0.5) * 1.2, 0.8 + k * 0.6, 0.4, 1.6 + k * 1.2, `rgb(${Math.round(110 - k * 50)},${Math.round(110 - k * 50)},${Math.round(116 - k * 50)})`, 0.35 + k * 0.2, 0.3);
+        if (f < 0.15) for (let i = rate(10); i > 0; i--) fx.fire(rearX, rearY, 1, 0.45, 0.25, 1, vx * 0.6, vy * 0.6);
+      }
+
+      // Tyre marks while sliding beyond grip or braking hard.
+      const decel = (st.prevSpeed - car.speed) / Math.max(1e-3, dt);
+      st.prevSpeed = car.speed;
+      const marking = !car.intangible && car.speed > 4 && (car.sliding > 1.2 || decel > 14 || s.has("tractionLoss"));
+      const wheelPts: [number, number][] = [
+        [-0.32, -0.36],
+        [-0.32, 0.36],
+        [0.3, -0.36],
+        [0.3, 0.36],
+      ];
+      const wid = len * car.def.spriteAspect;
+      wheelPts.forEach(([al, ac], k) => {
+        const front = k >= 2;
+        const on = marking && (!front || car.sliding > 3);
+        fx.skid(st!.wheels[k], p.x + ch * al * len - sh * ac * wid, p.y + sh * al * len + ch * ac * wid, car.level, on);
+      });
+      if (marking && car.sliding > 2.5) for (let i = rate(14); i > 0; i--) fx.add(PK.Smoke, rearX, rearY, vx * 0.2, vy * 0.2, 0.7, 0.4, 1.6, "rgb(150,150,158)", 0.14, 0.3);
+
+      // Tractor beam: motes flowing from the target back to the beam's owner.
+      const eq = c.equip;
+      if (eq && eq.engaged && eq.target && eq.def.kind === "tractor") {
+        const b = this.carPos(eq.target, alpha);
+        for (let i = rate(40); i > 0; i--) {
+          const dx = p.x - b.x, dy = p.y - b.y;
+          fx.add(PK.Glow, b.x, b.y, dx / 0.4 + vx, dy / 0.4 + vy, 0.4, 0.3, 0.2, "#5ae6ff", 0.8, 1);
+        }
+      }
+    }
   }
 
   draw(race: Race, camera: Camera, alpha: number, frameDt: number, simPaused: boolean): void {
@@ -152,7 +375,11 @@ export class Renderer {
       ctx.imageSmoothingQuality = "high";
     }
 
-    if (!simPaused) this.clock += frameDt;
+    if (!simPaused) {
+      this.clock += frameDt;
+      this.ambient(race, frameDt, alpha);
+      this.fx.update(frameDt);
+    }
     // Ground level first, then any bridge deck, then whatever is up on the bridge.
     const bridge = this.layer?.overlay ?? null;
     this.drawFields(ctx, race);
@@ -163,6 +390,8 @@ export class Renderer {
         this.blitPart(ctx, bridge, PX_PER_M, r.x, r.y, r.w, r.h, view);
         ctx.imageSmoothingQuality = "high";
       }
+      this.fx.drawDecals(ctx, level);
+      this.drawLights(ctx, race, alpha, level);
       this.drawHazards(ctx, race, z, level);
       for (const car of race.vehicles) if (level < 0 || car.level === level) this.drawCar(ctx, car, alpha, z);
       for (const d of race.combat.decoys) if (level < 0 || d.level === level) this.drawCar(ctx, d, alpha, z);
@@ -171,88 +400,29 @@ export class Renderer {
     this.drawBeams(ctx, race, alpha);
     this.drawProjectiles(ctx, race, alpha, z);
 
-    // Area effects: expanding rings.
+    // Particles, beams and lightning.
+    this.fx.draw(ctx, this.clock);
+
+    // Faint outline of each area effect's true radius, so its reach stays readable.
     if (!simPaused) {
       for (const p of this.pulses) p.life -= frameDt;
       this.pulses = this.pulses.filter((p) => p.life > 0);
     }
     for (const p of this.pulses) {
-      const t = 1 - p.life / p.max; // 0 -> 1
-      const r = p.radius * (0.25 + 0.75 * Math.sqrt(t));
+      const t = 1 - p.life / p.max;
       const col = PULSE_COLORS[p.kind];
-      if (p.kind === "explosion") {
-        ctx.fillStyle = `rgba(255,200,120,${0.35 * (1 - t)})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
       if (p.kind === "jam" || p.kind === "emp") ctx.setLineDash([0.9, 0.6]);
-      ctx.strokeStyle = `rgba(${col},${0.9 * (1 - t)})`;
-      ctx.lineWidth = 0.35 * (1 - t) + 0.08;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      // Faint outline of the true radius so the reach of the effect is readable.
-      ctx.strokeStyle = `rgba(${col},${0.25 * (1 - t)})`;
-      ctx.lineWidth = 0.08;
+      ctx.strokeStyle = `rgba(${col},${0.35 * (1 - t)})`;
+      ctx.lineWidth = 0.1;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.setLineDash([]);
     }
 
-    // Tracers (drawn separately from the vehicle sprites).
-    if (!simPaused) {
-      for (const t of this.tracers) t.life -= frameDt;
-      this.tracers = this.tracers.filter((t) => t.life > 0);
-    }
-    ctx.lineCap = "round";
-    for (const t of this.tracers) {
-      const a = t.life / t.max;
-      ctx.globalAlpha = a;
-      ctx.strokeStyle = t.color;
-      ctx.lineWidth = t.width * 2.6;
-      ctx.globalAlpha = a * 0.25;
-      ctx.beginPath();
-      ctx.moveTo(t.x1, t.y1);
-      ctx.lineTo(t.x2, t.y2);
-      ctx.stroke();
-      ctx.globalAlpha = a;
-      ctx.lineWidth = t.width;
-      ctx.stroke();
-      // muzzle flash
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(t.x1, t.y1, 0.28 + t.width, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    // Sparks.
-    if (!simPaused) {
-      for (const s of this.sparks) {
-        s.life -= frameDt;
-        s.x += s.vx * frameDt;
-        s.y += s.vy * frameDt;
-        s.vx *= 0.94;
-        s.vy *= 0.94;
-      }
-      this.sparks = this.sparks.filter((s) => s.life > 0);
-    }
-    ctx.lineCap = "round";
-    for (const s of this.sparks) {
-      ctx.globalAlpha = Math.max(0, s.life / s.max);
-      ctx.strokeStyle = s.color;
-      ctx.lineWidth = 0.14;
-      ctx.beginPath();
-      ctx.moveTo(s.x, s.y);
-      ctx.lineTo(s.x - s.vx * 0.05, s.y - s.vy * 0.05);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // Screen-space markers.
+    // Screen-space: vignette, then markers.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.drawVignette(ctx);
     this.drawMarkers(ctx, race, camera, alpha);
     if (this.minimapEnabled && camera.mode === "follow") this.drawMinimap(ctx, race, alpha);
     if (this.showFps) {
@@ -320,24 +490,7 @@ export class Renderer {
       ctx.fill();
       ctx.stroke();
     }
-    // Boost trails behind the car.
     const st = cs.status;
-    const boost = st.has("boostSpeed") ? "#ffb347" : st.has("boostAccel") ? "#b6ff1a" : st.has("boostHandling") ? "#22e6ff" : null;
-    if (boost) {
-      ctx.save();
-      ctx.rotate(p.h);
-      ctx.strokeStyle = boost;
-      ctx.lineCap = "round";
-      for (const o of [-0.55, 0, 0.55]) {
-        ctx.globalAlpha = 0.5 + 0.3 * Math.sin(this.clock * 40 + o * 5);
-        ctx.lineWidth = 0.16;
-        ctx.beginPath();
-        ctx.moveTo(-len * 0.5, o);
-        ctx.lineTo(-len * (0.85 + 0.25 * Math.random()), o);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
     // Intangible cars are drawn as ghosts: flickering while disabled, steady while phased.
     if (car.intangible) ctx.globalAlpha = cs.disabled ? 0.32 + 0.1 * Math.sin(this.clock * 30) : st.has("phase") ? 0.36 : 0.55;
     // A hologram looks almost like the real car: slightly translucent with a faint shimmer.
@@ -371,6 +524,78 @@ export class Renderer {
       ctx.globalCompositeOperation = "source-over";
     }
     ctx.restore();
+  }
+
+  /** Additive light sprite at a point (world units). */
+  private glowAt(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, alpha: number): void {
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.drawImage(this.fx.glow(color), x - r, y - r, r * 2, r * 2);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  /** Headlight beams on the road ahead of each car, and red tail lights (brighter under braking). */
+  private drawLights(ctx: CanvasRenderingContext2D, race: Race, alpha: number, level: number): void {
+    if (this.fx.density < 0.5) return;
+    if (!this.headlight) {
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 96;
+      const g = c.getContext("2d")!;
+      const gr = g.createRadialGradient(0, 48, 0, 0, 48, 128);
+      gr.addColorStop(0, "rgba(255,248,230,0.9)");
+      gr.addColorStop(0.35, "rgba(220,235,255,0.4)");
+      gr.addColorStop(1, "rgba(200,225,255,0)");
+      g.fillStyle = gr;
+      g.beginPath();
+      g.moveTo(0, 40);
+      g.lineTo(128, 0);
+      g.lineTo(128, 96);
+      g.lineTo(0, 56);
+      g.closePath();
+      g.fill();
+      this.headlight = c;
+    }
+    ctx.globalCompositeOperation = "lighter";
+    for (const car of race.vehicles) {
+      if (level >= 0 && car.level !== level) continue;
+      const p = this.carPos(car, alpha);
+      const len = car.def.visualLength;
+      const dim = car.intangible ? 0.3 : 1;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.h);
+      ctx.globalAlpha = 0.2 * dim;
+      ctx.drawImage(this.headlight, len * 0.42, -3.2, 10, 6.4);
+      const st = this.carFx.get(car);
+      const braking = st ? st.prevSpeed - car.speed > 0.15 : false;
+      ctx.globalAlpha = (braking ? 0.9 : 0.45) * dim;
+      const tail = this.fx.glow("#ff2a3a");
+      const tr = braking ? 1.1 : 0.7;
+      for (const side of [-0.45, 0.45]) ctx.drawImage(tail, -len * 0.5 - tr, side * car.halfWidth * 1.6 - tr, tr * 2, tr * 2);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  /** Darkened corners: focuses the eye on the action (cached per window size). */
+  private drawVignette(ctx: CanvasRenderingContext2D): void {
+    const W = Math.round(this.viewW), H = Math.round(this.viewH);
+    if (!this.vignette || this.vignette.width !== W || this.vignette.height !== H) {
+      const c = document.createElement("canvas");
+      c.width = W;
+      c.height = H;
+      const g = c.getContext("2d")!;
+      const gr = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.6);
+      gr.addColorStop(0, "rgba(0,0,0,0)");
+      gr.addColorStop(1, "rgba(0,0,0,0.5)");
+      g.fillStyle = gr;
+      g.fillRect(0, 0, W, H);
+      this.vignette = c;
+    }
+    ctx.drawImage(this.vignette, 0, 0, this.viewW, this.viewH);
   }
 
   /**
@@ -518,6 +743,7 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(h.x, h.y, r * 0.42, 0, Math.PI * 2);
         ctx.fill();
+        if (!armed || Math.sin(this.clock * 12) > 0) this.glowAt(ctx, h.x, h.y, r * 2.6, !armed ? "#ffd83a" : sensor ? "#4d9bff" : "#ff3340", 0.7);
       } else {
         // Timed charge: a yellow diamond with a ring that drains as its life runs out.
         ctx.strokeStyle = "rgba(255,216,58,0.14)";
@@ -538,6 +764,9 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(h.x, h.y, r * 1.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, 1 - h.age / h.def.lifetime!));
         ctx.stroke();
+        // Blinks faster as the fuse runs down.
+        const left = Math.max(0, 1 - h.age / h.def.lifetime!);
+        if (Math.sin(this.clock * (8 + (1 - left) * 30)) > 0) this.glowAt(ctx, h.x, h.y, r * 2.4, "#ffd83a", 0.7);
       }
     }
   }
@@ -562,6 +791,7 @@ export class Renderer {
         ctx.arc(x, y, 0.45 * s, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        this.glowAt(ctx, x, y, 2.4 * s, "#a23bff", 0.6 + 0.3 * Math.sin(this.clock * 20));
         continue;
       }
       if (payload === "snare") {
@@ -578,6 +808,7 @@ export class Renderer {
         ctx.moveTo(x - p.dx * 1.1 * s, y - p.dy * 1.1 * s);
         ctx.lineTo(x + p.dx * 1.1 * s, y + p.dy * 1.1 * s);
         ctx.stroke();
+        this.glowAt(ctx, x + p.dx * 1.1 * s, y + p.dy * 1.1 * s, 1.2 * s, "#b6ff1a", 0.8);
         continue;
       }
       ctx.strokeStyle = "rgba(255,170,70,0.55)";
@@ -596,6 +827,7 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(x + p.dx * 0.6 * s, y + p.dy * 0.6 * s, 0.2 * s, 0, Math.PI * 2);
       ctx.fill();
+      this.glowAt(ctx, x - p.dx * 0.8 * s, y - p.dy * 0.8 * s, 1.6 * s, "#ffb347", 0.9);
     }
   }
 
@@ -641,9 +873,9 @@ export class Renderer {
       const ox = p.x + Math.cos(p.h) * car.halfLength, oy = p.y + Math.sin(p.h) * car.halfLength;
       const R = def.range;
       const g = ctx.createRadialGradient(ox, oy, 0.3, ox, oy, R);
-      g.addColorStop(0, "rgba(255,250,200,0.85)");
-      g.addColorStop(0.35, "rgba(255,170,50,0.6)");
-      g.addColorStop(0.8, "rgba(255,80,20,0.32)");
+      g.addColorStop(0, "rgba(255,250,200,0.55)");
+      g.addColorStop(0.35, "rgba(255,170,50,0.3)");
+      g.addColorStop(0.8, "rgba(255,80,20,0.14)");
       g.addColorStop(1, "rgba(255,60,10,0)");
       ctx.fillStyle = g;
       ctx.beginPath();

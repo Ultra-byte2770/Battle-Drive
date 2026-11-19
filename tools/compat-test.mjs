@@ -26,7 +26,7 @@ check(d.cars.quantumis.presets.length === 5, "an empty preset list gets five def
 check(d.selectedCar === "vexridge" && d.stats.races === 12 && d.stats.wins === 4, "selected car and statistics kept");
 check(d.settings.laps === 3 && d.settings.field === "mirror" && d.settings.track === "neon-circuit" && d.settings.opponents === 3 && d.settings.personality === "tactical", "old race settings kept; newer ones (track, opponents, personality) defaulted");
 check(Object.keys(d.campaign).length === 0 && Object.keys(d.records).length === 0 && d.lessons.length === 0, "campaign, records and lessons start empty");
-check(d.options.volume === 0.7 && d.options.camera === "follow" && d.options.minimap === true && d.options.showFps === false && Object.keys(d.options.bindings).length === 0, "options get their defaults");
+check(d.options.volume === 0.7 && d.options.camera === "follow" && d.options.minimap === true && d.options.effects === "full" && d.options.showFps === false && Object.keys(d.options.bindings).length === 0, "options get their defaults");
 check(pr.divisionUnlocked("rookie") && !pr.divisionUnlocked("combat"), "campaign starts at the Rookie division");
 // Playable straight away: an event and a free-play race with the old preset.
 let raced = true;

@@ -159,6 +159,7 @@ export class SettingsScreen {
       if (t.id === "opt-camera") o.camera = t.value;
       else if (t.id === "opt-minimap") o.minimap = (t as HTMLInputElement).checked;
       else if (t.id === "opt-shake") o.shake = (t as HTMLInputElement).checked;
+      else if (t.id === "opt-effects") o.effects = t.value;
       else if (t.id === "opt-fps") o.showFps = (t as HTMLInputElement).checked;
       else return;
       this.save();
@@ -229,6 +230,7 @@ export class SettingsScreen {
       `<section><h3>Display</h3>` +
       `<label class="opt">Starting camera <select id="opt-camera"><option value="follow"${o.camera === "follow" ? " selected" : ""}>Following</option><option value="full"${o.camera === "full" ? " selected" : ""}>Full track</option></select></label>` +
       `<label class="opt"><input id="opt-minimap" type="checkbox"${o.minimap ? " checked" : ""}> Minimap in the following camera</label>` +
+      `<label class="opt">Effects <select id="opt-effects"><option value="full"${o.effects !== "reduced" ? " selected" : ""}>Full</option><option value="reduced"${o.effects === "reduced" ? " selected" : ""}>Reduced (faster)</option></select></label>` +
       `<label class="opt"><input id="opt-shake" type="checkbox"${o.shake ? " checked" : ""}> Camera shake on hits and explosions</label>` +
       `<label class="opt"><input id="opt-fps" type="checkbox"${o.showFps ? " checked" : ""}> Show frame rate during races</label></section>` +
       `<section class="wide" data-capture-zone><h3>Controls</h3><p class="hint">Choose Change, then press a key or click a mouse button. Esc cancels. A key moved here is taken off any other action.</p>${rows}` +

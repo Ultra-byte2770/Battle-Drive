@@ -134,6 +134,7 @@ export class Game {
     this.input.setBindings(o.bindings);
     this.audio.setVolumes(o.volume, o.engineVolume);
     this.renderer.shakeEnabled = o.shake;
+    this.renderer.effectsQuality = o.effects === "reduced" ? "reduced" : "full";
     this.renderer.minimapEnabled = o.minimap;
     this.renderer.showFps = o.showFps;
     // Key hints always show the current bindings.
@@ -340,7 +341,7 @@ export class Game {
       if ((h.a === me || h.b === me) && h.impact > 4) this.renderer.addShake(Math.min(8, h.impact));
     }
     for (const h of ev.wallHits) {
-      this.renderer.addSparks(h.x, h.y, h.impact, h.vehicle.wallSide < 0 ? "#7af0ff" : "#ff8ae6");
+      this.renderer.addSparks(h.x, h.y, h.impact, h.vehicle.wallSide < 0 ? race.track.def.theme.left : race.track.def.theme.right);
       if (h.vehicle === me && h.impact > 5) this.renderer.addShake(Math.min(6, h.impact * 0.6));
     }
     for (const s of cev.shots) this.renderer.addShot(s);
@@ -349,14 +350,15 @@ export class Game {
       const d = Math.hypot(p.x - me.x, p.y - me.y);
       if (p.kind === "explosion" && d < 16) this.renderer.addShake(9 * (1 - d / 16));
     }
+    for (const v of cev.shieldHits) this.renderer.addShieldHit(v, false);
     for (const v of cev.shieldBreaks) {
-      this.renderer.addSparks(v.x, v.y, 6, "#8ad0ff");
+      this.renderer.addShieldHit(v, true);
       if (v.isPlayer) this.hud.flash("SHIELD DOWN", 1.4, "bad");
     }
     if (me.combat.status.has("jam") && !this.wasJammed) this.hud.flash("JAMMED  ·  TARGET LOCKS LOST", 1.6, "bad");
     this.wasJammed = me.combat.status.has("jam");
     for (const t of cev.takedowns) {
-      this.renderer.addSparks(t.victim.x, t.victim.y, 9, "#ffffff");
+      this.renderer.addTakedown(t.victim);
       const who = t.attacker ? (t.attacker.isPlayer ? "YOU" : t.attacker.driverName.toUpperCase()) : null;
       const victim = t.victim.isPlayer ? "YOU" : t.victim.driverName.toUpperCase();
       if (t.victim.isPlayer) {
