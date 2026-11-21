@@ -47,6 +47,8 @@ export const CAR_PRICES: Record<string, number> = {
   nightglass: 2600,
   venomstrike: 2800,
   infernova: 3000,
+  whiteout: 3200,
+  goldveil: 3400,
 };
 
 export const MAX_LEVEL = 5;

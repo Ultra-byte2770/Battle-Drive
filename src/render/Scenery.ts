@@ -1,5 +1,6 @@
 import { makeRng } from "../core/math.js";
 import { Track } from "../track/Track.js";
+import type { CityLayout } from "../track/City.js";
 import { mix, rgba } from "./textures.js";
 
 /**
@@ -805,4 +806,286 @@ export function paintScenery(ctx: CanvasRenderingContext2D, t: Track, area: Scen
   else if (style === "forest") forest(c);
   else if (style === "industrial") industrial(c);
   else stadium(c);
+}
+
+// ------------------------------------------------------------------ Street Race cities
+
+
+/** Grid edges that the race route runs along ("c,r,h" horizontal from (c,r) to (c+1,r); "c,r,v" vertical down). */
+function routeEdges(L: CityLayout): Set<string> {
+  const at = (c: number, r: number): boolean => c >= 0 && r >= 0 && c < L.cols && r < L.rows && L.inside[r * L.cols + c];
+  const set = new Set<string>();
+  for (let r = 0; r < L.rows; r++) {
+    for (let c = 0; c < L.cols; c++) {
+      if (!at(c, r)) continue;
+      if (!at(c, r - 1)) set.add(`${c},${r},h`);
+      if (!at(c, r + 1)) set.add(`${c},${r + 1},h`);
+      if (!at(c - 1, r)) set.add(`${c},${r},v`);
+      if (!at(c + 1, r)) set.add(`${c + 1},${r},v`);
+    }
+  }
+  return set;
+}
+
+function gridRange(L: CityLayout, area: SceneArea): { c0: number; c1: number; r0: number; r1: number } {
+  return {
+    c0: Math.floor((area.x0 - L.x0) / L.cell) - 1,
+    c1: Math.ceil((area.x0 + area.w - L.x0) / L.cell) + 1,
+    r0: Math.floor((area.y0 - L.y0) / L.cell) - 1,
+    r1: Math.ceil((area.y0 + area.h - L.y0) / L.cell) + 1,
+  };
+}
+
+/** Side streets and pavements under everything else (the race route is painted over them). */
+export function paintStreetBase(ctx: CanvasRenderingContext2D, t: Track, area: SceneArea, L: CityLayout): void {
+  const { c0, c1, r0, r1 } = gridRange(L, area);
+  const C = L.cell, hw = L.streetHw, walk = 3;
+  const X = (c: number): number => L.x0 + c * C, Y = (r: number): number => L.y0 + r * C;
+  // Pavement under every block, then the street bands on top.
+  ctx.fillStyle = "#1a1c24";
+  for (let c = c0; c < c1; c++) for (let r = r0; r < r1; r++) ctx.fillRect(X(c) + hw, Y(r) + hw, C - 2 * hw, C - 2 * hw);
+  ctx.fillStyle = mix(t.def.theme.asphalt, "#000000", 0.15);
+  for (let c = c0; c <= c1; c++) ctx.fillRect(X(c) - hw, Y(r0), 2 * hw, Y(r1) - Y(r0));
+  for (let r = r0; r <= r1; r++) ctx.fillRect(X(c0), Y(r) - hw, X(c1) - X(c0), 2 * hw);
+  // Kerb lines along every block.
+  ctx.strokeStyle = "rgba(200,205,220,0.22)";
+  ctx.lineWidth = 0.18;
+  for (let c = c0; c < c1; c++) for (let r = r0; r < r1; r++) ctx.strokeRect(X(c) + hw, Y(r) + hw, C - 2 * hw, C - 2 * hw);
+  // Paving joints on the pavement band.
+  ctx.strokeStyle = "rgba(0,0,0,0.25)";
+  ctx.lineWidth = 0.06;
+  for (let c = c0; c < c1; c++) {
+    for (let r = r0; r < r1; r++) {
+      for (let k = hw + 1.5; k < C - hw; k += 1.5) {
+        ctx.beginPath();
+        ctx.moveTo(X(c) + k, Y(r) + hw);
+        ctx.lineTo(X(c) + k, Y(r) + hw + walk);
+        ctx.moveTo(X(c) + k, Y(r + 1) - hw - walk);
+        ctx.lineTo(X(c) + k, Y(r + 1) - hw);
+        ctx.moveTo(X(c) + hw, Y(r) + k);
+        ctx.lineTo(X(c) + hw + walk, Y(r) + k);
+        ctx.moveTo(X(c + 1) - hw - walk, Y(r) + k);
+        ctx.lineTo(X(c + 1) - hw, Y(r) + k);
+        ctx.stroke();
+      }
+    }
+  }
+  // Centre lines on the side streets (dashed yellow), broken at junctions.
+  ctx.strokeStyle = "rgba(255,200,60,0.35)";
+  ctx.lineWidth = 0.15;
+  ctx.setLineDash([3, 3]);
+  for (let c = c0; c <= c1; c++) {
+    for (let r = r0; r < r1; r++) {
+      ctx.beginPath();
+      ctx.moveTo(X(c), Y(r) + hw + 2);
+      ctx.lineTo(X(c), Y(r + 1) - hw - 2);
+      ctx.stroke();
+    }
+  }
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c < c1; c++) {
+      ctx.beginPath();
+      ctx.moveTo(X(c) + hw + 2, Y(r));
+      ctx.lineTo(X(c + 1) - hw - 2, Y(r));
+      ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
+  // Zebra crossings on every arm of every junction.
+  ctx.fillStyle = "rgba(230,234,242,0.32)";
+  for (let c = c0; c <= c1; c++) {
+    for (let r = r0; r <= r1; r++) {
+      const cx = X(c), cy = Y(r);
+      for (let k = -hw + 0.6; k < hw - 0.4; k += 1.2) {
+        ctx.fillRect(cx + k, cy - hw - 3.4, 0.6, 2.6);
+        ctx.fillRect(cx + k, cy + hw + 0.8, 0.6, 2.6);
+        ctx.fillRect(cx - hw - 3.4, cy + k, 2.6, 0.6);
+        ctx.fillRect(cx + hw + 0.8, cy + k, 2.6, 0.6);
+      }
+    }
+  }
+}
+
+/** Buildings, parks, parked cars, traffic lights, and the barricades sealing the side streets. */
+export function paintStreetProps(ctx: CanvasRenderingContext2D, t: Track, area: SceneArea, L: CityLayout, field: RoadField, occ: Occupancy): void {
+  const rng = makeRng(L.seed ^ 0xc17e);
+  const c: Ctx = { ctx, t, th: t.def.theme, area, field, occ, rng };
+  const { c0, c1, r0, r1 } = gridRange(L, area);
+  const C = L.cell, hw = L.streetHw, walk = 3;
+  const X = (k: number): number => L.x0 + k * C, Y = (k: number): number => L.y0 + k * C;
+  const route = routeEdges(L);
+  const onRoute = (gc: number, gr: number, dir: "e" | "w" | "n" | "s"): boolean =>
+    dir === "e" ? route.has(`${gc},${gr},h`) : dir === "w" ? route.has(`${gc - 1},${gr},h`) : dir === "s" ? route.has(`${gc},${gr},v`) : route.has(`${gc},${gr - 1},v`);
+  const routeVertex = (gc: number, gr: number): boolean => onRoute(gc, gr, "e") || onRoute(gc, gr, "w") || onRoute(gc, gr, "n") || onRoute(gc, gr, "s");
+  const clear = (x: number, y: number, w: number, h: number, m = 0.6): boolean =>
+    [[x, y], [x + w, y], [x, y + h], [x + w, y + h], [x + w / 2, y + h / 2]].every(([px, py]) => field.clearance(px, py, 4) > m);
+  const accents = [c.th.left, c.th.right, c.th.glow, "#ff3b6b", "#8a5bff", "#22e6ff"];
+  const bases = ["#141a2e", "#171d33", "#1a1f30", "#121827", "#1d1a28", "#16202a"];
+
+  // ---- blocks
+  for (let gc = c0; gc < c1; gc++) {
+    for (let gr = r0; gr < r1; gr++) {
+      const lx = X(gc) + hw + walk, ly = Y(gr) + hw + walk, ls = C - 2 * (hw + walk);
+      const kind = rng();
+      if (kind < 0.1) {
+        // Pocket park: grass, paths, trees.
+        ctx.fillStyle = "#12261c";
+        ctx.fillRect(lx, ly, ls, ls);
+        ctx.strokeStyle = "rgba(200,190,160,0.25)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly + ls / 2);
+        ctx.lineTo(lx + ls, ly + ls / 2);
+        ctx.moveTo(lx + ls / 2, ly);
+        ctx.lineTo(lx + ls / 2, ly + ls);
+        ctx.stroke();
+        for (let n = 0; n < 10; n++) {
+          const r = 2 + rng() * 2.2;
+          const x = lx + r + rng() * (ls - 2 * r), y = ly + r + rng() * (ls - 2 * r);
+          if (Math.abs(x - (lx + ls / 2)) < r + 0.8 || Math.abs(y - (ly + ls / 2)) < r + 0.8) continue;
+          circleShadow(ctx, x, y, r, 6, 0.35);
+          tree(ctx, rng, x, y, r, ["#14362a", "#174030", "#11302a", "#1b4a33"]);
+        }
+        continue;
+      }
+      if (kind < 0.2) {
+        // Car park.
+        ctx.fillStyle = "#15171f";
+        ctx.fillRect(lx, ly, ls, ls);
+        ctx.strokeStyle = "rgba(255,255,255,0.22)";
+        ctx.lineWidth = 0.1;
+        const cols = ["#ff3b6b", "#22e6ff", "#e9edf5", "#ffd83a", "#3a6bff", "#8a8f9c", "#2a2f3a", "#b6ff1a"];
+        for (let row = ly + 1.5; row + 4.6 < ly + ls - 1; row += 7.5) {
+          for (let k = lx + 1; k + 2.4 < lx + ls - 1; k += 2.6) {
+            ctx.strokeRect(k, row, 2.4, 4.6);
+            if (rng() < 0.55) {
+              ctx.fillStyle = cols[Math.floor(rng() * cols.length)];
+              ctx.fillRect(k + 0.35, row + 0.5, 1.7, 3.6);
+              ctx.fillStyle = "rgba(0,0,0,0.45)";
+              ctx.fillRect(k + 0.45, row + 1.4, 1.5, 1.1);
+            }
+          }
+        }
+        continue;
+      }
+      // Buildings: one tower, two slabs or four smaller blocks, with alleys between.
+      const split = rng();
+      const parts: [number, number, number, number][] =
+        split < 0.3
+          ? [[lx, ly, ls, ls]]
+          : split < 0.65
+            ? rng() < 0.5
+              ? [[lx, ly, ls / 2 - 1.5, ls], [lx + ls / 2 + 1.5, ly, ls / 2 - 1.5, ls]]
+              : [[lx, ly, ls, ls / 2 - 1.5], [lx, ly + ls / 2 + 1.5, ls, ls / 2 - 1.5]]
+            : [
+                [lx, ly, ls / 2 - 1.5, ls / 2 - 1.5],
+                [lx + ls / 2 + 1.5, ly, ls / 2 - 1.5, ls / 2 - 1.5],
+                [lx, ly + ls / 2 + 1.5, ls / 2 - 1.5, ls / 2 - 1.5],
+                [lx + ls / 2 + 1.5, ly + ls / 2 + 1.5, ls / 2 - 1.5, ls / 2 - 1.5],
+              ];
+      // Alleys are dark asphalt.
+      ctx.fillStyle = "#101219";
+      ctx.fillRect(lx, ly, ls, ls);
+      for (const [x, y, w, h] of parts) {
+        // Inset a little and pull clear of the route where it rounds a corner.
+        let px = x + 0.6, py = y + 0.6, pw = w - 1.2, ph = h - 1.2;
+        for (let k = 0; k < 4 && !clear(px, py, pw, ph); k++) {
+          px += 1.5;
+          py += 1.5;
+          pw -= 3;
+          ph -= 3;
+        }
+        if (pw < 6 || ph < 6 || !clear(px, py, pw, ph)) continue;
+        const height = 12 + rng() * (pw * ph > 900 ? 70 : 34);
+        building(c, px, py, pw, ph, height, bases[Math.floor(rng() * bases.length)], accents[Math.floor(rng() * accents.length)], { helipad: pw > 30 && rng() < 0.12, pool: rng() < 0.06 });
+        occ.add(px + pw / 2, py + ph / 2, Math.hypot(pw, ph) / 2);
+      }
+    }
+  }
+
+  // ---- street furniture along the side streets: parked cars and trees, clear of the route.
+  const carCols = ["#c8ccd6", "#2a2f3a", "#8a1f2a", "#1f3a6a", "#d6b23a", "#3a4a3a", "#e9edf5", "#5a2a6a"];
+  const parked = (x: number, y: number, vertical: boolean): void => {
+    if (field.clearance(x, y, 6) < 3 || !occ.free(x, y, 2.6)) return;
+    occ.add(x, y, 2.4);
+    const w = vertical ? 1.9 : 4.4, h = vertical ? 4.4 : 1.9;
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.fillRect(x - w / 2 + 0.4, y - h / 2 + 0.5, w, h);
+    ctx.fillStyle = carCols[Math.floor(rng() * carCols.length)];
+    ctx.fillRect(x - w / 2, y - h / 2, w, h);
+    ctx.fillStyle = "rgba(10,14,24,0.75)";
+    if (vertical) ctx.fillRect(x - w / 2 + 0.25, y - 0.9, w - 0.5, 1.8);
+    else ctx.fillRect(x - 0.9, y - h / 2 + 0.25, 1.8, h - 0.5);
+  };
+  for (let gc = c0; gc <= c1; gc++) {
+    for (let gr = r0; gr < r1; gr++) {
+      if (route.has(`${gc},${gr},v`)) continue;
+      for (let k = Y(gr) + hw + 6; k < Y(gr + 1) - hw - 6; k += 5.2) {
+        if (rng() < 0.45) parked(X(gc) - hw + 1.3, k, true);
+        if (rng() < 0.45) parked(X(gc) + hw - 1.3, k, true);
+      }
+    }
+  }
+  for (let gr = r0; gr <= r1; gr++) {
+    for (let gc = c0; gc < c1; gc++) {
+      if (route.has(`${gc},${gr},h`)) continue;
+      for (let k = X(gc) + hw + 6; k < X(gc + 1) - hw - 6; k += 5.2) {
+        if (rng() < 0.45) parked(k, Y(gr) - hw + 1.3, false);
+        if (rng() < 0.45) parked(k, Y(gr) + hw - 1.3, false);
+      }
+    }
+  }
+
+  // ---- junctions: traffic lights on side-street junctions, barricades where side streets meet the route.
+  for (let gc = c0; gc <= c1; gc++) {
+    for (let gr = r0; gr <= r1; gr++) {
+      const cx = X(gc), cy = Y(gr);
+      if (!routeVertex(gc, gr)) {
+        if (field.clearance(cx, cy, 20) < 14) continue;
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          const lx = cx + sx * (hw + 1.2), ly = cy + sy * (hw + 1.2);
+          ctx.fillStyle = "#1a1d26";
+          ctx.fillRect(lx - 0.35, ly - 0.35, 0.7, 0.7);
+          glowDot(ctx, lx, ly, 0.2, (gc + gr) % 2 === (sx === sy ? 0 : 1) ? "#ff3340" : "#3aff7a", 0.8);
+        }
+        continue;
+      }
+      // Each arm of a route junction that is not itself route is a sealed side street.
+      for (const [dir, dx, dy] of [["e", 1, 0], ["w", -1, 0], ["s", 0, 1], ["n", 0, -1]] as const) {
+        if (onRoute(gc, gr, dir)) continue;
+        const d = 10.5;
+        const bx = cx + dx * d, by = cy + dy * d;
+        if (field.clearance(bx, by, 6) < 1.6) continue;
+        // Striped barrier across the street, with warning lamps at the ends.
+        const along = dx !== 0 ? [0, 1] : [1, 0];
+        const len = 2 * hw - 0.6;
+        const seg = 1.1;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        ctx.fillRect(-Math.abs(along[0]) * len / 2 - 0.3 + 0.4, -Math.abs(along[1]) * len / 2 - 0.3 + 0.5, Math.abs(along[0]) * len + 0.6 + (along[0] ? 0 : 0.6), Math.abs(along[1]) * len + 0.6 + (along[1] ? 0 : 0.6));
+        for (let k = -len / 2, i = 0; k < len / 2; k += seg, i++) {
+          ctx.fillStyle = i % 2 ? "#f2f4f8" : "#ff7a1a";
+          const w = Math.min(seg, len / 2 - k);
+          if (along[0]) ctx.fillRect(k, -0.35, w, 0.7);
+          else ctx.fillRect(-0.35, k, 0.7, w);
+        }
+        ctx.restore();
+        for (const s of [-1, 1]) glowDot(ctx, bx + along[0] * s * (len / 2), by + along[1] * s * (len / 2), 0.22, "#ffb020", 0.9);
+        // Cones in front of it.
+        for (let k = -2; k <= 2; k++) {
+          const ox = bx + along[0] * k * 2.6 - dx * 1.6, oy = by + along[1] * k * 2.6 - dy * 1.6;
+          if (field.clearance(ox, oy, 4) < 0.8) continue;
+          ctx.fillStyle = "#ff6a1a";
+          ctx.beginPath();
+          ctx.arc(ox, oy, 0.32, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#f2f4f8";
+          ctx.beginPath();
+          ctx.arc(ox, oy, 0.13, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
 }

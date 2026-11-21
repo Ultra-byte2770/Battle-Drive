@@ -231,8 +231,17 @@ export class Hud {
   update(race: Race, cameraMode: CameraMode, frameDt: number): void {
     const p = race.player;
     this.pos.textContent = ordinal(p.place);
-    this.posTotal.textContent = "/ " + race.vehicles.length;
-    if (race.mode === "elimination") {
+    this.posTotal.textContent = "/ " + race.racers.length;
+    if (race.mode === "street") {
+      const units = race.vehicles.filter((v) => v.police && !v.eliminated).length;
+      this.goalRow.classList.remove("hidden");
+      this.goalLabel.textContent = race.boss && !race.boss.eliminated && !race.boss.finished ? "??? · POLICE" : "POLICE";
+      this.goalValue.textContent = units ? `${units} in pursuit` : "none yet";
+      this.goalValue.classList.toggle("warn", units > 0 || (!!race.boss && !race.boss.eliminated));
+      // One run through the city: show how much of the route is done.
+      this.lapLabel.textContent = "ROUTE";
+      this.lap.textContent = `${Math.round(Math.max(0, Math.min(1, p.finished ? 1 : p.totalDist / race.track.length)) * 100)}%`;
+    } else if (race.mode === "elimination") {
       const alive = race.alive.length;
       this.lapLabel.textContent = "LAP";
       this.lap.textContent = `${Math.max(1, p.lap)}`;
@@ -277,7 +286,7 @@ export class Hud {
             return (
               `<div class="row out${v.isPlayer ? " me" : ""}"><span class="n">${i + 1}</span>` +
               `<span class="chip" style="background:${v.def.color}"></span>` +
-              `<span class="name">${v.def.name}<small>${v.isPlayer ? "YOU" : v.driverName}</small></span><span class="gap">OUT</span></div>`
+              `<span class="name">${v.boss ? "???" : v.def.name}<small>${v.isPlayer ? "YOU" : v.boss ? "" : v.driverName}</small></span><span class="gap">OUT</span></div>`
             );
           }
           if (race.mode === "elimination" && race.state !== "countdown" && i === race.alive.length - 1 && i > 0 && !v.finished) {
@@ -285,7 +294,7 @@ export class Hud {
             return (
               `<div class="row danger${v.isPlayer ? " me" : ""}"><span class="n">${i + 1}</span>` +
               `<span class="chip" style="background:${v.def.color}"></span>` +
-              `<span class="name">${v.def.name}<small>${v.isPlayer ? "YOU" : v.driverName}</small></span><span class="gap">DANGER</span></div>`
+              `<span class="name">${v.boss ? "???" : v.def.name}<small>${v.isPlayer ? "YOU" : v.boss ? "" : v.driverName}</small></span><span class="gap">DANGER</span></div>`
             );
           }
           if (i === 0) gap = v.finished ? (race.mode === "elimination" ? "WINNER" : "FIN") : "LEADER";
@@ -297,7 +306,7 @@ export class Hud {
           return (
             `<div class="row${v.isPlayer ? " me" : ""}"><span class="n">${i + 1}</span>` +
             `<span class="chip" style="background:${v.def.color}"></span>` +
-            `<span class="name">${v.def.name}<small>${v.isPlayer ? "YOU" : v.driverName}</small></span><span class="gap">${gap}</span></div>`
+            `<span class="name">${v.boss ? "???" : v.def.name}<small>${v.isPlayer ? "YOU" : v.boss ? "" : v.driverName}</small></span><span class="gap">${gap}</span></div>`
           );
         })
         .join("");

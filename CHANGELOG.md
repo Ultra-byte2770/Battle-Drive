@@ -2,6 +2,59 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.4.0 — Street Race, police, a relic, and a secret
+
+**Street Race (new mode, in Free Play)**
+- **The city:** each race builds a new city. The route follows real streets and junctions,
+  never crosses itself, and is about 2.0–2.4 km long; one run through it wins. Every side street
+  is barricaded with striped barriers, warning lamps and cones. The streets have pavements,
+  crosswalks, traffic lights, parked cars, parks, car parks and blocks of buildings. Race Again
+  keeps the same city; starting from the menu builds a new one.
+- **The police (Heatshield 09)** arrive in two waves: half the units when the leader is a fifth
+  of the way round, the rest at halfway. That's 2 units on Rookie, 3 on Standard and 4 on Expert
+  and Master. Units taken down leave the road, and up to two replacements follow.
+  - They carry only the Pulse Carbine, Proximity Mine, Shock Pulse, Tractor Beam and Energy
+    Disruptor, and never target or damage each other.
+  - They work together. Each racer gets at most two units, and units ahead of their target slow
+    down and block its lane. Units ram on purpose, three times as often while a partner holds
+    the target in a tractor beam.
+  - The Heatshield takes about a third of the usual collision damage, which is why ramming is
+    worth it for them.
+  - Their light bars strobe red and blue, and sirens get louder as they close in.
+- **???** has a 30% chance of appearing in a Street Race, guaranteed after three races without
+  it. It shows up behind you part-way through, in the Extreme Wheelie. It has twice the normal
+  health, carries a Flamethrower, Shock Pulse and Signal Jammer, and drives at master level,
+  aggressively. Its name and car stay hidden as "???" until it is beaten.
+  - **Beating it:** you need the final hit or at least 40% of the damage dealt to it. That pays
+    250 credits and, the first time, unlocks the Extreme Wheelie and the Secret soundtrack.
+- **Rewards:** usual place and takedown pay, plus 20 credits for every police unit you take out.
+
+**New cars**
+- **Extreme Wheelie (Relic):** can't be bought, only won from ???. It fits every weapon and item
+  from any maker. It was toned down after balance runs: it is now on a par with the best cars
+  instead of dominating, though it still wins a little more often.
+- **Whiteout (3,200 cr) and Goldveil (3,400 cr):** independents that fit generic items only.
+  Their base stats are a little stronger to make up for that.
+- **Heatshield 09:** police unit only.
+
+**Music**
+- **The Secret soundtrack:** Prelude plays in the menus, and Action plays in races from the end
+  of the countdown. Turn it on in Settings once ??? has been beaten; until then the button is
+  greyed out and shows how to unlock it.
+- **The boss theme:** the first time you hear Action is when ??? arrives. If Action is already
+  playing, it carries on instead of restarting.
+- **Pausing** a race muffles the music (lower and duller) rather than stopping it.
+- **New Music volume** slider.
+- The music files are Ogg Vorbis; a browser that can't play OGG stays silent.
+
+**Under the hood**
+- Large track images (the cities) render at a lower resolution to keep memory use in check.
+- New test suite (`tools/street-test.mjs`): city generation, the item rules, Heatshield armour,
+  police waves, teamwork rules and loadouts, the boss (health, loadout, timing, credit rules,
+  reward), unlocks, guaranteed encounters and save sanitising.
+- The UI click-through now covers the Elimination and Street Race Free Play modes.
+- The single-file build is now about 11 MB, because it carries the two music tracks.
+
 ## 1.3.0 — Elimination
 
 - **New mode: Elimination.** Weapons are on, and there are two ways out:

@@ -197,8 +197,9 @@ console.log("\nVehicles for sale");
 {
   const p = new Progress(memory());
   check(STARTER_CAR_IDS.every((id) => p.ownsCar(id)) && p.data.ownedCars.length === 4, "the original four are owned from the start");
-  const forSale = CARS.filter((c) => !STARTER_CAR_IDS.includes(c.id));
-  check(forSale.length === 4 && forSale.every((c) => CAR_PRICES[c.id] > 0), "four new vehicles, each with a price");
+  const forSale = CARS.filter((c) => !STARTER_CAR_IDS.includes(c.id) && !c.special);
+  check(forSale.length === 6 && forSale.every((c) => CAR_PRICES[c.id] > 0), "six vehicles for sale (four makers' models, two independents), each with a price");
+  check(CAR_PRICES["extreme-wheelie"] === undefined && CAR_PRICES.heatshield === undefined, "the relic and the police unit are never sold");
   check(STARTER_CAR_IDS.every((id) => CAR_PRICES[id] === undefined), "starter vehicles are not sold");
   p.selectCar("infernova");
   check(p.data.selectedCar !== "infernova", "a car not owned cannot be selected");

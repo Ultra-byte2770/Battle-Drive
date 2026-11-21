@@ -110,6 +110,8 @@ export class RacingAI {
   tacticalLane: number | null = null;
   /** Optional cap on the speed the driver aims for, m/s (tutorial drivers holding station). */
   speedLimit: number | null = null;
+  /** A car to drive into on purpose (Street Race police): no avoiding, no following, aim straight at it. */
+  ramTarget: Vehicle | null = null;
 
   constructor(
     readonly vehicle: Vehicle,
@@ -199,7 +201,7 @@ export class RacingAI {
     let squeezed = false;
     for (const o of others) {
       // Intangible cars (disabled) can be driven straight through: not traffic.
-      if (o === v || o.level !== v.level || o.intangible || v.intangible) continue;
+      if (o === v || o.level !== v.level || o.intangible || v.intangible || o === this.ramTarget) continue;
       const ahead = track.delta(v.s, o.s);
       const side = o.d - v.d;
       const lengthGap = v.halfLength + o.halfLength;
@@ -214,7 +216,15 @@ export class RacingAI {
 
     const blocker = this.blocker;
     if (blocker && blocker.intangible) this.blocker = null;
-    if (this.blocker && !squeezed) {
+    const ram = this.ramTarget && !this.ramTarget.intangible ? this.ramTarget : null;
+    if (ram && ram.level === v.level) {
+      // Ramming: steer at them and keep the foot down until the hit lands.
+      const ahead = track.delta(v.s, ram.s);
+      if (ahead > -v.halfLength * 2 && ahead < 30) {
+        desiredD = ram.d + (ahead < v.halfLength + ram.halfLength ? Math.sign(ram.d - v.d) * 0.8 : 0);
+        this.blocker = null;
+      }
+    } else if (this.blocker && !squeezed) {
       const o = this.blocker;
       const ahead = track.delta(v.s, o.s);
       const lengthGap = v.halfLength + o.halfLength;

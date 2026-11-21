@@ -86,7 +86,7 @@ __req("main.js");
 })();`;
 
 // ---- 3. inline everything into one HTML file --------------------------------------
-const mime = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
+const mime = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".ogg": "audio/ogg" };
 const assets = {};
 const assetDir = path.join(pub, "assets");
 const walkAll = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkAll(path.join(dir, e.name)) : [path.join(dir, e.name)]));

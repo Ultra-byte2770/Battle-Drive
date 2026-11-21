@@ -1,7 +1,8 @@
 import { CombatAI } from "../ai/CombatAI.js";
-import { Difficulty, DIFFICULTIES, DRIVER_STYLES, RacingAI } from "../ai/RacingAI.js";
+import { PoliceDispatch } from "../ai/Police.js";
+import { Difficulty, DifficultyDef, DIFFICULTIES, DRIVER_STYLES, DriverStyle, RacingAI } from "../ai/RacingAI.js";
 import { CombatSystem } from "../combat/CombatSystem.js";
-import { CARS, getCar, STARTER_CAR_IDS } from "../data/cars.js";
+import { CarDef, CARS, getCar, STARTER_CAR_IDS } from "../data/cars.js";
 import { DEFAULT_LOADOUT, Loadout, MANUFACTURER_LOADOUTS } from "../data/equipment.js";
 import { Personality, PERSONALITIES } from "../data/rivals.js";
 import type { CarUpgrades } from "../progression/Economy.js";
@@ -18,10 +19,12 @@ export type RaceState = "countdown" | "racing" | "finished";
  * race        the same without weapons or health damage
  * battle      no lap target: first to the takedown target, or most takedowns when time runs out
  * timeTrial   solo against the clock, no weapons
+ * street      one run through a procedurally generated city; police units join part-way and hunt the
+ *             racers, and the Extreme Wheelie ("???") may turn up as a boss
  * elimination weapons on; the last car across the line at the end of each lap is out, and so is
  *             any car disabled too many times. The last car running wins.
  */
-export type GameMode = "battleRace" | "race" | "battle" | "timeTrial" | "elimination";
+export type GameMode = "battleRace" | "race" | "battle" | "timeTrial" | "elimination" | "street";
 
 /** Why a car left an Elimination race. */
 export interface Elimination {
@@ -47,6 +50,11 @@ export interface RivalSpec {
 export interface RaceConfig {
   trackId: string;
   mode?: GameMode;
+  /**
+   * Street Race: how many police units come in, at what item level, and whether the ???
+   * boss turns up (and when: a fraction of the route covered by the leader).
+   */
+  street?: { police: number; policeLevel?: number; boss: boolean; bossAt?: number };
   /** Elimination: times a car may be disabled before it is out. Default 3. */
   strikes?: number;
   /** Battle mode targets. Default: first to 10 takedowns, or the best score after 300 s. */
@@ -86,6 +94,12 @@ export interface RaceEvents {
   overtakes: { by: Vehicle; on: Vehicle }[];
   /** Cars knocked out of an Elimination race this step. */
   eliminations: Elimination[];
+  /** Street Race: police units and the boss arriving this step. */
+  spawns: Vehicle[];
+  /** Street Race: police units and the boss taken off the road this step. */
+  retired: Vehicle[];
+  /** Street Race: the boss was beaten this step (byPlayer: the player did most of the damage or landed the last hit). */
+  bossDefeated: { byPlayer: boolean; by: Vehicle | null } | null;
   go: boolean;
 }
 
@@ -130,12 +144,24 @@ export class Race {
   private lapCrossed = new Map<number, Set<Vehicle>>();
   /** Elimination: the next lap-end still to be settled. */
   private nextLapToSettle = 1;
+  /** Street Race: police coordination, spawn bookkeeping, the boss. */
+  private dispatch: PoliceDispatch | null = null;
+  private policeSent = 0;
+  private reinforcements = 0;
+  private reinforceAt: number[] = [];
+  /** The ??? boss once it has arrived. */
+  boss: Vehicle | null = null;
+  /** Set when the boss is beaten. */
+  bossResult: { byPlayer: boolean; by: Vehicle | null } | null = null;
+  private bossDamage = new Map<Vehicle, number>();
+  /** Street Race: police units taken out, per attacker. */
+  readonly policeTakedowns = new Map<Vehicle, number>();
   /** Set once the player's reward for this race has been paid, so it can never be paid twice. */
   rewarded = false;
   /** Per car: race time at which it passed each timing mark (index = mark number). */
   private marks = new Map<Vehicle, number[]>();
   /** Events produced by the most recent step; consumed by effects / audio / HUD. */
-  events: RaceEvents = { carHits: [], wallHits: [], lapsCompleted: [], finishers: [], overtakes: [], eliminations: [], go: false };
+  events: RaceEvents = { carHits: [], wallHits: [], lapsCompleted: [], finishers: [], overtakes: [], eliminations: [], spawns: [], retired: [], bossDefeated: null, go: false };
 
   constructor(config: RaceConfig) {
     this.config = config;
@@ -203,7 +229,12 @@ export class Race {
       // Takedowns win a battle, not laps: unscripted drivers hunt instead of racing away.
       for (const [car, gunner] of this.gunners) if (!this.scripted.has(car)) gunner.hunting = true;
     }
-    this.combat = new CombatSystem(this.track, this.vehicles, this.mode === "battleRace" || this.mode === "battle" || this.mode === "elimination");
+    this.combat = new CombatSystem(this.track, this.vehicles, this.mode === "battleRace" || this.mode === "battle" || this.mode === "elimination" || this.mode === "street");
+    if (this.mode === "street") {
+      // One run through the city; the police are dispatched as the race unfolds.
+      this.config.laps = 1;
+      this.dispatch = new PoliceDispatch({ rookie: 0.12, standard: 0.2, expert: 0.28, master: 0.35 }[this.difficulty] ?? 0.2);
+    }
     this.strikes = Math.max(1, config.strikes ?? 3);
     // One car leaves per lap, so the lap count shown is the most an Elimination race can last.
     if (this.mode === "elimination") this.config.laps = Math.max(1, this.vehicles.length - 1);
@@ -252,6 +283,9 @@ export class Race {
     ev.finishers.length = 0;
     ev.overtakes.length = 0;
     ev.eliminations.length = 0;
+    ev.spawns.length = 0;
+    ev.retired.length = 0;
+    ev.bossDefeated = null;
     ev.go = false;
     this.combat.clearEvents();
 
@@ -268,8 +302,9 @@ export class Race {
       this.time += dt;
     }
 
-    // Drivers. Eliminated cars are gone: no driving, no shooting, no physics.
-    const active = this.mode === "elimination" ? this.vehicles.filter((v) => !v.eliminated) : this.vehicles;
+    // Drivers. Eliminated (or retired) cars are gone: no driving, no shooting, no physics.
+    const active = this.vehicles.some((v) => v.eliminated) ? this.vehicles.filter((v) => !v.eliminated) : this.vehicles;
+    if (this.dispatch && canDrive) this.dispatch.update(this.track, this.vehicles, this.drivers, dt);
     for (const car of active) {
       const ai = this.drivers.get(car);
       if (ai) {
@@ -301,6 +336,7 @@ export class Race {
       // Combat: collision damage, then resources, targeting and firing. Nothing can attack before GO.
       this.combat.collisionDamage(ev.carHits, ev.wallHits);
       this.combat.step(dt);
+      if (this.mode === "street") this.streetDirector();
       if (this.mode === "elimination") {
         // Strikes: disabled too many times and you are out on the spot.
         for (const car of this.vehicles) {
@@ -326,7 +362,7 @@ export class Race {
   }
 
   private trackProgress(car: Vehicle, prevDist: number): void {
-    if (car.finished) return;
+    if (car.finished || car.police) return;
     const L = this.track.length;
     const cps = this.track.checkpoints;
     // A car can cross at most a couple of checkpoints per step; loop in case of big pushes.
@@ -361,7 +397,7 @@ export class Race {
             this.drivers.set(car, new RacingAI(car, DRIVER_STYLES[2], DIFFICULTIES.standard));
             car.control.fire = car.control.swap = car.control.cycleTarget = car.control.equipment = false;
           }
-          if (car.isPlayer || this.finishedCount === this.vehicles.length) this.state = "finished";
+          if (car.isPlayer || this.racers.every((v) => v.finished)) this.state = "finished";
           return;
         }
       }
@@ -481,7 +517,9 @@ export class Race {
       });
       return;
     }
-    this.standings = [...this.vehicles].sort((a, b) => {
+    this.standings = this.racers.sort((a, b) => {
+      // Street Race: a beaten boss is off the road and classified last.
+      if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
       if (a.finished && b.finished) return a.finishTime - b.finishTime;
       if (a.finished) return -1;
       if (b.finished) return 1;
@@ -498,7 +536,145 @@ export class Race {
       }
     });
     this.standings.forEach((car, i) => {
-      if (!car.finished) car.place = i + 1;
+      if (!car.finished || car.eliminated) car.place = i + 1;
     });
+  }
+
+  /** Everyone racing for a place (police units are not). */
+  get racers(): Vehicle[] {
+    return this.vehicles.filter((v) => !v.police);
+  }
+
+  // ---------------------------------------------------------------- Street Race
+
+  /** Police waves, reinforcements, the boss, and taking beaten units off the road. */
+  private streetDirector(): void {
+    const cfg = this.config.street ?? { police: 0, boss: false };
+    const racers = this.racers.filter((v) => !v.eliminated);
+    if (!racers.length || this.state === "countdown") return;
+    const L = this.track.length;
+    const lead = Math.max(...racers.map((v) => v.totalDist)) / L;
+    // Damage on the boss, by attacker (decides whether the player gets the credit).
+    if (this.boss) for (const d of this.combat.events.damage) if (d.victim === this.boss && d.attacker) this.bossDamage.set(d.attacker, (this.bossDamage.get(d.attacker) ?? 0) + d.amount);
+
+    // Police units taken down leave the road (and may be replaced).
+    for (const t of this.combat.events.takedowns) {
+      const v = t.victim;
+      if (v.police && !v.eliminated) {
+        if (t.attacker) this.policeTakedowns.set(t.attacker, (this.policeTakedowns.get(t.attacker) ?? 0) + 1);
+        this.retire(v);
+        if (lead < 0.8 && this.reinforcements < 2) {
+          this.reinforcements++;
+          this.reinforceAt.push(this.time + 12);
+        }
+      } else if (v === this.boss && !v.eliminated) {
+        const total = [...this.bossDamage.values()].reduce((a, b) => a + b, 0);
+        const mine = this.bossDamage.get(this.player) ?? 0;
+        const byPlayer = t.attacker === this.player || (total > 0 && mine / total >= 0.4);
+        this.bossResult = { byPlayer, by: t.attacker };
+        this.events.bossDefeated = this.bossResult;
+        v.finished = true;
+        v.finishTime = this.time;
+        this.retire(v);
+      }
+    }
+
+    // Waves: half the units at a fifth of the way round, the rest at the halfway mark.
+    const first = Math.ceil(cfg.police / 2);
+    const want = lead >= 0.5 ? cfg.police : lead >= 0.2 ? first : 0;
+    while (this.policeSent < want) {
+      this.spawnPolice(this.policeSent % 2 === 0 ? "ahead" : "behind");
+      this.policeSent++;
+    }
+    while (this.reinforceAt.length && this.reinforceAt[0] <= this.time) {
+      this.reinforceAt.shift();
+      this.spawnPolice(this.policeSent++ % 2 === 0 ? "ahead" : "behind");
+    }
+    if (cfg.boss && !this.boss && lead >= (cfg.bossAt ?? 0.4) && !this.player.finished && !this.player.eliminated) this.spawnBoss();
+  }
+
+  /** Take a car off the road for good (police taken down, boss beaten). */
+  private retire(v: Vehicle): void {
+    v.eliminated = true;
+    v.control.throttle = 0;
+    v.control.fire = v.control.equipment = false;
+    this.events.retired.push(v);
+  }
+
+  /** A clear spot on the road near lap distance s (no other car within a few lengths). */
+  private clearSpot(s: number, step: number): { s: number; d: number } {
+    for (let k = 0; k < 20; k++) {
+      const at = this.track.wrap(s + k * step);
+      for (const d of [0, -3, 3]) {
+        const ok = this.vehicles.every((o) => o.eliminated || o.level !== 0 || Math.abs(this.track.delta(at, o.s)) > 14 || Math.abs(o.d - d) > 4);
+        if (ok && this.track.levels[Math.floor(at / this.track.step) % this.track.count] === 0) return { s: at, d };
+      }
+    }
+    return { s: this.track.wrap(s), d: 0 };
+  }
+
+  private static readonly POLICE_LOADOUTS: Loadout[] = [
+    { weapons: ["pulse-carbine", "proximity-mine"], equipment: "tractor-beam" },
+    { weapons: ["pulse-carbine", "shock-pulse"], equipment: "energy-disruptor" },
+    { weapons: ["pulse-carbine", "shock-pulse"], equipment: "tractor-beam" },
+    { weapons: ["pulse-carbine", "proximity-mine"], equipment: "energy-disruptor" },
+  ];
+
+  private spawnPolice(where: "ahead" | "behind"): Vehicle {
+    const racers = this.racers.filter((v) => !v.eliminated && !v.finished);
+    const pool = racers.length ? racers : this.racers;
+    const lead = pool.reduce((a, b) => (b.totalDist > a.totalDist ? b : a));
+    const last = pool.reduce((a, b) => (b.totalDist < a.totalDist ? b : a));
+    const spot = where === "ahead" ? this.clearSpot(lead.s + 170, 6) : this.clearSpot(last.s - 75, -6);
+    const n = this.vehicles.filter((v) => v.police).length;
+    const loadout = Race.POLICE_LOADOUTS[n % Race.POLICE_LOADOUTS.length];
+    const lvl = this.config.street?.policeLevel ?? 1;
+    const diff = DIFFICULTIES[this.difficulty];
+    const mind = { ...diff, fireDuty: Math.min(1, diff.fireDuty * 1.1), energyReserve: diff.energyReserve * 0.6 };
+    const style = { ...DRIVER_STYLES[n % DRIVER_STYLES.length], aggression: 0.85 };
+    const car = this.spawn(getCar("heatshield"), `Unit ${String(n + 1).padStart(2, "0")}`, loadout, lvl, spot, where === "ahead" ? 4 : last.speed + 3, mind, style);
+    car.police = true;
+    return car;
+  }
+
+  private spawnBoss(): void {
+    const me = this.player;
+    const spot = this.clearSpot(me.s - 70, -5);
+    const diff = DIFFICULTIES.master;
+    const p = PERSONALITIES.aggressive;
+    const mind = { ...diff, cornerCommit: diff.cornerCommit + p.commitBias, energyReserve: diff.energyReserve * p.energyReserveMul, defends: true, fireDuty: 1 };
+    const style = { ...DRIVER_STYLES[0], aggression: 1 };
+    const car = this.spawn(getCar("extreme-wheelie"), "???", { weapons: ["flamethrower", "shock-pulse"], equipment: "signal-jammer" }, 3, spot, me.speed + 4, mind, style, { topSpeed: 2, acceleration: 2, braking: 2, handling: 2, stability: 2, armor: 1 });
+    car.boss = true;
+    // Twice the usual health.
+    car.combat.maxHealth *= 2;
+    car.combat.health = car.combat.maxHealth;
+    // It joins the race where it appears: same lap, distance just behind the player.
+    const L = this.track.length;
+    car.totalDist = Math.max(0, me.totalDist - this.track.delta(spot.s, me.s));
+    car.lap = Math.floor(car.totalDist / L) + 1;
+    const within = car.totalDist - (car.lap - 1) * L;
+    const cps = this.track.checkpoints;
+    const k = cps.findIndex((c) => c > within);
+    car.nextCheckpoint = k < 0 ? 0 : k;
+    car.lapStartTime = me.lapStartTime;
+    this.boss = car;
+  }
+
+  private spawn(def: CarDef, name: string, loadout: Loadout, level: number, at: { s: number; d: number }, speed: number, mind: DifficultyDef, style: DriverStyle, upgrades?: CarUpgrades): Vehicle {
+    const levels: Record<string, number> = {};
+    for (const id of [...loadout.weapons, ...(loadout.equipment ? [loadout.equipment] : [])]) levels[id] = level;
+    const car = new Vehicle(this.vehicles.length, def, name, false, { ...loadout, levels }, upgrades);
+    car.place_on(this.track, at.s, at.d);
+    car.speed = Math.min(speed, car.stats.topSpeed);
+    car.throttle = car.speed / car.stats.topSpeed;
+    car.combat.ghost = true; // solid once it is clear of everyone
+    const driver = new RacingAI(car, style, mind);
+    this.drivers.set(car, driver);
+    this.gunners.set(car, new CombatAI(car, mind, style, driver));
+    this.marks.set(car, []);
+    this.vehicles.push(car);
+    this.events.spawns.push(car);
+    return car;
   }
 }

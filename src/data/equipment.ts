@@ -157,6 +157,16 @@ export const MANUFACTURER_LOADOUTS: Record<string, Loadout[]> = {
     { weapons: ["snare-lance", "flamethrower"], equipment: "active-suspension" },
     { weapons: ["snare-lance", "timed-charge"], equipment: "dynamic-gearing" },
   ],
+  independent: [
+    { weapons: ["pulse-carbine", "proximity-mine"], equipment: "overdrive" },
+    { weapons: ["vulcan-cannon", "shock-pulse"], equipment: "standard-barrier" },
+    { weapons: ["precision-rifle", "timed-charge"], equipment: "signal-jammer" },
+    { weapons: ["rocket-launcher", "scattergun"], equipment: "dynamic-gearing" },
+  ],
+  relic: [
+    { weapons: ["flamethrower", "shock-pulse"], equipment: "signal-jammer" },
+    { weapons: ["railgun", "razor-darts"], equipment: "boost-core" },
+  ],
   parallax: [
     // Signature build: the Gravity Well bunches rivals up for the Carbine; Phase Shield gets out of trouble.
     { weapons: ["pulse-carbine", "gravity-well"], equipment: "phase-shield" },
@@ -171,8 +181,12 @@ export const MANUFACTURER_NAMES: Record<string, string> = {
   bastion: "Bastion Systems",
   vantage: "Vantage Industries",
   parallax: "Parallax Labs",
+  independent: "Independent",
+  relic: "Relic",
 };
 
 /** Generic items fit every car; exclusive items fit any car built by that manufacturer. */
+/** Generic items fit everything; exclusives fit their maker's cars, and every item fits a relic. */
 export const isCompatible = (item: { manufacturer: string | null }, carManufacturer: string): boolean =>
+  carManufacturer === "relic" ||
   item.manufacturer === null || item.manufacturer === carManufacturer;

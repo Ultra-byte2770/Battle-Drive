@@ -42,6 +42,10 @@ export interface Options {
   /** Camera a race starts with. */
   camera: string;
   minimap: boolean;
+  /** Music volume (0..1). */
+  musicVolume: number;
+  /** The Secret soundtrack, once unlocked by beating ??? in a Street Race. */
+  secretMusic: boolean;
   shake: boolean;
   /** Particle effects: "full", or "reduced" for slower machines. */
   effects: string;
@@ -76,6 +80,8 @@ export interface SaveData {
   records: Record<string, { lap: number; car: string }>;
   /** Tutorial lessons completed. */
   lessons: string[];
+  /** Street Race: encounters with ???, how many Street Races since the last one, and whether it has been beaten (unlocks the Extreme Wheelie and the Secret music). */
+  street: { races: number; sinceBoss: number; encounters: number; defeated: boolean };
   options: Options;
 }
 
@@ -107,7 +113,8 @@ export function newSave(): SaveData {
     campaign: {},
     records: {},
     lessons: [],
-    options: { volume: 0.7, engineVolume: 0.5, camera: "follow", minimap: true, shake: true, effects: "full", showFps: false, bindings: {} },
+    street: { races: 0, sinceBoss: 0, encounters: 0, defeated: false },
+    options: { volume: 0.7, engineVolume: 0.5, camera: "follow", minimap: true, shake: true, effects: "full", musicVolume: 0.6, secretMusic: false, showFps: false, bindings: {} },
   };
 }
 
@@ -147,7 +154,7 @@ export function sanitizeSave(raw: unknown): SaveData {
     }
     cs.activePreset = Math.min(PRESETS_PER_CAR - 1, Math.max(0, Math.floor(Number(rc.activePreset)) || 0));
   }
-  const knownCars = new Set(CARS.map((c) => c.id));
+  const knownCars = new Set(CARS.filter((c) => c.special !== "police").map((c) => c.id));
   if (Array.isArray(r.ownedCars)) s.ownedCars = [...new Set([...STARTER_CAR_IDS, ...r.ownedCars.filter((id) => typeof id === "string" && knownCars.has(id))])];
   if (typeof r.selectedCar === "string" && s.ownedCars.includes(r.selectedCar)) s.selectedCar = r.selectedCar;
   if (r.settings && typeof r.settings === "object") {
@@ -156,7 +163,7 @@ export function sanitizeSave(raw: unknown): SaveData {
     const pick = <T>(v: unknown, allowed: readonly T[], def: T): T => (allowed.includes(v as T) ? (v as T) : def);
     d.laps = pick(Number(rs.laps), [1, 3, 5, 7, 10], d.laps);
     d.difficulty = pick(rs.difficulty, ["rookie", "standard", "expert", "master"], d.difficulty);
-    d.mode = pick(rs.mode, ["battleRace", "race", "battle", "timeTrial", "elimination"], d.mode);
+    d.mode = pick(rs.mode, ["battleRace", "race", "battle", "timeTrial", "elimination", "street"], d.mode);
     d.field = pick(rs.field, ["mixed", "mirror", "rivals"], d.field);
     d.rivalTech = pick(rs.rivalTech, ["stock", "matched"], d.rivalTech);
     d.track = pick(rs.track, TRACKS.map((t) => t.id), d.track);
@@ -182,6 +189,8 @@ export function sanitizeSave(raw: unknown): SaveData {
     s.options.minimap = o.minimap !== false;
     s.options.shake = o.shake !== false;
     s.options.effects = o.effects === "reduced" ? "reduced" : "full";
+    s.options.musicVolume = typeof o.musicVolume === "number" && isFinite(o.musicVolume) ? Math.max(0, Math.min(1, o.musicVolume)) : 0.6;
+    s.options.secretMusic = o.secretMusic === true;
     s.options.showFps = o.showFps === true;
     if (o.bindings && typeof o.bindings === "object") {
       for (const [k, v] of Object.entries(o.bindings)) if (Array.isArray(v)) s.options.bindings[k] = v.filter((c) => typeof c === "string").slice(0, 4);
@@ -190,6 +199,13 @@ export function sanitizeSave(raw: unknown): SaveData {
   if (r.stats && typeof r.stats === "object") {
     for (const k of Object.keys(s.stats) as (keyof SaveData["stats"])[]) s.stats[k] = Math.max(0, Math.floor(Number(r.stats[k])) || 0);
   }
+  const st = (r.street ?? {}) as Partial<SaveData["street"]>;
+  const n = (x: unknown): number => (typeof x === "number" && isFinite(x) && x >= 0 ? Math.floor(x) : 0);
+  s.street = { races: n(st.races), sinceBoss: n(st.sinceBoss), encounters: n(st.encounters), defeated: st.defeated === true };
+  // Beating ??? unlocks the relic; keep the two in step whatever the file says.
+  if (s.street.defeated && !s.ownedCars.includes("extreme-wheelie")) s.ownedCars.push("extreme-wheelie");
+  if (!s.street.defeated) s.ownedCars = s.ownedCars.filter((id) => id !== "extreme-wheelie");
+  if (!s.ownedCars.includes(s.selectedCar)) s.selectedCar = CARS[0].id;
   return s;
 }
 
@@ -273,6 +289,43 @@ export class Progress {
     this.data.itemLevels[id] = 1;
     this.persist();
     return null;
+  }
+
+  // ---- Street Race
+
+  /** Chance that ??? turns up in a Street Race; a fourth race without it guarantees it. */
+  static readonly BOSS_CHANCE = 0.3;
+  static readonly BOSS_PITY = 3;
+
+  /** Roll whether ??? appears in the next Street Race. */
+  rollBoss(rng: () => number = Math.random): boolean {
+    return this.data.street.sinceBoss >= Progress.BOSS_PITY || rng() < Progress.BOSS_CHANCE;
+  }
+
+  /** Whether the Extreme Wheelie and the Secret music are unlocked. */
+  get secretUnlocked(): boolean {
+    return this.data.street.defeated;
+  }
+
+  /**
+   * Record a finished Street Race (counts towards the guaranteed encounter).
+   */
+  recordStreet(bossAppeared: boolean): void {
+    const st = this.data.street;
+    st.races++;
+    st.sinceBoss = bossAppeared ? 0 : st.sinceBoss + 1;
+    if (bossAppeared) st.encounters++;
+    this.persist();
+  }
+
+  /** ??? beaten by the player. Returns true the first time (the relic and the music unlock). */
+  defeatBoss(): boolean {
+    const st = this.data.street;
+    if (st.defeated) return false;
+    st.defeated = true;
+    if (!this.data.ownedCars.includes("extreme-wheelie")) this.data.ownedCars.push("extreme-wheelie");
+    this.persist();
+    return true;
   }
 
   /** Buy a vehicle. It is selected straight away. Returns an error message, or null on success. */

@@ -1,4 +1,4 @@
-import { CARS, getCar } from "../data/cars.js";
+import { CARS, PLAYER_CARS, getCar } from "../data/cars.js";
 import { isCompatible, MANUFACTURER_NAMES } from "../data/equipment.js";
 import {
   ALL_ITEMS, CAR_PRICES, CAR_UPGRADES, carUpgradePrice, equipmentAtLevel, getItem, isWeapon, ItemDef, itemUpgrade, itemUpgradePrice, itemValueAt, MAX_LEVEL, PRICES, UpgradeCategory, upgradedStats,
@@ -107,7 +107,7 @@ export class Garage {
     const def = getCar(carId);
     this.tab = "vehicles";
     this.focusCar = carId;
-    this.say(`${def.name} is for sale in the dealership below: ${(CAR_PRICES[carId] ?? 0).toLocaleString("en-US")} credits.`);
+    this.say(def.special === "relic" ? `${def.name} is a Relic: ${def.unlockHint ?? "locked"}.` : `${def.name} is for sale in the dealership below: ${(CAR_PRICES[carId] ?? 0).toLocaleString("en-US")} credits.`);
   }
 
   // ------------------------------------------------------------------ events
@@ -225,10 +225,10 @@ export class Garage {
     const pr = this.progress;
     $("garage-credits").textContent = pr.data.credits.toLocaleString("en-US");
     document.querySelectorAll<HTMLElement>("#garage-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === this.tab));
-    $("garage-cars").innerHTML = [...CARS.filter((c) => pr.ownsCar(c.id)), ...CARS.filter((c) => !pr.ownsCar(c.id))]
+    $("garage-cars").innerHTML = [...PLAYER_CARS().filter((c) => pr.ownsCar(c.id)), ...PLAYER_CARS().filter((c) => !pr.ownsCar(c.id))]
       .map((c) => {
         const owned = pr.ownsCar(c.id);
-        const sub = owned ? c.manufacturerName : `For sale · ${(CAR_PRICES[c.id] ?? 0).toLocaleString("en-US")} cr`;
+        const sub = owned ? c.manufacturerName : c.special === "relic" ? "Relic · locked" : `For sale · ${(CAR_PRICES[c.id] ?? 0).toLocaleString("en-US")} cr`;
         return `<button data-car="${c.id}" class="${c.id === this.carId ? "on" : ""}${owned ? "" : " locked"}" style="--c:${c.color}"><img src="${assetUrl(c.sprite)}" alt=""><span>${c.name}<small>${sub}</small></span></button>`;
       })
       .join("");
@@ -247,7 +247,8 @@ export class Garage {
 
   private vehiclesHtml(): string {
     const pr = this.progress;
-    const forSale = CARS.filter((c) => !pr.ownsCar(c.id));
+    const forSale = PLAYER_CARS().filter((c) => !pr.ownsCar(c.id) && CAR_PRICES[c.id] !== undefined);
+    const relics = PLAYER_CARS().filter((c) => !pr.ownsCar(c.id) && c.special === "relic");
     const dealer = forSale.length
       ? `<h3 class="g-dealer-h">Dealership</h3><p class="hint">New models from the same four manufacturers. Each one fits its maker's exclusive weapons and equipment, and comes with its own upgrades and five presets. Bought for good.</p>` +
         `<div class="g-cards">` +
@@ -264,17 +265,23 @@ export class Garage {
           .join("") +
         `</div>`
       : "";
+    const relicHtml = relics.length
+      ? `<h3 class="g-dealer-h">Relics</h3><p class="hint">Relics are never for sale. They fit every weapon and item, whoever made it.</p><div class="g-cards">` +
+        relics.map((c) => `<div class="g-dealer" data-dealer="${c.id}">${carCardHtml(c, c.stats, { lock: "Relic · locked" })}<div class="g-carbuy"><span class="price">${c.unlockHint ?? "Locked"}</span></div></div>`).join("") +
+        `</div>`
+      : "";
     return (
       `<p class="hint">Your vehicles. Performance upgrades are separate for each vehicle; brighter bar ends show what upgrades have added.</p>` +
       `<div class="g-cards">` +
-      CARS.filter((c) => pr.ownsCar(c.id)).map((c) => {
+      PLAYER_CARS().filter((c) => pr.ownsCar(c.id)).map((c) => {
         const stats = upgradedStats(c.stats, pr.car(c.id).upgrades);
         const p = pr.activePreset(c.id);
         const note = `Preset: ${escapeHtml(p.name)} · ${getItem(p.weapons[0]).name}, ${getItem(p.weapons[1]).name}${p.equipment ? ", " + getItem(p.equipment).name : ""}`;
         return carCardHtml(c, stats, { note }).replace('class="car-card"', `class="car-card${c.id === this.carId ? " sel" : ""}" data-act="pick-car" data-id="${c.id}"`);
       }).join("") +
       `</div>` +
-      dealer
+      dealer +
+      relicHtml
     );
   }
 

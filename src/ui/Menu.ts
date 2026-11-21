@@ -1,6 +1,6 @@
 import type { Difficulty } from "../ai/RacingAI.js";
 import { formatTime, ordinal } from "../core/math.js";
-import { CARS, getCar } from "../data/cars.js";
+import { CARS, PLAYER_CARS, getCar } from "../data/cars.js";
 import { MANUFACTURER_NAMES } from "../data/equipment.js";
 import { CAR_PRICES, equipmentAtLevel, getItem, isWeapon, upgradedStats, weaponAtLevel } from "../progression/Economy.js";
 import type { RaceReward } from "../progression/Rewards.js";
@@ -51,6 +51,8 @@ export interface RaceSetup {
   eventId?: string;
   /** Set for a tutorial lesson. */
   lessonId?: string;
+  /** Street Race: the city. Kept so Race Again runs the same streets; a new start from the menu makes a new city. */
+  citySeed?: number;
 }
 
 export type ScreenName = "main" | "campaign" | "tutorial" | "settings" | "menu" | "garage" | "pause" | "results" | null;
@@ -160,7 +162,9 @@ export class Menu {
       el.classList.toggle("off", off);
       el.title = off ? why : "";
     };
-    set("lap-options", battle || s.mode === "elimination", battle ? "Battle has no lap target" : "Elimination runs until one car is left: one is out per lap");
+    const street = s.mode === "street";
+    set("lap-options", battle || s.mode === "elimination" || street, battle ? "Battle has no lap target" : street ? "One run through the city" : "Elimination runs until one car is left: one is out per lap");
+    set("track-options", street, "Street Race builds a new city every time you start from here (Race Again keeps the same streets)");
     set("difficulty-options", solo, "No AI in Time Trial");
     set("opp-options", solo, "No AI in Time Trial");
     set("field-options", solo, "No AI in Time Trial");
@@ -173,9 +177,10 @@ export class Menu {
     const pr = this.progress;
     const carId = pr.data.selectedCar;
     $("prep-credits").textContent = pr.data.credits.toLocaleString("en-US");
-    const ordered = [...CARS.filter((c) => pr.ownsCar(c.id)), ...CARS.filter((c) => !pr.ownsCar(c.id))];
+    const list = PLAYER_CARS();
+    const ordered = [...list.filter((c) => pr.ownsCar(c.id)), ...list.filter((c) => !pr.ownsCar(c.id))];
     $("car-cards").innerHTML = ordered
-      .map((c) => carCardHtml(c, upgradedStats(c.stats, pr.car(c.id).upgrades), { artFailed: this.failedArt.includes(c.id), price: pr.ownsCar(c.id) ? undefined : CAR_PRICES[c.id] }))
+      .map((c) => carCardHtml(c, upgradedStats(c.stats, pr.car(c.id).upgrades), { artFailed: this.failedArt.includes(c.id), price: pr.ownsCar(c.id) ? undefined : CAR_PRICES[c.id], lock: pr.ownsCar(c.id) ? undefined : c.unlockHint }))
       .join("");
     document.querySelectorAll<HTMLElement>("#car-cards .car-card").forEach((el) => el.classList.toggle("sel", el.dataset.car === carId));
 
@@ -241,6 +246,7 @@ export class Menu {
     const fastest = race.fastestLap;
     const winner = race.standings[0];
     const timeCell = (v: Race["standings"][number], i: number): string => {
+      if (v.boss && v.eliminated) return race.bossResult?.byPlayer ? "Defeated by you" : `Taken down${race.bossResult?.by ? ` by ${race.bossResult.by.isPlayer ? "you" : race.bossResult.by.driverName}` : ""}`;
       if (race.mode === "elimination") {
         const e = race.eliminations.find((x) => x.vehicle === v);
         if (e) return e.reason === "lap" ? `Out · last on lap ${e.lap}` : `Out · disabled ${race.strikes}×`;
@@ -259,7 +265,7 @@ export class Menu {
         .map(
           (v, i) =>
             `<div class="rrow${v.isPlayer ? " me" : ""}${v.eliminated ? " out" : ""}"><span>${i + 1}</span>` +
-            `<span><i class="chip" style="background:${v.def.color}"></i>${v.def.name}</span>` +
+            `<span><i class="chip" style="background:${v.def.color}"></i>${v.boss && !race.bossResult ? "???" : v.def.name}</span>` +
             `<span>${v.isPlayer ? "You" : v.driverName}</span>` +
             `<span>${timeCell(v, i)}</span>` +
             `<span class="${fastest && fastest.vehicle === v ? "fl" : ""}">${formatTime(v.bestLapTime)}</span>` +

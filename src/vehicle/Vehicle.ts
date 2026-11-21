@@ -131,6 +131,10 @@ export class Vehicle {
   finished = false;
   /** Knocked out of an Elimination race: off the track for good (intangible, not drawn, not simulated). */
   eliminated = false;
+  /** Street Race police unit: hunts racers, never races (no place, no laps). */
+  police = false;
+  /** Street Race boss (the Extreme Wheelie as "???"). */
+  boss = false;
   finishTime = NaN;
   place = 0;
 

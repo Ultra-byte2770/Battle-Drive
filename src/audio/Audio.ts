@@ -260,10 +260,25 @@ export class Audio {
   }
 
   /** Called once per display frame while racing: engine tones and the per-frame sound budget. */
+  private sirenClock = 0;
+
   frame(race: Race | null, active: boolean): void {
     this.budget.clear();
     const ctx = this.ctx;
     if (!ctx || !this.engineBus) return;
+    // Police sirens: a two-tone wail, louder the closer the nearest unit is to you.
+    if (race && active && race.state === "racing") {
+      const me = race.player;
+      let near = Infinity;
+      for (const v of race.vehicles) if (v.police && !v.eliminated) near = Math.min(near, Math.hypot(v.x - me.x, v.y - me.y));
+      const now = ctx.currentTime;
+      if (near < 110 && now >= this.sirenClock) {
+        this.sirenClock = now + 1.2;
+        const g = 0.07 * Math.max(0.15, 1 - near / 110);
+        this.tone(720, 0.58, { type: "triangle", to: 1080, gain: g });
+        this.tone(1080, 0.58, { type: "triangle", to: 720, gain: g, delay: 0.6 });
+      }
+    }
     if (!race || !active) {
       if (this.enginesOn) for (const e of this.engines) e.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
       this.enginesOn = false;

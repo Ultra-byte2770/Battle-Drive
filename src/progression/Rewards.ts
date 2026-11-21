@@ -7,6 +7,10 @@ export const REWARDS = {
   takedown: 25,
   /** Elimination: per car knocked out before you. */
   outlasted: 15,
+  /** Street Race: extra per police unit you take out (on top of the takedown). */
+  police: 20,
+  /** Street Race: beating ???. */
+  boss: 250,
   fastestLap: 20,
   noDisablement: 30,
 };
@@ -29,20 +33,25 @@ export function computeReward(race: Race): RaceReward {
   const p = race.player;
   const lines: RewardLine[] = [];
   if (!p.finished) return { lines, total: 0 };
-  lines.push({ label: race.mode === "timeTrial" ? "Time trial completed" : race.mode === "battle" ? "Battle completed" : "Race completed", credits: REWARDS.complete });
+  lines.push({ label: race.mode === "timeTrial" ? "Time trial completed" : race.mode === "battle" ? "Battle completed" : race.mode === "street" ? "Street Race completed" : "Race completed", credits: REWARDS.complete });
   // Placing bonuses need someone to beat.
-  const placeBonus = race.vehicles.length > 1 ? (REWARDS.place[p.place - 1] ?? 0) : 0;
+  const placeBonus = race.racers.length > 1 ? (REWARDS.place[p.place - 1] ?? 0) : 0;
   if (placeBonus) lines.push({ label: ["First", "Second", "Third"][p.place - 1] + " place", credits: placeBonus });
   if (race.combat.enabled) {
     const td = p.combat.takedowns;
     if (td) lines.push({ label: `${td} takedown${td > 1 ? "s" : ""}`, credits: td * REWARDS.takedown });
     if (p.combat.timesDisabled === 0) lines.push({ label: "Never disabled", credits: REWARDS.noDisablement });
+    if (race.mode === "street") {
+      const cops = race.policeTakedowns.get(p) ?? 0;
+      if (cops) lines.push({ label: `${cops} police unit${cops > 1 ? "s" : ""} taken out`, credits: cops * REWARDS.police });
+      if (race.bossResult?.byPlayer) lines.push({ label: "Defeated ???", credits: REWARDS.boss });
+    }
     if (race.mode === "elimination") {
       const out = race.eliminations.filter((e) => e.vehicle !== p && e.place > p.place).length;
       if (out) lines.push({ label: `Outlasted ${out} car${out > 1 ? "s" : ""}`, credits: out * REWARDS.outlasted });
     }
   }
   // Fastest lap is judged at the moment the player finishes. Not awarded in Battle (no lap race) or solo.
-  if (race.mode !== "battle" && race.fastestLap && race.fastestLap.vehicle === p && race.vehicles.length > 1) lines.push({ label: "Fastest lap", credits: REWARDS.fastestLap });
+  if (race.mode !== "battle" && race.fastestLap && race.fastestLap.vehicle === p && race.racers.length > 1) lines.push({ label: "Fastest lap", credits: REWARDS.fastestLap });
   return { lines, total: lines.reduce((a, l) => a + l.credits, 0) };
 }

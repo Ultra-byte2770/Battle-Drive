@@ -476,3 +476,9 @@ kbd { font: 600 10px var(--mono); color: var(--text); border: 1px solid var(--li
 @keyframes danger-blink { 50% { opacity: 0.35; } }
 #hud-goal.warn { color: #ff5a6a; }
 .rrow.out { opacity: 0.75; }
+
+/* Settings: the Secret soundtrack toggle */
+.secret-row { display: flex; align-items: center; gap: 12px; }
+button.secret { min-width: 110px; letter-spacing: 0.12em; text-transform: uppercase; }
+button.secret.on { color: #0a0b10; background: #ff5014; border-color: #ff5014; box-shadow: 0 0 18px rgba(255, 80, 20, 0.55); }
+button.secret.locked { opacity: 0.45; cursor: not-allowed; }

@@ -1,6 +1,7 @@
 /** Data-driven vehicle definitions (Level 1 baseline statistics). */
 
-export type ManufacturerId = "redline" | "bastion" | "vantage" | "parallax";
+/** The four makes, plus independents (generic items only) and relics (fit any item). */
+export type ManufacturerId = "redline" | "bastion" | "vantage" | "parallax" | "independent" | "relic";
 
 export interface CarStats {
   /** game km/h */
@@ -39,6 +40,15 @@ export interface CarDef {
    *  spoilers, splitters and wing tips do not cause unreasonable contacts. */
   hitbox: { length: number; width: number };
   stats: CarStats;
+  /**
+   * Special classes. "police": Street Race pursuit unit, never sold or raced by players.
+   * "relic": cannot be bought, fits every item regardless of maker.
+   */
+  special?: "police" | "relic";
+  /** Share of collision (impact) damage this car takes. Default 1. */
+  impactTaken?: number;
+  /** How the car is obtained when it is not a starter and has no price (shown in menus). */
+  unlockHint?: string;
 }
 
 export const CARS: CarDef[] = [
@@ -180,10 +190,88 @@ export const CARS: CarDef[] = [
     hitbox: { length: 4.6, width: 2.2 },
     stats: { topSpeed: 150, acceleration: 30, braking: 62, handling: 3.9, stability: 85, mass: 1.15, health: 112, energy: 135 },
   },
+  // ---- Independents: no manufacturer exclusives, so a little more car for the money.
+  {
+    id: "whiteout",
+    name: "Whiteout",
+    manufacturer: "independent",
+    manufacturerName: "Independent",
+    tagline: "Closed-Cockpit Thrust Racer",
+    role: "Explosive acceleration and quick hands; light, so it bruises easily. Generic items only.",
+    color: "#f2f4f8",
+    accent: "#ff7a1a",
+    sprite: "assets/cars/whiteout.png",
+    spriteFront: "down",
+    spriteAspect: 0.5723,
+    cardArt: "assets/ui/card-whiteout.jpg",
+    visualLength: 4.9,
+    hitbox: { length: 4.3, width: 2.15 },
+    stats: { topSpeed: 168, acceleration: 41, braking: 64, handling: 4.2, stability: 72, mass: 0.98, health: 95, energy: 105 },
+  },
+  {
+    id: "goldveil",
+    name: "Goldveil",
+    manufacturer: "independent",
+    manufacturerName: "Independent",
+    tagline: "Rogue Phase Coupe",
+    role: "The best handling and braking in the field with a deep energy reserve. Generic items only.",
+    color: "#ffc21a",
+    accent: "#15161a",
+    sprite: "assets/cars/goldveil.png",
+    spriteFront: "down",
+    spriteAspect: 0.5312,
+    cardArt: "assets/ui/card-goldveil.jpg",
+    visualLength: 5.0,
+    hitbox: { length: 4.5, width: 2.15 },
+    stats: { topSpeed: 164, acceleration: 37, braking: 68, handling: 4.6, stability: 78, mass: 1.0, health: 100, energy: 120 },
+  },
+  // ---- Relic: won, not bought. Fits any item from any maker.
+  {
+    id: "extreme-wheelie",
+    name: "Extreme Wheelie",
+    manufacturer: "relic",
+    manufacturerName: "Relic",
+    tagline: "Aggressive Power",
+    role: "A relic hot rod: brutal acceleration and top speed. Fits every weapon and item, whoever made it.",
+    color: "#ff5014",
+    accent: "#ffb02a",
+    sprite: "assets/cars/extreme-wheelie.png",
+    spriteFront: "down",
+    spriteAspect: 0.6445,
+    cardArt: "assets/ui/card-extreme-wheelie.jpg",
+    visualLength: 5.0,
+    hitbox: { length: 4.4, width: 2.2 },
+    stats: { topSpeed: 170, acceleration: 42, braking: 56, handling: 3.5, stability: 76, mass: 1.2, health: 100, energy: 105 },
+    special: "relic",
+    unlockHint: "Relic · defeat ??? in a Street Race",
+  },
+  // ---- Street Race police unit (Redline-built). Never raced by players.
+  {
+    id: "heatshield",
+    name: "Heatshield 09",
+    manufacturer: "redline",
+    manufacturerName: "Redline Dynamics",
+    tagline: "Tactical Pursuit",
+    role: "Armoured pursuit unit. Shrugs off collisions and uses that to ram racers off the road.",
+    color: "#7fb2ff",
+    accent: "#ff2a3a",
+    sprite: "assets/cars/heatshield.png",
+    spriteFront: "down",
+    spriteAspect: 0.5078,
+    cardArt: "assets/ui/card-heatshield.jpg",
+    visualLength: 5.4,
+    hitbox: { length: 4.9, width: 2.4 },
+    stats: { topSpeed: 172, acceleration: 38, braking: 66, handling: 4.0, stability: 108, mass: 1.45, health: 150, energy: 110 },
+    special: "police",
+    impactTaken: 0.35,
+  },
 ];
 
 /** The original four: owned from the start. Every other car is bought in the garage. */
 export const STARTER_CAR_IDS = ["razorvolt", "aegisfall", "vexridge", "quantumis"];
+
+/** Cars a player can ever own and race (everything except police units). */
+export const PLAYER_CARS = (): CarDef[] => CARS.filter((c) => c.special !== "police");
 
 export const getCar = (id: string): CarDef => {
   const c = CARS.find((c) => c.id === id);

@@ -35,7 +35,7 @@ export function freePlayRivals(c: FreePlayChoice): RivalSpec[] {
   }
   // Alternate original and newer models so both turn up even in small fields.
   const firsts = CARS.filter((x) => x.id !== c.carId && STARTER_CAR_IDS.includes(x.id)).map((x) => x.id);
-  const seconds = CARS.filter((x) => x.id !== c.carId && !STARTER_CAR_IDS.includes(x.id)).map((x) => x.id);
+  const seconds = CARS.filter((x) => x.id !== c.carId && !STARTER_CAR_IDS.includes(x.id) && !x.special).map((x) => x.id);
   const others: string[] = [];
   for (let i = 0; i < Math.max(firsts.length, seconds.length); i++) others.push(...(firsts[i] ? [firsts[i]] : []), ...(seconds[i] ? [seconds[i]] : []));
   const pool = c.field === "mirror" ? [c.carId] : [...others, c.carId];

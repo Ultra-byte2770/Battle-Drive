@@ -1,6 +1,6 @@
 import { makeRng, mod } from "../core/math.js";
 import { Track } from "../track/Track.js";
-import { Occupancy, paintScenery, RoadField, SCENERY_BY_TRACK, SceneryStyle, SHADOW_X, SHADOW_Y } from "./Scenery.js";
+import { Occupancy, paintScenery, paintStreetBase, paintStreetProps, RoadField, SCENERY_BY_TRACK, SceneryStyle, SHADOW_X, SHADOW_Y } from "./Scenery.js";
 import { blotchTile, grainTile, hexToRgb, mix, pixelPattern, rgba } from "./textures.js";
 
 export const PX_PER_M = 8;
@@ -19,6 +19,8 @@ export class TrackLayer {
   readonly overlayRect = { x: 0, y: 0, w: 0, h: 0 };
   /** Half-resolution copy of the ground layer, drawn when zoomed out (much cheaper to scale). */
   readonly half: HTMLCanvasElement;
+  /** Layer pixels per metre (PX_PER_M, or less for very large layers). */
+  readonly scale: number;
   readonly originX: number;
   readonly originY: number;
   readonly width: number;
@@ -33,11 +35,13 @@ export class TrackLayer {
     this.originY = b.minY - MARGIN;
     this.width = b.maxX - b.minX + MARGIN * 2;
     this.height = b.maxY - b.minY + MARGIN * 2;
+    // Big layers (Street Race cities) drop resolution to stay within ~16 million pixels.
+    this.scale = Math.min(PX_PER_M, Math.sqrt(16e6 / (this.width * this.height)));
     this.canvas = document.createElement("canvas");
-    this.canvas.width = Math.ceil(this.width * PX_PER_M);
-    this.canvas.height = Math.ceil(this.height * PX_PER_M);
+    this.canvas.width = Math.ceil(this.width * this.scale);
+    this.canvas.height = Math.ceil(this.height * this.scale);
     const ctx = this.canvas.getContext("2d")!;
-    ctx.setTransform(PX_PER_M, 0, 0, PX_PER_M, -this.originX * PX_PER_M, -this.originY * PX_PER_M);
+    ctx.setTransform(this.scale, 0, 0, this.scale, -this.originX * this.scale, -this.originY * this.scale);
     this.paint(ctx, gridSlots);
     this.half = document.createElement("canvas");
     this.half.width = Math.ceil(this.canvas.width / 2);
@@ -57,10 +61,10 @@ export class TrackLayer {
       }
       Object.assign(this.overlayRect, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
       this.overlay = document.createElement("canvas");
-      this.overlay.width = Math.ceil((x1 - x0) * PX_PER_M);
-      this.overlay.height = Math.ceil((y1 - y0) * PX_PER_M);
+      this.overlay.width = Math.ceil((x1 - x0) * this.scale);
+      this.overlay.height = Math.ceil((y1 - y0) * this.scale);
       const octx = this.overlay.getContext("2d")!;
-      octx.setTransform(PX_PER_M, 0, 0, PX_PER_M, -x0 * PX_PER_M, -y0 * PX_PER_M);
+      octx.setTransform(this.scale, 0, 0, this.scale, -x0 * this.scale, -y0 * this.scale);
       this.paintBridges(octx);
     }
   }
@@ -103,15 +107,15 @@ export class TrackLayer {
         else ctx.lineTo(x, y);
       });
     };
-    const grain = pixelPattern(ctx, grainTile(256, 5, 0.16, 0.18), PX_PER_M);
-    const blotch = pixelPattern(ctx, blotchTile(512, 21, 30, 0.28), PX_PER_M, 1);
+    const grain = pixelPattern(ctx, grainTile(256, 5, 0.16, 0.18), this.scale);
+    const blotch = pixelPattern(ctx, blotchTile(512, 21, 30, 0.28), this.scale, 1);
     for (const run of runs) {
       // Shadow cast on the road underneath (the deck stands several metres up).
       ctx.save();
       ctx.shadowColor = "rgba(0,0,0,0.95)";
       ctx.shadowBlur = 40;
-      ctx.shadowOffsetX = 7 * SHADOW_X * PX_PER_M;
-      ctx.shadowOffsetY = 7 * SHADOW_Y * PX_PER_M;
+      ctx.shadowOffsetX = 7 * SHADOW_X * this.scale;
+      ctx.shadowOffsetY = 7 * SHADOW_Y * this.scale;
       strip(run, 1.0);
       ctx.fillStyle = "#0a0c12";
       ctx.fill();
@@ -267,6 +271,7 @@ export class TrackLayer {
   private paint(ctx: CanvasRenderingContext2D, gridSlots: { back: number; d: number }[]): void {
     const t = this.track;
     const th = t.def.theme;
+    const city = t.def.city;
     const style: SceneryStyle = SCENERY_BY_TRACK[t.def.id] ?? "city";
     const x0 = this.originX, y0 = this.originY, w = this.width, h = this.height;
     const N = t.count;
@@ -275,11 +280,11 @@ export class TrackLayer {
     // --- ground -----------------------------------------------------------------
     ctx.fillStyle = th.ground;
     ctx.fillRect(x0, y0, w, h);
-    ctx.fillStyle = pixelPattern(ctx, blotchTile(512, 7, 26, style === "forest" ? 0.5 : 0.35), PX_PER_M, 1);
+    ctx.fillStyle = pixelPattern(ctx, blotchTile(512, 7, 26, style === "forest" ? 0.5 : 0.35), this.scale, 1);
     ctx.fillRect(x0, y0, w, h);
-    ctx.fillStyle = pixelPattern(ctx, blotchTile(512, 8, 18, style === "forest" ? 0.035 : 0.02, true), PX_PER_M, 1);
+    ctx.fillStyle = pixelPattern(ctx, blotchTile(512, 8, 18, style === "forest" ? 0.035 : 0.02, true), this.scale, 1);
     ctx.fillRect(x0, y0, w, h);
-    ctx.fillStyle = pixelPattern(ctx, grainTile(256, 3, 0.12, 0.12), PX_PER_M);
+    ctx.fillStyle = pixelPattern(ctx, grainTile(256, 3, 0.12, 0.12), this.scale);
     ctx.fillRect(x0, y0, w, h);
     const glow = ctx.createRadialGradient(x0 + w / 2, y0 + h / 2, 10, x0 + w / 2, y0 + h / 2, Math.max(w, h) * 0.6);
     glow.addColorStop(0, rgba(th.glow, 0.16));
@@ -291,6 +296,9 @@ export class TrackLayer {
       ctx.fillStyle = "rgba(0,0,0,0.35)";
       for (let gx = Math.ceil(x0 / 6) * 6; gx < x0 + w; gx += 6) ctx.fillRect(gx, y0, 0.1, h);
       for (let gy = Math.ceil(y0 / 6) * 6; gy < y0 + h; gy += 6) ctx.fillRect(x0, gy, w, 0.1);
+    } else if (city) {
+      // Street Race: the city's own street grid replaces the survey grid.
+      paintStreetBase(ctx, t, { x0, y0, w, h }, city);
     } else if (style !== "forest") {
       // The faint neon survey grid of the arena.
       for (let gx = Math.ceil(x0 / 10) * 10; gx < x0 + w; gx += 10) {
@@ -304,9 +312,9 @@ export class TrackLayer {
     }
 
     // --- verge outside the walls: pavement, gravel or grass depending on the setting ---------
-    const verge = style === "forest" ? "#13201a" : style === "industrial" ? "#2a2522" : style === "boulevard" ? "#231d27" : "#151a28";
+    const verge = city ? "#1a1c24" : style === "forest" ? "#13201a" : style === "industrial" ? "#2a2522" : style === "boulevard" ? "#231d27" : "#151a28";
     this.band(ctx, 4.2, verge);
-    ctx.fillStyle = pixelPattern(ctx, grainTile(256, 11, 0.16, 0.15), PX_PER_M);
+    ctx.fillStyle = pixelPattern(ctx, grainTile(256, 11, 0.16, 0.15), this.scale);
     ctx.beginPath();
     this.loopPath(ctx, -1, 4.2);
     this.loopPath(ctx, 1, 4.2);
@@ -334,7 +342,8 @@ export class TrackLayer {
       poles.push({ x, y, i, side });
       occ.add(x, y, 1.5);
     }
-    paintScenery(ctx, t, { x0: x0 + 4, y0: y0 + 4, w: w - 8, h: h - 8 }, style, field, occ);
+    if (city) paintStreetProps(ctx, t, { x0, y0, w, h }, city, field, occ);
+    else paintScenery(ctx, t, { x0: x0 + 4, y0: y0 + 4, w: w - 8, h: h - 8 }, style, field, occ);
 
     // --- wall shadows on the verge (walls are ~1 m tall) -------------------------------
     ctx.save();
@@ -357,11 +366,11 @@ export class TrackLayer {
     this.loopPath(ctx, 1, 0);
     ctx.clip("evenodd");
     // Texture: large tonal variation, then fine aggregate.
-    ctx.fillStyle = pixelPattern(ctx, blotchTile(512, 21, 30, 0.28), PX_PER_M, 1);
+    ctx.fillStyle = pixelPattern(ctx, blotchTile(512, 21, 30, 0.28), this.scale, 1);
     ctx.fillRect(x0, y0, w, h);
-    ctx.fillStyle = pixelPattern(ctx, blotchTile(512, 22, 14, 0.04, true), PX_PER_M, 1);
+    ctx.fillStyle = pixelPattern(ctx, blotchTile(512, 22, 14, 0.04, true), this.scale, 1);
     ctx.fillRect(x0, y0, w, h);
-    ctx.fillStyle = pixelPattern(ctx, grainTile(256, 5, 0.16, 0.18), PX_PER_M);
+    ctx.fillStyle = pixelPattern(ctx, grainTile(256, 5, 0.16, 0.18), this.scale);
     ctx.fillRect(x0, y0, w, h);
 
     // Repair patches: slightly darker rectangles laid along the road.
@@ -531,7 +540,8 @@ export class TrackLayer {
       const i = mod(Math.round(30 / t.step), N);
       ctx.save();
       ctx.translate(t.px[i], t.py[i]);
-      ctx.rotate(Math.atan2(t.ty[i], t.tx[i]));
+      // Painted to read along the road, never upside down on screen.
+      ctx.rotate(Math.atan2(t.ty[i], t.tx[i]) + (t.tx[i] < -0.2 ? Math.PI : 0));
       ctx.font = `italic 900 ${Math.min(3.4, t.hw[i] * 0.4)}px 'Segoe UI', system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";

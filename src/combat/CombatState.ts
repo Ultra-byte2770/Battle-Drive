@@ -85,7 +85,8 @@ export class CombatState {
   hitFlash = 0;
 
   constructor(
-    readonly maxHealth: number,
+    /** Not readonly: Street Race bosses come with twice the usual health. */
+    public maxHealth: number,
     readonly maxEnergy: number,
     weapons: [WeaponDef, WeaponDef],
     equipment: EquipmentDef | null,

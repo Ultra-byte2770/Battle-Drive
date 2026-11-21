@@ -39,7 +39,7 @@ with sync_playwright() as p:
         step(f"lesson {les} start", lambda les=les: pg.click(f'[data-lesson="{les}"]'), "race")
         pg.evaluate("battleDrive.go('tutorial')")
     pg.evaluate("battleDrive.go('main')"); pg.click('[data-go="freePlay"]')
-    for mode in ["battleRace","race","battle","timeTrial"]:
+    for mode in ["battleRace","race","battle","elimination","street","timeTrial"]:
         for field in (["mixed"] if mode == "timeTrial" else ["mixed","mirror","rivals"]):
             def go(mode=mode, field=field):
                 pg.click(f'#mode-options [data-v="{mode}"]')

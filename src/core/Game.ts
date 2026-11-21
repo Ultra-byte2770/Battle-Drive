@@ -1,3 +1,5 @@
+import { newCitySeed, streetTrackId } from "../track/City.js";
+import { Music, MusicTrack } from "../audio/Music.js";
 import { Audio } from "../audio/Audio.js";
 import { EVENTS, getEvent } from "../data/campaign.js";
 import { getCar } from "../data/cars.js";
@@ -34,6 +36,12 @@ export class Game {
   readonly camera = new Camera();
   readonly hud = new Hud();
   readonly audio = new Audio();
+  /** The Secret soundtrack (and the boss theme). */
+  readonly music = new Music();
+  /** ??? arrived in this race: its theme plays whether or not the soundtrack is unlocked. */
+  private bossMusic = false;
+  /** ??? was beaten by the player for the first time in this race. */
+  private unlockedThisRace = false;
   readonly menu: Menu;
   readonly garage: Garage;
   readonly progress: Progress;
@@ -135,6 +143,7 @@ export class Game {
     const o = this.progress.data.options;
     this.input.setBindings(o.bindings);
     this.audio.setVolumes(o.volume, o.engineVolume);
+    this.music.volume = o.musicVolume * o.volume;
     this.renderer.shakeEnabled = o.shake;
     this.renderer.effectsQuality = o.effects === "reduced" ? "reduced" : "full";
     this.renderer.minimapEnabled = o.minimap;
@@ -143,6 +152,25 @@ export class Game {
     document.getElementById("hud-keys")!.innerHTML = keyHints(this.input.bindings, true);
     document.getElementById("main-keys")!.textContent = keyHints(this.input.bindings, false);
     document.getElementById("prep-keys")!.textContent = keyHints(this.input.bindings, false);
+  }
+
+  /**
+   * Which music should be playing. The Secret soundtrack (once unlocked and switched on): Prelude
+   * in the menus, Action in races from the end of the countdown. ??? brings Action with it
+   * whatever the setting; if Action is already playing it simply carries on. Paused races muffle it.
+   */
+  private updateMusic(dt: number): void {
+    const o = this.progress.data.options;
+    const secret = this.progress.secretUnlocked && o.secretMusic;
+    const race = this.race;
+    const inRace = !!race && (this.screen === "race" || this.screen === "paused" || (this.screen === "settings" && this.settingsBack === "paused"));
+    let want: MusicTrack | null = null;
+    if (inRace) {
+      if (this.bossMusic || (secret && race!.state !== "countdown")) want = "action";
+    } else if (secret) want = "prelude";
+    this.music.play(want);
+    this.music.setMuffled(inRace && this.screen !== "race");
+    this.music.update(dt);
   }
 
   private autoPause(): void {
@@ -245,6 +273,8 @@ export class Game {
   // ================================================================= starting races
   startRace(setup: RaceSetup): void {
     this.lastSetup = setup;
+    this.bossMusic = false;
+    this.unlockedThisRace = false;
     this.lesson = null;
     this.hud.hideLesson();
     this.hud.goal = null;
@@ -272,6 +302,18 @@ export class Game {
       if (e.targetLap !== undefined) this.hud.goal = { label: "TARGET", text: formatTime(e.targetLap) };
     } else {
       config = { ...freePlayConfig(setup, pr.loadoutFor(setup.carId), upgrades), autopilot: this.autopilot };
+      if (setup.mode === "street") {
+        // A new city from the menu; Race Again keeps the same streets. ??? is rolled every time.
+        if (setup.citySeed === undefined) setup.citySeed = newCitySeed();
+        config.trackId = streetTrackId(setup.citySeed);
+        const d = setup.difficulty;
+        config.street = {
+          police: { rookie: 2, standard: 3, expert: 4, master: 4 }[d] ?? 3,
+          policeLevel: { rookie: 1, standard: 2, expert: 3, master: 4 }[d] ?? 2,
+          boss: pr.rollBoss(),
+          bossAt: 0.3 + Math.random() * 0.3,
+        };
+      }
       if (setup.mode === "timeTrial") {
         const rec = pr.data.records[setup.trackId];
         this.hud.goal = { label: "RECORD", text: rec ? `${formatTime(rec.lap)} ${getCar(rec.car).name}` : "none yet" };
@@ -372,6 +414,31 @@ export class Game {
         this.renderer.addShake(5);
       } else this.hud.feed(who ? `${who} disabled ${victim}` : `${victim} crashed out`);
     }
+    // Street Race: police and ??? arriving, units taken off the road, the boss beaten.
+    for (const v of ev.spawns) {
+      if (v.boss) {
+        this.bossMusic = true;
+        this.hud.flash("WARNING  ·  ???  HAS ENTERED THE RACE", 3.2, "bad");
+        this.renderer.addBossArrival(v);
+        this.renderer.addShake(6);
+      } else if (v.police) {
+        this.hud.flash(`POLICE  ·  ${v.driverName.toUpperCase()} IS IN PURSUIT`, 2, "bad");
+      }
+    }
+    for (const v of ev.retired) {
+      this.renderer.addElimination(v);
+      if (v.police) this.hud.feed(`${v.driverName} is off the road`);
+    }
+    if (ev.bossDefeated) {
+      if (ev.bossDefeated.byPlayer) {
+        const first = this.autopilot ? false : this.progress.defeatBoss();
+        if (first) this.unlockedThisRace = true;
+        this.hud.flash(first ? "???  DEFEATED  ·  EXTREME WHEELIE UNLOCKED" : "???  DEFEATED", 4, "good");
+      } else {
+        const by = ev.bossDefeated.by;
+        this.hud.flash(`???  WAS TAKEN DOWN${by ? ` BY ${by.driverName.toUpperCase()}` : ""}`, 3, undefined);
+      }
+    }
     for (const e of ev.eliminations) {
       this.renderer.addElimination(e.vehicle);
       const who = e.vehicle.isPlayer ? "YOU" : e.vehicle.driverName.toUpperCase();
@@ -394,7 +461,7 @@ export class Game {
     for (const l of ev.lapsCompleted) {
       if (l.vehicle.isPlayer && !l.vehicle.finished) {
         const best = l.time === l.vehicle.bestLapTime && l.vehicle.lapTimes.length > 1;
-        const fastest = race.fastestLap?.vehicle === l.vehicle && race.fastestLap.time === l.time && race.time > 1 && race.vehicles.length > 1;
+        const fastest = race.fastestLap?.vehicle === l.vehicle && race.fastestLap.time === l.time && race.time > 1 && race.racers.length > 1;
         const finalLap = race.mode !== "elimination" && l.lap === race.config.laps - 1;
         const note = fastest ? "  ·  FASTEST LAP" : best ? "  ·  PERSONAL BEST" : "";
         this.hud.flash(`${finalLap ? "FINAL LAP  ·  " : ""}LAP ${l.lap}  ${formatTime(l.time)}${note}`, 2.6);
@@ -441,8 +508,12 @@ export class Game {
         pr.addCredits(reward.total);
         const st = pr.data.stats;
         st.races++;
-        if (me.place === 1 && race.vehicles.length > 1) st.wins++;
+        if (me.place === 1 && race.racers.length > 1) st.wins++;
+        if (race.mode === "street") pr.recordStreet(race.boss !== null);
         st.takedowns += me.combat.takedowns;
+        if (race.mode === "street" && this.unlockedThisRace) {
+          extra.outcome = { ok: true, html: "<b>??? DEFEATED</b> · Extreme Wheelie unlocked (Relic: fits every item) · the <b>Secret</b> soundtrack can now be turned on in Settings" };
+        }
         if (race.mode === "timeTrial" && pr.recordLap(race.track.def.id, me.bestLapTime, me.def.id)) {
           extra.outcome = { ok: true, html: `<b>NEW TRACK RECORD</b> · ${race.track.def.name} ${formatTime(me.bestLapTime)} in the ${me.def.name}` };
         }
@@ -483,6 +554,7 @@ export class Game {
       else if (this.screen === "garage") this.go(this.garageBack);
     }
     this.audio.frame(race, this.screen === "race" || this.screen === "results");
+    this.updateMusic(frameDt);
     if (!race || this.screen === "settings") return;
 
     if (this.screen === "race" || this.screen === "paused" || this.screen === "results") {

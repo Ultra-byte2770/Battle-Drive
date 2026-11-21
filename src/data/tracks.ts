@@ -1,6 +1,8 @@
 /** Data-driven track definitions. Control points form a closed loop; the
  *  loader fits a smooth closed spline through them and rescales the result
  *  so the centreline is exactly `length` metres long. */
+import { generateCity, isStreetTrack } from "../track/City.js";
+import type { CityLayout } from "../track/City.js";
 
 export interface TrackPoint {
   x: number;
@@ -36,6 +38,8 @@ export interface TrackDef {
   /** Solid obstacles that block line of sight / projectiles (used from Milestone 3 on). */
   obstacles: { x: number; y: number; r: number }[];
   theme: { ground: string; grid: string; asphalt: string; left: string; right: string; glow: string };
+  /** Street Race cities: the street grid the route was cut from (drives the scenery). */
+  city?: CityLayout;
 }
 
 const W = 7.5; // default half-width
@@ -201,6 +205,7 @@ export const APEX_CIRCUIT: TrackDef = {
 
 export const TRACKS: TrackDef[] = [NEON_CIRCUIT, VELOCITY_RUN, SWITCHBACK, IRONWORKS, APEX_CIRCUIT];
 export const getTrack = (id: string): TrackDef => {
+  if (isStreetTrack(id)) return generateCity(Number(id.slice(id.indexOf(":") + 1))).def;
   const t = TRACKS.find((t) => t.id === id);
   if (!t) throw new Error(`Unknown track: ${id}`);
   return t;

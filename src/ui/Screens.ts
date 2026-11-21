@@ -11,7 +11,7 @@ import { escapeHtml } from "./html.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-const MODE_LABEL: Record<string, string> = { battleRace: "Battle Race", race: "Race", battle: "Battle", timeTrial: "Time Trial", elimination: "Elimination" };
+const MODE_LABEL: Record<string, string> = { battleRace: "Battle Race", race: "Race", battle: "Battle", timeTrial: "Time Trial", elimination: "Elimination", street: "Street Race" };
 
 export function eventGoal(e: EventDef): string {
   if (e.targetLap !== undefined) return `Lap in ${formatTime(e.targetLap)} or better`;
@@ -153,6 +153,7 @@ export class SettingsScreen {
       const o = this.progress.data.options;
       if (t.id === "opt-volume") o.volume = Number(t.value) / 100;
       else if (t.id === "opt-engine") o.engineVolume = Number(t.value) / 100;
+      else if (t.id === "opt-music") o.musicVolume = Number(t.value) / 100;
       else return;
       this.save();
       this.render(false);
@@ -169,6 +170,14 @@ export class SettingsScreen {
       this.save();
     });
     root.addEventListener("click", (e) => {
+      const secret = (e.target as HTMLElement).closest<HTMLElement>("#opt-secret");
+      if (secret) {
+        if (!this.progress.secretUnlocked) return;
+        this.progress.data.options.secretMusic = !this.progress.data.options.secretMusic;
+        this.save();
+        this.render();
+        return;
+      }
       const b = (e.target as HTMLElement).closest<HTMLElement>("[data-bind],[data-reset-binds],[data-clear-bind]");
       if (!b) return;
       if (b.dataset.resetBinds !== undefined) {
@@ -216,6 +225,7 @@ export class SettingsScreen {
     if (!full) {
       $("opt-volume-v").textContent = Math.round(o.volume * 100) + "%";
       $("opt-engine-v").textContent = Math.round(o.engineVolume * 100) + "%";
+      $("opt-music-v").textContent = Math.round(o.musicVolume * 100) + "%";
       return;
     }
     const rows = ACTION_LABELS.map(({ action, label }) => {
@@ -230,7 +240,12 @@ export class SettingsScreen {
     $("settings-body").innerHTML =
       `<section><h3>Audio</h3>` +
       `<label class="opt">Master volume <input id="opt-volume" type="range" min="0" max="100" value="${Math.round(o.volume * 100)}"><b id="opt-volume-v">${Math.round(o.volume * 100)}%</b></label>` +
-      `<label class="opt">Engine volume <input id="opt-engine" type="range" min="0" max="100" value="${Math.round(o.engineVolume * 100)}"><b id="opt-engine-v">${Math.round(o.engineVolume * 100)}%</b></label></section>` +
+      `<label class="opt">Engine volume <input id="opt-engine" type="range" min="0" max="100" value="${Math.round(o.engineVolume * 100)}"><b id="opt-engine-v">${Math.round(o.engineVolume * 100)}%</b></label>` +
+      `<label class="opt">Music volume <input id="opt-music" type="range" min="0" max="100" value="${Math.round(o.musicVolume * 100)}"><b id="opt-music-v">${Math.round(o.musicVolume * 100)}%</b></label>` +
+      (this.progress.secretUnlocked
+        ? `<div class="opt secret-row"><button id="opt-secret" class="mini secret${o.secretMusic ? " on" : ""}" aria-pressed="${o.secretMusic}">Secret</button><span class="hint">${o.secretMusic ? "On" : "Off"}</span></div>`
+        : `<div class="opt secret-row"><button id="opt-secret" class="mini secret locked" disabled>Secret</button><span class="hint">Locked: defeat ??? in a Street Race</span></div>`) +
+      `</section>` +
       `<section><h3>Display</h3>` +
       `<label class="opt">Starting camera <select id="opt-camera"><option value="follow"${o.camera === "follow" ? " selected" : ""}>Following</option><option value="full"${o.camera === "full" ? " selected" : ""}>Full track</option></select></label>` +
       `<label class="opt"><input id="opt-minimap" type="checkbox"${o.minimap ? " checked" : ""}> Minimap in the following camera</label>` +

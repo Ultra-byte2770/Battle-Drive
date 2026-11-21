@@ -848,6 +848,7 @@ export class CombatSystem {
    */
   attack(victim: Vehicle, amount: number, attacker: Vehicle | null, opts: AttackOptions = {}): number {
     if (!this.enabled || victim.isDecoy || !isVulnerable(victim)) return 0; // holograms, disabled / protected / finished cars are unaffected
+    if (attacker?.police && victim.police) return 0; // no friendly fire between police units
     const c = victim.combat;
     if (!opts.impact) {
       c.sinceCombat = 0; // even a fully absorbed attack keeps the victim "in combat"
@@ -913,12 +914,13 @@ export class CombatSystem {
       if (over <= 0) continue;
       // The lighter car takes more of the punishment.
       const total = h.a.stats.mass + h.b.stats.mass;
-      this.attack(h.a, over * COMBAT.carImpactDamage * (h.b.stats.mass / total) * 2, h.b, { impact: true });
-      this.attack(h.b, over * COMBAT.carImpactDamage * (h.a.stats.mass / total) * 2, h.a, { impact: true });
+      // Armoured cars (the Heatshield) take only part of the impact damage.
+      this.attack(h.a, over * COMBAT.carImpactDamage * (h.b.stats.mass / total) * 2 * (h.a.def.impactTaken ?? 1), h.b, { impact: true });
+      this.attack(h.b, over * COMBAT.carImpactDamage * (h.a.stats.mass / total) * 2 * (h.b.def.impactTaken ?? 1), h.a, { impact: true });
     }
     for (const h of wallHits) {
       const over = h.impact - COMBAT.wallImpactThreshold;
-      if (over > 0) this.attack(h.vehicle, over * COMBAT.wallImpactDamage, null, { impact: true });
+      if (over > 0) this.attack(h.vehicle, over * COMBAT.wallImpactDamage * (h.vehicle.def.impactTaken ?? 1), null, { impact: true });
     }
   }
 

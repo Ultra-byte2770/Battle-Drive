@@ -5,7 +5,7 @@ import { Vehicle } from "../vehicle/Vehicle.js";
 import { Assets } from "./Assets.js";
 import { Effects, PK } from "./Effects.js";
 import { Camera } from "./Camera.js";
-import { PX_PER_M, TrackLayer } from "./TrackRenderer.js";
+import { TrackLayer } from "./TrackRenderer.js";
 
 interface Pulse {
   x: number;
@@ -208,6 +208,20 @@ export class Renderer {
     }
   }
 
+  /** Police light bars alternate red and blue. */
+  private policeColor(): string {
+    return Math.floor(this.clock * 6) % 2 ? "#ff3340" : "#3a7bff";
+  }
+
+  /** ??? arrives: a burst of fire and a shockwave where it appears. */
+  addBossArrival(v: Vehicle): void {
+    this.fx.ring(v.x, v.y, 1, 22, 0.8, "#ff5014", 0.5, 0.9);
+    this.fx.ring(v.x, v.y, 0.5, 14, 1, "#ffb02a", 0.25, 0.7);
+    this.fx.fire(v.x, v.y, 24, 2.2, 0.9, 7);
+    this.fx.flash(v.x, v.y, 10, "#ff7a2a", 0.3, 0.9);
+    this.fx.lightning(v.x, v.y, 7, "#ffb02a", 0.6, 8);
+  }
+
   /** Out of an Elimination race: the car blows apart and is gone. */
   addElimination(v: Vehicle): void {
     this.fx.explosion(v.x, v.y, 8, v.level, true);
@@ -377,10 +391,10 @@ export class Renderer {
     if (this.layer) {
       const l = this.layer;
       // Zoomed out, the half-resolution copy looks the same and costs a quarter as much.
-      const useHalf = z * this.dpr < PX_PER_M * 0.75;
+      const useHalf = z * this.dpr < l.scale * 0.75;
       // Bilinear filtering is plenty for the background and several times cheaper than "high".
       ctx.imageSmoothingQuality = "low";
-      this.blitPart(ctx, useHalf ? l.half : l.canvas, useHalf ? PX_PER_M / 2 : PX_PER_M, l.originX, l.originY, l.width, l.height, view);
+      this.blitPart(ctx, useHalf ? l.half : l.canvas, useHalf ? l.scale / 2 : l.scale, l.originX, l.originY, l.width, l.height, view);
       ctx.imageSmoothingQuality = "high";
     }
 
@@ -396,7 +410,7 @@ export class Renderer {
       if (level === 1 && this.layer && bridge) {
         const r = this.layer.overlayRect;
         ctx.imageSmoothingQuality = "low";
-        this.blitPart(ctx, bridge, PX_PER_M, r.x, r.y, r.w, r.h, view);
+        this.blitPart(ctx, bridge, this.layer.scale, r.x, r.y, r.w, r.h, view);
         ctx.imageSmoothingQuality = "high";
       }
       this.fx.drawDecals(ctx, level);
@@ -546,7 +560,7 @@ export class Renderer {
 
   /** Headlight beams on the road ahead of each car, and red tail lights (brighter under braking). */
   private drawLights(ctx: CanvasRenderingContext2D, race: Race, alpha: number, level: number): void {
-    if (this.fx.density < 0.5) return;
+    const lite = this.fx.density < 0.5; // reduced effects: no headlight beams (police strobes stay)
     if (!this.headlight) {
       const c = document.createElement("canvas");
       c.width = 128;
@@ -576,13 +590,37 @@ export class Renderer {
       ctx.translate(p.x, p.y);
       ctx.rotate(p.h);
       ctx.globalAlpha = 0.2 * dim;
-      ctx.drawImage(this.headlight, len * 0.42, -3.2, 10, 6.4);
+      if (!lite) ctx.drawImage(this.headlight, len * 0.42, -3.2, 10, 6.4);
       const st = this.carFx.get(car);
       const braking = st ? st.prevSpeed - car.speed > 0.15 : false;
       ctx.globalAlpha = (braking ? 0.9 : 0.45) * dim;
       const tail = this.fx.glow("#ff2a3a");
       const tr = braking ? 1.1 : 0.7;
       for (const side of [-0.45, 0.45]) ctx.drawImage(tail, -len * 0.5 - tr, side * car.halfWidth * 1.6 - tr, tr * 2, tr * 2);
+      if (car.police && !car.intangible) {
+        // Light bar: red and blue strobes on the roof, washing the road around the car.
+        const phase = Math.floor(this.clock * 8) % 4;
+        const red = phase === 0 || phase === 2, blue = phase === 1 || phase === 3;
+        ctx.globalAlpha = 0.9;
+        const r1 = 1.4, rr = 6.5;
+        if (red) {
+          ctx.drawImage(this.fx.glow("#ff2a3a"), len * 0.02 - r1, -0.6 - r1, r1 * 2, r1 * 2);
+          ctx.globalAlpha = 0.28;
+          ctx.drawImage(this.fx.glow("#ff2a3a"), -rr, -rr - 1.5, rr * 2, rr * 2);
+        }
+        if (blue) {
+          ctx.globalAlpha = 0.9;
+          ctx.drawImage(this.fx.glow("#3a7bff"), len * 0.02 - r1, 0.6 - r1, r1 * 2, r1 * 2);
+          ctx.globalAlpha = 0.3;
+          ctx.drawImage(this.fx.glow("#3a7bff"), -rr, -rr + 1.5, rr * 2, rr * 2);
+        }
+      }
+      if (car.boss && !car.intangible) {
+        // ???: a hot glow that pulses.
+        ctx.globalAlpha = 0.25 + 0.12 * Math.sin(this.clock * 7);
+        const r = 7;
+        ctx.drawImage(this.fx.glow("#ff5014"), -r, -r, r * 2, r * 2);
+      }
       ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -673,10 +711,15 @@ export class Renderer {
       const p = this.carPos(car, alpha);
       const x = x0 + p.x * mm.scale + mm.ox, y = y0 + p.y * mm.scale + mm.oy;
       ctx.globalAlpha = car.intangible ? 0.45 : 1;
-      ctx.fillStyle = car.def.color;
+      ctx.fillStyle = car.police ? this.policeColor() : car.boss ? "#ff3a2a" : car.def.color;
       ctx.beginPath();
-      ctx.arc(x, y, car.isPlayer ? 4.5 : 3.2, 0, Math.PI * 2);
+      ctx.arc(x, y, car.isPlayer ? 4.5 : car.boss ? 4.5 : 3.2, 0, Math.PI * 2);
       ctx.fill();
+      if (car.boss) {
+        ctx.strokeStyle = "#ffb02a";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
       if (car.isPlayer) {
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 1.5;
@@ -993,24 +1036,24 @@ export class Renderer {
         ctx.globalAlpha = car.isPlayer ? 1 : 0.8;
         ctx.stroke();
         ctx.globalAlpha = 1;
-        const label = car.isPlayer || car.decoyOf?.isPlayer ? `P${car.place} YOU` : `P${car.place}`;
+        const label = car.police ? "POLICE" : car.boss ? "???" : car.isPlayer || car.decoyOf?.isPlayer ? `P${car.place} YOU` : `P${car.place}`;
         ctx.font = "italic 700 11px 'Segoe UI', system-ui, sans-serif";
         const tw = ctx.measureText(label).width + 10;
         const ly = sy - r - 11;
         ctx.fillStyle = "rgba(6,8,16,0.85)";
         roundRect(ctx, sx - tw / 2, ly - 8, tw, 16, 3);
         ctx.fill();
-        ctx.fillStyle = car.isPlayer ? "#ffffff" : car.def.color;
+        ctx.fillStyle = car.isPlayer ? "#ffffff" : car.boss ? "#ff3a2a" : car.police ? this.policeColor() : car.def.color;
         ctx.fillText(label, sx, ly + 0.5);
       } else if (!car.isPlayer && !car.decoyOf?.isPlayer) {
         const ly = sy - carPx * 0.62 - 10;
-        const label = `P${car.place}  ${car.driverName.toUpperCase()}`;
+        const label = car.police ? `POLICE  ${car.driverName.toUpperCase()}` : car.boss ? `P${car.place}  ???` : `P${car.place}  ${car.driverName.toUpperCase()}`;
         ctx.font = "italic 700 11px 'Segoe UI', system-ui, sans-serif";
         const tw = ctx.measureText(label).width + 12;
         ctx.fillStyle = "rgba(6,8,16,0.7)";
         roundRect(ctx, sx - tw / 2, ly - 8, tw, 16, 3);
         ctx.fill();
-        ctx.fillStyle = car.def.color;
+        ctx.fillStyle = car.boss ? "#ff3a2a" : car.police ? this.policeColor() : car.def.color;
         ctx.fillText(label, sx, ly + 0.5);
       }
     }

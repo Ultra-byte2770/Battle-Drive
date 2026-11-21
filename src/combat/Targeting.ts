@@ -46,6 +46,7 @@ export interface TargetGeometry {
  */
 export function isValidTarget(track: Track, shooter: Vehicle, target: Vehicle, weapon: TargetGeometry): boolean {
   if (target === shooter || target.level !== shooter.level || !isVulnerable(target)) return false;
+  if (shooter.police && target.police) return false; // police never target each other
   const dx = target.x - shooter.x, dy = target.y - shooter.y;
   const dist = Math.hypot(dx, dy);
   if (dist > weapon.range || dist < 0.5) return false;

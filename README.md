@@ -2,7 +2,7 @@
 
 Top-down 2D autonomous combat racing for the browser. Cars follow the circuit by themselves;
 you control a persistent throttle, your lane, two weapons and one piece of equipment.
-Version 1.3.0. History of every milestone: `CHANGELOG.md`.
+Version 1.4.0. History of every milestone: `CHANGELOG.md`.
 
 ## Play it
 
@@ -45,10 +45,14 @@ Every control can be rebound in Settings; on-screen key hints follow your bindin
   specified Level 1 statistics and are owned from the start. Four more are sold in the garage's
   Dealership: Valiant (Bastion) 2,400 cr, Nightglass (Parallax) 2,600 cr, Venomstrike (Vantage)
   2,800 cr and Infernova (Redline) 3,000 cr. Each fits its manufacturer's exclusive items.
+  Two independents, Whiteout 3,200 cr and Goldveil 3,400 cr, fit generic items only. The
+  Extreme Wheelie is a Relic: it can't be bought, fits every item from any maker, and is
+  unlocked by beating ??? in a Street Race.
 - **Five tracks:** Neon Circuit 650 m, Velocity Run 900 m, Switchback 580 m, Ironworks 750 m
   (figure-eight with a real overpass), Apex Circuit 850 m.
 - **Modes:** Battle Race, Race, Battle (takedowns; the AI hunts rather than races), Elimination (last car across
-  the line each lap is out, and so is a car disabled three times; last car running wins), Time Trial (per-track records).
+  the line each lap is out, and so is a car disabled three times; last car running wins), Street Race (one run
+  through a procedurally generated city, with police and a possible boss), Time Trial (per-track records).
 - **Campaign:** four divisions of five events (one Elimination in each) with first-clear bonuses; six named rivals with
   their own cars, loadouts and personalities.
 - **Free Play:** track, mode, laps, AI difficulty (Rookie to Master), 1-5 opponents, field,
@@ -59,7 +63,7 @@ Every control can be rebound in Settings; on-screen key hints follow your bindin
 - **Garage:** shop with permanent ownership, five presets per car, six vehicle upgrade
   categories and item upgrades (Level 1-5), credits from races.
 - **Tutorial:** eight optional lessons that check you actually did each step.
-- **Settings:** volumes, starting camera, minimap, effects quality, camera shake, frame-rate readout, key bindings.
+- **Settings:** volumes (master, engine, music), the Secret soundtrack (unlocked in Street Race), starting camera, minimap, effects quality, camera shake, frame-rate readout, key bindings.
 - **Saving:** automatic in the browser, plus export / import.
 
 ## Tuning: numbers I chose, and how they were tested
