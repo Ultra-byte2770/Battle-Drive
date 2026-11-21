@@ -2,6 +2,19 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.4.3 — Every rival in a different car
+
+- Vector now drives the Infernova (was a Razorvolt, like Blitz), and Specter the Nightglass (was a
+  Quantumis, like Cipher). Their builds, personalities and bios are unchanged: both cars come from
+  the same makers, so their exclusive items still fit. The six named rivals now drive six
+  different cars, and a rival only shares a car with you when you pick that car.
+- **Campaign difficulty:** this touched 10 events, which were re-checked in simulation.
+  - Grand Final, Attrition and Combat Cup came out a little easier.
+  - Sudden Death came out much harder: 5 of 11 cars cleared it in simulation, down from 10, so
+    its goal is now 4th or better instead of 3rd (7 of 11 clear it).
+- **Tests:** new checks that no campaign event and no Free Play field (Other cars or Named
+  rivals, 1–5 opponents) puts two rivals in the same car.
+
 ## 1.4.2 — ??? changes
 
 - ??? now starts on the grid, behind everyone, whenever it is in a Street Race (it no longer turns

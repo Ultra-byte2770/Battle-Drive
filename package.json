@@ -1,6 +1,6 @@
 {
   "name": "battle-drive",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Battle Drive - top-down autonomous combat racing",
   "private": true,
   "type": "module",

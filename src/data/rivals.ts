@@ -46,8 +46,8 @@ export const RIVALS: RivalDef[] = [
   { id: "bulwark", name: "Bulwark", car: "aegisfall", personality: "defensive", loadout: { weapons: ["pulse-carbine", "emp-pulse"], equipment: "barrier-grid" }, bio: "Sits behind a Barrier Grid and grinds you down." },
   { id: "cipher", name: "Cipher", car: "quantumis", personality: "tactical", loadout: { weapons: ["railgun", "vulcan-cannon"], equipment: "holo-decoy" }, bio: "Lines up the Railgun and leaves a hologram for you to shoot at." },
   { id: "riot", name: "Riot", car: "vexridge", personality: "reckless", loadout: { weapons: ["flamethrower", "spike-strip"], equipment: "grappling-hook" }, bio: "Hooks on and burns everything, including its own energy." },
-  { id: "specter", name: "Specter", car: "quantumis", personality: "defensive", loadout: { weapons: ["vulcan-cannon", "gravity-well"], equipment: "phase-shield" }, bio: "Drags you into its Vulcan with a Gravity Well and is never quite there when you fire back." },
-  { id: "vector", name: "Vector", car: "razorvolt", personality: "tactical", loadout: { weapons: ["razor-darts", "vector-field"], equipment: "boost-core" }, bio: "Faster than you and more accurate the faster it goes." },
+  { id: "specter", name: "Specter", car: "nightglass", personality: "defensive", loadout: { weapons: ["vulcan-cannon", "gravity-well"], equipment: "phase-shield" }, bio: "Drags you into its Vulcan with a Gravity Well and is never quite there when you fire back." },
+  { id: "vector", name: "Vector", car: "infernova", personality: "tactical", loadout: { weapons: ["razor-darts", "vector-field"], equipment: "boost-core" }, bio: "Faster than you and more accurate the faster it goes." },
 ];
 
 export const getRival = (id: string): RivalDef => {

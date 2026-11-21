@@ -194,6 +194,31 @@ console.log("\nCampaign");
   }
 }
 
+console.log("\nNo two rivals share a car");
+{
+  check(new Set(RIVALS.map((r) => r.car)).size === RIVALS.length, `every named rival drives a different car (${RIVALS.map((r) => `${r.name}: ${getCar(r.car).name}`).join(", ")})`);
+  check(RIVALS.find((r) => r.id === "vector").car === "infernova" && RIVALS.find((r) => r.id === "specter").car === "nightglass", "Vector drives the Infernova, Specter the Nightglass");
+  const dupes = (race) => {
+    const cars = race.vehicles.filter((v) => !v.isPlayer && !v.police && !v.boss).map((v) => v.def.id);
+    return cars.length !== new Set(cars).size;
+  };
+  const badEvents = EVENTS.filter((e) => e.rivals.length && dupes(new Race(eventConfig(e, "aegisfall", STARTER, stockUpgrades()))));
+  check(badEvents.length === 0, `no campaign event puts two rivals in the same car${badEvents.length ? ` (${badEvents.map((e) => e.name).join(", ")})` : ""}`);
+  let freeBad = 0, sharedWithPlayer = false;
+  for (const carId of ["razorvolt", "infernova", "nightglass", "whiteout"]) {
+    for (const field of ["mixed", "rivals"]) {
+      for (const opponents of [1, 3, 5]) {
+        const c = { carId, trackId: "neon-circuit", mode: "battleRace", laps: 3, difficulty: "standard", opponents, field, personality: "mixed", rivalTech: "stock" };
+        const race = new Race(freePlayConfig(c, STARTER, stockUpgrades()));
+        if (dupes(race)) freeBad++;
+        if (race.vehicles.some((v) => !v.isPlayer && v.def.id === carId)) sharedWithPlayer = true;
+      }
+    }
+  }
+  check(freeBad === 0, "Free Play: no two opponents share a car (Other cars and Named rivals fields, 1–5 opponents)");
+  check(sharedWithPlayer, "a named rival may still drive the same car as the player");
+}
+
 console.log("\nTutorial lessons (driven by a scripted learner)");
 const PR = LESSONS[LESSONS.length - 1];
 check(LESSONS.length === 8 && LESSONS[6].id === "elimination" && PR.laps === 3 && PR.difficulty === "rookie" && PR.rivals.length === 3, "eight lessons: Elimination is seventh; the last is a three-lap practice Battle Race against three Rookie drivers");

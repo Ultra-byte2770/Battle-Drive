@@ -63,7 +63,7 @@ export const EVENTS: EventDef[] = [
   { id: "x1", division: "championship", name: "Opening Round", blurb: "Back to Neon Circuit, against masters.", track: "neon-circuit", mode: "battleRace", laps: 5, difficulty: "master", rivals: ["blitz", "bulwark", "cipher"], tier: 3, clearPlace: 3, firstClear: 175 },
   { id: "x2", division: "championship", name: "Speed Trap", blurb: "Velocity Run with fully upgraded rivals.", track: "velocity-run", mode: "battleRace", laps: 5, difficulty: "master", rivals: ["vector", "specter", "riot"], tier: 3, clearPlace: 3, firstClear: 175 },
   { id: "x3", division: "championship", name: "Iron Crown", blurb: "Ironworks, masters, everything they have.", track: "ironworks", mode: "battleRace", laps: 5, difficulty: "master", rivals: ["cipher", "riot", "bulwark"], tier: 4, clearPlace: 3, firstClear: 175 },
-  { id: "x5", division: "championship", name: "Sudden Death", blurb: "Elimination over the Ironworks overpass. Two strikes and you are out.", track: "ironworks", mode: "elimination", laps: 5, difficulty: "master", rivals: ["cipher", "riot", "bulwark", "specter", "vector"], tier: 4, clearPlace: 3, strikes: 2, firstClear: 200 },
+  { id: "x5", division: "championship", name: "Sudden Death", blurb: "Elimination over the Ironworks overpass. Two strikes and you are out.", track: "ironworks", mode: "elimination", laps: 5, difficulty: "master", rivals: ["cipher", "riot", "bulwark", "specter", "vector"], tier: 4, clearPlace: 4, strikes: 2, firstClear: 200 },
   { id: "x4", division: "championship", name: "Grand Final", blurb: "Seven laps of Apex Circuit for the title.", track: "apex-circuit", mode: "battleRace", laps: 7, difficulty: "master", rivals: ["vector", "specter", "blitz"], tier: 4, clearPlace: 3, firstClear: 200 },
 ];
 
