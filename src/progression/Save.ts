@@ -1,9 +1,9 @@
 import { clearsEvent, DIVISIONS, EVENTS, eventsIn, getEvent } from "../data/campaign.js";
-import { CARS, getCar } from "../data/cars.js";
+import { CARS, getCar, STARTER_CAR_IDS } from "../data/cars.js";
 import { TRACKS } from "../data/tracks.js";
 import { isCompatible, Loadout } from "../data/equipment.js";
 import {
-  ALL_ITEMS, CAR_UPGRADES, carUpgradePrice, CarUpgrades, getItem, isWeapon, itemUpgradePrice, MAX_LEVEL, PRICES, STARTER_ITEMS, STARTING_CREDITS, stockUpgrades, UpgradeCategory,
+  ALL_ITEMS, CAR_PRICES, CAR_UPGRADES, carUpgradePrice, CarUpgrades, getItem, isWeapon, itemUpgradePrice, MAX_LEVEL, PRICES, STARTER_ITEMS, STARTING_CREDITS, stockUpgrades, UpgradeCategory,
 } from "./Economy.js";
 
 export const SAVE_VERSION = 1;
@@ -65,6 +65,8 @@ export interface SaveData {
   /** Upgrade level per owned item (1..5). Applies wherever the item is installed. */
   itemLevels: Record<string, number>;
   cars: Record<string, CarSave>;
+  /** Vehicles the player owns (the starter four plus any bought). Saves from before 1.2 have none listed: they get the starter four. */
+  ownedCars: string[];
   selectedCar: string;
   settings: RaceSettings;
   stats: { races: number; wins: number; takedowns: number; creditsEarned: number };
@@ -98,6 +100,7 @@ export function newSave(): SaveData {
     owned: [...STARTER_ITEMS],
     itemLevels,
     cars,
+    ownedCars: [...STARTER_CAR_IDS],
     selectedCar: CARS[0].id,
     settings: { laps: 5, difficulty: "standard", mode: "battleRace", field: "mixed", rivalTech: "stock", track: "neon-circuit", opponents: 3, rivalGear: "manufacturer", personality: "tactical" },
     stats: { races: 0, wins: 0, takedowns: 0, creditsEarned: 0 },
@@ -144,7 +147,9 @@ export function sanitizeSave(raw: unknown): SaveData {
     }
     cs.activePreset = Math.min(PRESETS_PER_CAR - 1, Math.max(0, Math.floor(Number(rc.activePreset)) || 0));
   }
-  if (typeof r.selectedCar === "string" && s.cars[r.selectedCar]) s.selectedCar = r.selectedCar;
+  const knownCars = new Set(CARS.map((c) => c.id));
+  if (Array.isArray(r.ownedCars)) s.ownedCars = [...new Set([...STARTER_CAR_IDS, ...r.ownedCars.filter((id) => typeof id === "string" && knownCars.has(id))])];
+  if (typeof r.selectedCar === "string" && s.ownedCars.includes(r.selectedCar)) s.selectedCar = r.selectedCar;
   if (r.settings && typeof r.settings === "object") {
     // Only accept values the menus can actually offer; anything else keeps its default.
     const rs = r.settings as Partial<RaceSettings>, d = s.settings;
@@ -235,6 +240,9 @@ export class Progress {
   owns(id: string): boolean {
     return this.data.owned.includes(id);
   }
+  ownsCar(carId: string): boolean {
+    return this.data.ownedCars.includes(carId);
+  }
   itemLevel(id: string): number {
     return this.data.itemLevels[id] ?? 1;
   }
@@ -267,6 +275,20 @@ export class Progress {
     return null;
   }
 
+  /** Buy a vehicle. It is selected straight away. Returns an error message, or null on success. */
+  buyCar(carId: string): string | null {
+    const def = getCar(carId);
+    if (this.ownsCar(carId)) return `${def.name} is already in your garage`;
+    const price = CAR_PRICES[carId];
+    if (price === undefined) return `${def.name} is not for sale`;
+    if (this.data.credits < price) return `Not enough credits (${price.toLocaleString("en-US")} needed)`;
+    this.data.credits -= price;
+    this.data.ownedCars.push(carId);
+    this.data.selectedCar = carId;
+    this.persist();
+    return null;
+  }
+
   // ---- upgrades
   upgradeItem(id: string): string | null {
     const item = getItem(id);
@@ -282,6 +304,7 @@ export class Progress {
   }
 
   upgradeCar(carId: string, category: UpgradeCategory): string | null {
+    if (!this.ownsCar(carId)) return `Buy the ${getCar(carId).name} first`;
     const up = this.car(carId).upgrades;
     const level = up[category];
     if (level >= MAX_LEVEL) return `Already Level ${MAX_LEVEL}`;
@@ -295,7 +318,7 @@ export class Progress {
 
   // ---- presets
   selectCar(carId: string): void {
-    if (!this.data.cars[carId]) return;
+    if (!this.data.cars[carId] || !this.ownsCar(carId)) return;
     this.data.selectedCar = carId;
     this.persist();
   }

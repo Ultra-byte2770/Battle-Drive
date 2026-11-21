@@ -82,7 +82,7 @@ export class Game {
         onResume: () => this.setPaused(false),
         onRestart: () => this.lastSetup && this.startRace(this.lastSetup),
         onQuit: () => this.leaveRace(),
-        onGarage: () => this.toGarage(),
+        onGarage: (carId?: string) => this.toGarage(carId),
         onBack: () => this.go(this.prepBack),
         onNext: () => this.next(),
         onPauseSettings: () => this.toSettings("paused"),
@@ -178,7 +178,8 @@ export class Game {
     this.go("menu");
   }
 
-  private toGarage(): void {
+  private toGarage(showCar?: string): void {
+    if (showCar) this.garage.showCar(showCar);
     this.garageBack = this.screen === "results" ? this.leaveTarget() : this.screen === "menu" ? "menu" : "main";
     this.go("garage");
   }

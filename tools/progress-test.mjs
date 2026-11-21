@@ -7,7 +7,8 @@ import { ALL_ITEMS, PRICES, CAR_UPGRADES, CAR_UPGRADE_PRICES, itemUpgradePrice, 
 import { computeReward } from "../dist/js/progression/Rewards.js";
 import { Race } from "../dist/js/race/Race.js";
 import { Vehicle } from "../dist/js/vehicle/Vehicle.js";
-import { CARS, getCar } from "../dist/js/data/cars.js";
+import { CARS, getCar, STARTER_CAR_IDS } from "../dist/js/data/cars.js";
+import { CAR_PRICES } from "../dist/js/progression/Economy.js";
 import { getWeapon } from "../dist/js/data/weapons.js";
 import { getEquipment } from "../dist/js/data/equipment.js";
 import { SIM_DT } from "../dist/js/core/units.js";
@@ -21,7 +22,7 @@ const rich = (store = memory()) => { const p = new Progress(store); p.data.credi
 console.log("\nNew game");
 {
   const p = new Progress(memory());
-  check(p.data.credits === STARTING_CREDITS && CARS.every((c) => p.car(c.id)), `starts with ${STARTING_CREDITS} credits and all four vehicles unlocked`);
+  check(p.data.credits === STARTING_CREDITS && CARS.every((c) => p.car(c.id)), `starts with ${STARTING_CREDITS} credits; every vehicle has a save slot`);
   check(p.owns("pulse-carbine") && p.owns("precision-rifle") && p.owns("tractor-beam") && p.data.owned.length === 3, "starter items: Pulse Carbine, Precision Rifle, Tractor Beam");
   check(CARS.every((c) => p.car(c.id).presets.length === PRESETS_PER_CAR), "five presets per car");
   check(ALL_ITEMS.every((i) => typeof PRICES[i.id] === "number"), "every item has a price");
@@ -190,6 +191,38 @@ console.log("\nSaving, export and import");
   check(none.owns("scattergun"), "works without storage (progress kept in memory only)");
   p.reset();
   check(JSON.stringify(p.data) === JSON.stringify(newSave()), "reset returns to a new game");
+}
+
+console.log("\nVehicles for sale");
+{
+  const p = new Progress(memory());
+  check(STARTER_CAR_IDS.every((id) => p.ownsCar(id)) && p.data.ownedCars.length === 4, "the original four are owned from the start");
+  const forSale = CARS.filter((c) => !STARTER_CAR_IDS.includes(c.id));
+  check(forSale.length === 4 && forSale.every((c) => CAR_PRICES[c.id] > 0), "four new vehicles, each with a price");
+  check(STARTER_CAR_IDS.every((id) => CAR_PRICES[id] === undefined), "starter vehicles are not sold");
+  p.selectCar("infernova");
+  check(p.data.selectedCar !== "infernova", "a car not owned cannot be selected");
+  check(p.upgradeCar("infernova", "topSpeed") !== null && p.car("infernova").upgrades.topSpeed === 1, "a car not owned cannot be upgraded");
+  check(p.buyCar("infernova") !== null && !p.ownsCar("infernova") && p.data.credits === STARTING_CREDITS, "cannot buy without enough credits; nothing is charged");
+  p.data.credits = 10000;
+  check(p.buyCar("valiant") === null && p.ownsCar("valiant") && p.data.credits === 10000 - CAR_PRICES.valiant && p.data.selectedCar === "valiant", "buying charges the price and selects the car");
+  check(p.buyCar("valiant") !== null && p.data.credits === 10000 - CAR_PRICES.valiant, "a car is never sold twice");
+  check(p.buyCar("razorvolt") !== null, "starter cars cannot be bought");
+  const store = memory();
+  const q = new Progress(store); q.data.credits = 5000; q.buyCar("nightglass");
+  const r = new Progress(store);
+  check(r.ownsCar("nightglass") && r.data.selectedCar === "nightglass", "ownership survives a reload");
+  const old = JSON.parse(JSON.stringify(newSave())); delete old.ownedCars; old.selectedCar = "venomstrike";
+  const o = sanitizeSave(old);
+  check(o.ownedCars.length === 4 && o.selectedCar === CARS[0].id, "a save from before car sales gets the original four, and an unowned selection falls back");
+  const forged = JSON.parse(JSON.stringify(newSave())); forged.ownedCars = ["razorvolt", "no-such-car", 7];
+  check(sanitizeSave(forged).ownedCars.length === 4, "unknown car ids are dropped; the starter four are always kept");
+  // A bought car races with its manufacturer's exclusive items.
+  const v = new Progress(memory()); v.data.credits = 99999; v.buyCar("venomstrike"); v.buy("flamethrower");
+  check(v.install("venomstrike", 0, 0, "flamethrower") === null, "a Vantage exclusive fits the new Vantage car");
+  const race = new Race({ trackId: "neon-circuit", laps: 1, playerCarId: "venomstrike", playerLoadout: v.loadoutFor("venomstrike") });
+  for (let i = 0; i < 600; i++) race.step(SIM_DT, null);
+  check(race.player.def.id === "venomstrike" && race.vehicles.length === 4, "a new car can race (default field of three)");
 }
 
 console.log(failures === 0 ? "\nALL PROGRESSION CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);

@@ -110,7 +110,80 @@ export const CARS: CarDef[] = [
     hitbox: { length: 4.2, width: 2.05 },
     stats: { topSpeed: 155, acceleration: 33, braking: 64, handling: 4.2, stability: 75, mass: 1.0, health: 90, energy: 115 },
   },
+  // ---- Second wave: sold in the garage (see CAR_PRICES). Same four manufacturers, so they
+  // share each make's exclusive weapons and equipment.
+  {
+    id: "infernova",
+    name: "Infernova",
+    manufacturer: "redline",
+    manufacturerName: "Redline Dynamics",
+    tagline: "Blazing Velocity",
+    role: "Highest top speed of all, tougher than Razorvolt, but slow to pick up speed.",
+    color: "#ff7a2a",
+    accent: "#c8ccd4",
+    sprite: "assets/cars/infernova.png",
+    spriteFront: "down",
+    spriteAspect: 0.4883,
+    cardArt: "assets/ui/card-infernova.jpg",
+    visualLength: 5.0,
+    hitbox: { length: 4.4, width: 2.05 },
+    stats: { topSpeed: 176, acceleration: 33, braking: 60, handling: 3.5, stability: 78, mass: 1.05, health: 105, energy: 95 },
+  },
+  {
+    id: "valiant",
+    name: "Valiant",
+    manufacturer: "bastion",
+    manufacturerName: "Bastion Systems",
+    tagline: "Versatile Strike",
+    role: "A Bastion built to race: quicker than Aegisfall, still well armoured.",
+    color: "#33b6ff",
+    accent: "#e6ebf2",
+    sprite: "assets/cars/valiant.png",
+    spriteFront: "down",
+    spriteAspect: 0.5801,
+    cardArt: "assets/ui/card-valiant.jpg",
+    visualLength: 5.0,
+    hitbox: { length: 4.3, width: 2.2 },
+    stats: { topSpeed: 154, acceleration: 32, braking: 62, handling: 3.7, stability: 84, mass: 1.12, health: 106, energy: 100 },
+  },
+  {
+    id: "venomstrike",
+    name: "Venomstrike",
+    manufacturer: "vantage",
+    manufacturerName: "Vantage Industries",
+    tagline: "Pursuit Dominance",
+    role: "Fierce acceleration and sharp handling for running targets down; lightly armoured.",
+    color: "#e8ff3a",
+    accent: "#15181c",
+    sprite: "assets/cars/venomstrike.png",
+    spriteFront: "down",
+    spriteAspect: 0.4883,
+    cardArt: "assets/ui/card-venomstrike.jpg",
+    visualLength: 4.9,
+    hitbox: { length: 4.3, width: 2.0 },
+    stats: { topSpeed: 162, acceleration: 40, braking: 66, handling: 4.4, stability: 70, mass: 0.95, health: 92, energy: 100 },
+  },
+  {
+    id: "nightglass",
+    name: "Nightglass",
+    manufacturer: "parallax",
+    manufacturerName: "Parallax Labs",
+    tagline: "Tactical Vector Wagon",
+    role: "A heavy tactical wagon with the biggest energy reserve; built to keep equipment running.",
+    color: "#d04bff",
+    accent: "#22d6ff",
+    sprite: "assets/cars/nightglass.png",
+    spriteFront: "down",
+    spriteAspect: 0.502,
+    cardArt: "assets/ui/card-nightglass.jpg",
+    visualLength: 5.1,
+    hitbox: { length: 4.6, width: 2.2 },
+    stats: { topSpeed: 150, acceleration: 30, braking: 62, handling: 3.9, stability: 85, mass: 1.15, health: 112, energy: 135 },
+  },
 ];
+
+/** The original four: owned from the start. Every other car is bought in the garage. */
+export const STARTER_CAR_IDS = ["razorvolt", "aegisfall", "vexridge", "quantumis"];
 
 export const getCar = (id: string): CarDef => {
   const c = CARS.find((c) => c.id === id);
@@ -119,4 +192,4 @@ export const getCar = (id: string): CarDef => {
 };
 
 /** Upper bounds used to draw stat bars in menus. */
-export const STAT_BAR_MAX = { topSpeed: 190, acceleration: 50, braking: 80, handling: 5.5, stability: 110, mass: 1.5, health: 160, energy: 130 };
+export const STAT_BAR_MAX = { topSpeed: 190, acceleration: 50, braking: 80, handling: 5.5, stability: 110, mass: 1.5, health: 160, energy: 140 };

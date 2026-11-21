@@ -2,6 +2,35 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.2.0 — Four new cars for sale
+
+- **New vehicles:** Valiant, Nightglass, Venomstrike and Infernova. Each uses the supplied
+  top-down sprite on the track and the main render from its concept card as menu art. The
+  concept cards' weapon ideas are not used.
+
+  | Car | Maker | Price | Character |
+  |---|---|---|---|
+  | Valiant | Bastion | 2,400 cr | A Bastion built to race: quicker than Aegisfall, still well armoured |
+  | Nightglass | Parallax | 2,600 cr | Heavy tactical wagon with the biggest energy reserve (135) |
+  | Venomstrike | Vantage | 2,800 cr | Strong acceleration and sharp handling, lightly armoured |
+  | Infernova | Redline | 3,000 cr | Highest top speed (176), tougher than Razorvolt, slow to pick up speed |
+
+  Each fits its manufacturer's exclusive weapons and equipment and has its own upgrades and five
+  presets. The original four are still owned from the start, and their statistics are unchanged.
+- **Balance:** checked with eight-car AI fields over 40 races per mode. The new cars finish
+  inside the existing spread, and none dominates. Valiant was toned down after the first pass,
+  when it averaged 2.6th place in Battle Races.
+- **Garage:** the Vehicles tab has a Dealership section with prices and Buy buttons. Cars for
+  sale appear dimmed, with their price, in the garage's car list and on the race preparation
+  screen. Clicking one takes you to it in the Dealership. The race preparation screen shows your
+  cars first in one row, which scrolls sideways once there are more than four.
+- **Free Play:** "Other cars" fields alternate the original and new models, so the new cars
+  appear as opponents even before you buy them.
+- **Saves:** they now record which cars you own. Older saves keep working and get the original
+  four.
+- **Tests:** new progression checks cover buying, prices, refusals, reloads, older saves,
+  forged saves, and a new car racing with its maker's exclusive item.
+
 ## 1.1.0 — Visual update: tracks and attacks
 
 **Tracks**

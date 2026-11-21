@@ -2,7 +2,7 @@ import type { Difficulty } from "../ai/RacingAI.js";
 import { formatTime, ordinal } from "../core/math.js";
 import { CARS, getCar } from "../data/cars.js";
 import { MANUFACTURER_NAMES } from "../data/equipment.js";
-import { equipmentAtLevel, getItem, isWeapon, upgradedStats, weaponAtLevel } from "../progression/Economy.js";
+import { CAR_PRICES, equipmentAtLevel, getItem, isWeapon, upgradedStats, weaponAtLevel } from "../progression/Economy.js";
 import type { RaceReward } from "../progression/Rewards.js";
 import { PRESETS_PER_CAR, Progress } from "../progression/Save.js";
 import { GameMode, Race } from "../race/Race.js";
@@ -21,7 +21,8 @@ export interface MenuCallbacks {
   onRestart(): void;
   /** Back to race preparation. */
   onQuit(): void;
-  onGarage(): void;
+  /** Open the garage; with a car id, show that car (used for cars not owned yet). */
+  onGarage(carId?: string): void;
   onBack(): void;
   onNext(): void;
   onPauseSettings(): void;
@@ -82,6 +83,10 @@ export class Menu {
     $("car-cards").addEventListener("click", (e) => {
       const card = (e.target as HTMLElement).closest<HTMLElement>(".car-card");
       if (!card) return;
+      if (!progress.ownsCar(card.dataset.car!)) {
+        this.cb.onGarage(card.dataset.car!);
+        return;
+      }
       progress.selectCar(card.dataset.car!);
       this.refresh();
     });
@@ -168,7 +173,10 @@ export class Menu {
     const pr = this.progress;
     const carId = pr.data.selectedCar;
     $("prep-credits").textContent = pr.data.credits.toLocaleString("en-US");
-    $("car-cards").innerHTML = CARS.map((c) => carCardHtml(c, upgradedStats(c.stats, pr.car(c.id).upgrades), { artFailed: this.failedArt.includes(c.id) })).join("");
+    const ordered = [...CARS.filter((c) => pr.ownsCar(c.id)), ...CARS.filter((c) => !pr.ownsCar(c.id))];
+    $("car-cards").innerHTML = ordered
+      .map((c) => carCardHtml(c, upgradedStats(c.stats, pr.car(c.id).upgrades), { artFailed: this.failedArt.includes(c.id), price: pr.ownsCar(c.id) ? undefined : CAR_PRICES[c.id] }))
+      .join("");
     document.querySelectorAll<HTMLElement>("#car-cards .car-card").forEach((el) => el.classList.toggle("sel", el.dataset.car === carId));
 
     const car = pr.car(carId);

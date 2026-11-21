@@ -25,7 +25,7 @@ export function num(v: number): string {
  * `stats` are the car's current statistics; anything above the Level 1 base is drawn
  * as a brighter extension of the bar.
  */
-export function carCardHtml(c: CarDef, stats: CarStats, opts: { artFailed?: boolean; note?: string } = {}): string {
+export function carCardHtml(c: CarDef, stats: CarStats, opts: { artFailed?: boolean; note?: string; price?: number } = {}): string {
   const bars = STAT_ROWS.map((r) => {
     const base = c.stats[r.key], now = stats[r.key];
     const pctBase = Math.min(100, (base / STAT_BAR_MAX[r.key]) * 100);
@@ -38,10 +38,11 @@ export function carCardHtml(c: CarDef, stats: CarStats, opts: { artFailed?: bool
     );
   }).join("");
   return `
-    <button class="car-card" data-car="${c.id}" style="--c:${c.color};--a:${c.accent}">
+    <button class="car-card${opts.price !== undefined ? " locked" : ""}" data-car="${c.id}" style="--c:${c.color};--a:${c.accent}">
       <div class="head"><span class="nm">${c.name}</span><span class="slashes">//</span></div>
       <div class="tag">${c.tagline}</div>
       <div class="art" style="background-image:url('${assetUrl(c.cardArt)}')">
+        ${opts.price !== undefined ? `<div class="lockbar">Not owned · ${opts.price.toLocaleString("en-US")} cr</div>` : ""}
         ${opts.artFailed ? '<div class="missing">sprite missing</div>' : `<img class="topdown" src="${assetUrl(c.sprite)}" alt="${c.name} top-down sprite">`}
       </div>
       <div class="mfr">${c.manufacturerName}</div>

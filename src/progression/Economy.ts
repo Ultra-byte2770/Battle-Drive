@@ -38,6 +38,17 @@ export const PRICES: Record<string, number> = {
   "gravity-well": 950, "displacement-pulse": 700, "holo-decoy": 800, "phase-shield": 950,
 };
 
+/**
+ * Vehicles sold in the garage. The original four (STARTER_CAR_IDS) are free and owned
+ * from the start. A bought car is kept for good and gets its own upgrades and presets.
+ */
+export const CAR_PRICES: Record<string, number> = {
+  valiant: 2400,
+  nightglass: 2600,
+  venomstrike: 2800,
+  infernova: 3000,
+};
+
 export const MAX_LEVEL = 5;
 
 // ------------------------------------------------------------------ vehicle upgrades

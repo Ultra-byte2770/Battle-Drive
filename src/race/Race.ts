@@ -1,7 +1,7 @@
 import { CombatAI } from "../ai/CombatAI.js";
 import { Difficulty, DIFFICULTIES, DRIVER_STYLES, RacingAI } from "../ai/RacingAI.js";
 import { CombatSystem } from "../combat/CombatSystem.js";
-import { CARS, getCar } from "../data/cars.js";
+import { CARS, getCar, STARTER_CAR_IDS } from "../data/cars.js";
 import { DEFAULT_LOADOUT, Loadout, MANUFACTURER_LOADOUTS } from "../data/equipment.js";
 import { Personality, PERSONALITIES } from "../data/rivals.js";
 import type { CarUpgrades } from "../progression/Economy.js";
@@ -127,7 +127,8 @@ export class Race {
     if (this.mode === "timeTrial") specs = [];
     else if (config.rivals) specs = config.rivals;
     else {
-      const cars = config.opponentCarIds ? config.opponentCarIds.map(getCar) : CARS.filter((c) => c.id !== playerDef.id);
+      // Default field: three of the original four (the cars every player has).
+      const cars = config.opponentCarIds ? config.opponentCarIds.map(getCar) : CARS.filter((c) => STARTER_CAR_IDS.includes(c.id) && c.id !== playerDef.id).slice(0, 3);
       const builtPerMake = new Map<string, number>();
       specs = cars.map((def, i) => {
         // Several cars of one make each get a different build from that manufacturer's list.

@@ -1,6 +1,6 @@
 import type { Difficulty } from "../ai/RacingAI.js";
 import { EventDef } from "../data/campaign.js";
-import { CARS, getCar } from "../data/cars.js";
+import { CARS, getCar, STARTER_CAR_IDS } from "../data/cars.js";
 import { Loadout, MANUFACTURER_LOADOUTS } from "../data/equipment.js";
 import { getRival, Personality, RIVALS } from "../data/rivals.js";
 import { CarUpgrades, stockUpgrades } from "../progression/Economy.js";
@@ -33,7 +33,11 @@ export function freePlayRivals(c: FreePlayChoice): RivalSpec[] {
     // The named rivals bring their own car, loadout and personality.
     return RIVALS.slice(0, n).map((r) => ({ carId: r.car, name: r.name, loadout: r.loadout, personality: r.personality }));
   }
-  const others = CARS.filter((x) => x.id !== c.carId).map((x) => x.id);
+  // Alternate original and newer models so both turn up even in small fields.
+  const firsts = CARS.filter((x) => x.id !== c.carId && STARTER_CAR_IDS.includes(x.id)).map((x) => x.id);
+  const seconds = CARS.filter((x) => x.id !== c.carId && !STARTER_CAR_IDS.includes(x.id)).map((x) => x.id);
+  const others: string[] = [];
+  for (let i = 0; i < Math.max(firsts.length, seconds.length); i++) others.push(...(firsts[i] ? [firsts[i]] : []), ...(seconds[i] ? [seconds[i]] : []));
   const pool = c.field === "mirror" ? [c.carId] : [...others, c.carId];
   const perMake = new Map<string, number>();
   return Array.from({ length: n }, (_, i) => {

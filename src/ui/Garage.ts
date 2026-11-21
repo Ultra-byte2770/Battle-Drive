@@ -1,7 +1,7 @@
 import { CARS, getCar } from "../data/cars.js";
 import { isCompatible, MANUFACTURER_NAMES } from "../data/equipment.js";
 import {
-  ALL_ITEMS, CAR_UPGRADES, carUpgradePrice, equipmentAtLevel, getItem, isWeapon, ItemDef, itemUpgrade, itemUpgradePrice, itemValueAt, MAX_LEVEL, PRICES, UpgradeCategory, upgradedStats,
+  ALL_ITEMS, CAR_PRICES, CAR_UPGRADES, carUpgradePrice, equipmentAtLevel, getItem, isWeapon, ItemDef, itemUpgrade, itemUpgradePrice, itemValueAt, MAX_LEVEL, PRICES, UpgradeCategory, upgradedStats,
   upgradeMultiplier, weaponAtLevel,
 } from "../progression/Economy.js";
 import { PRESETS_PER_CAR, Progress } from "../progression/Save.js";
@@ -59,6 +59,11 @@ export class Garage {
     $("garage-cars").addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("[data-car]");
       if (!b) return;
+      if (!this.progress.ownsCar(b.dataset.car!)) {
+        this.showCar(b.dataset.car!);
+        this.render();
+        return;
+      }
       this.progress.selectCar(b.dataset.car!);
       this.say("");
       this.render();
@@ -84,10 +89,25 @@ export class Garage {
     this.render();
   }
 
+  /** A car is pointed at but not owned yet. Shown in the dealership with its price. */
+  private focusCar: string | null = null;
+
   open(tab?: Tab): void {
     if (tab) this.tab = tab;
-    this.say("");
+    if (!this.focusCar) this.say("");
     this.render();
+    if (this.focusCar) {
+      this.root.querySelector(`[data-dealer="${this.focusCar}"]`)?.scrollIntoView({ block: "nearest" });
+      this.focusCar = null;
+    }
+  }
+
+  /** Jump to the Vehicles tab with a car for sale highlighted (call before open()). */
+  showCar(carId: string): void {
+    const def = getCar(carId);
+    this.tab = "vehicles";
+    this.focusCar = carId;
+    this.say(`${def.name} is for sale in the dealership below: ${(CAR_PRICES[carId] ?? 0).toLocaleString("en-US")} credits.`);
   }
 
   // ------------------------------------------------------------------ events
@@ -99,7 +119,11 @@ export class Garage {
     const car = pr.car(this.carId);
     if (el.dataset.act !== "reset") this.confirmReset = false;
     switch (el.dataset.act) {
+      case "buy-car":
+        this.act(pr.buyCar(id), `${getCar(id).name} bought and selected. It has its own upgrades and five presets.`);
+        break;
       case "pick-car":
+        if (!pr.ownsCar(id)) break;
         pr.selectCar(id);
         this.say(`${getCar(id).name} selected`);
         this.render();
@@ -201,9 +225,13 @@ export class Garage {
     const pr = this.progress;
     $("garage-credits").textContent = pr.data.credits.toLocaleString("en-US");
     document.querySelectorAll<HTMLElement>("#garage-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === this.tab));
-    $("garage-cars").innerHTML = CARS.map(
-      (c) => `<button data-car="${c.id}" class="${c.id === this.carId ? "on" : ""}" style="--c:${c.color}"><img src="${assetUrl(c.sprite)}" alt=""><span>${c.name}<small>${c.manufacturerName}</small></span></button>`,
-    ).join("");
+    $("garage-cars").innerHTML = [...CARS.filter((c) => pr.ownsCar(c.id)), ...CARS.filter((c) => !pr.ownsCar(c.id))]
+      .map((c) => {
+        const owned = pr.ownsCar(c.id);
+        const sub = owned ? c.manufacturerName : `For sale · ${(CAR_PRICES[c.id] ?? 0).toLocaleString("en-US")} cr`;
+        return `<button data-car="${c.id}" class="${c.id === this.carId ? "on" : ""}${owned ? "" : " locked"}" style="--c:${c.color}"><img src="${assetUrl(c.sprite)}" alt=""><span>${c.name}<small>${sub}</small></span></button>`;
+      })
+      .join("");
     this.renderMessage();
     const html: Record<Tab, () => string> = {
       vehicles: () => this.vehiclesHtml(),
@@ -219,16 +247,34 @@ export class Garage {
 
   private vehiclesHtml(): string {
     const pr = this.progress;
+    const forSale = CARS.filter((c) => !pr.ownsCar(c.id));
+    const dealer = forSale.length
+      ? `<h3 class="g-dealer-h">Dealership</h3><p class="hint">New models from the same four manufacturers. Each one fits its maker's exclusive weapons and equipment, and comes with its own upgrades and five presets. Bought for good.</p>` +
+        `<div class="g-cards">` +
+        forSale
+          .map((c) => {
+            const price = CAR_PRICES[c.id] ?? 0;
+            const afford = pr.data.credits >= price;
+            const card = carCardHtml(c, c.stats, { price }).replace('class="car-card locked"', `class="car-card locked${this.focusCar === c.id ? " focus" : ""}"`);
+            return (
+              `<div class="g-dealer" data-dealer="${c.id}">${card}<div class="g-carbuy"><span class="price${afford ? "" : " short"}">${price.toLocaleString("en-US")} cr</span>` +
+              `<button class="mini" data-act="buy-car" data-id="${c.id}" ${afford ? "" : "disabled"}>${afford ? `Buy ${c.name}` : `Need ${(price - pr.data.credits).toLocaleString("en-US")} more`}</button></div></div>`
+            );
+          })
+          .join("") +
+        `</div>`
+      : "";
     return (
-      `<p class="hint">All four vehicles are unlocked. Performance upgrades are separate for each vehicle; brighter bar ends show what upgrades have added.</p>` +
+      `<p class="hint">Your vehicles. Performance upgrades are separate for each vehicle; brighter bar ends show what upgrades have added.</p>` +
       `<div class="g-cards">` +
-      CARS.map((c) => {
+      CARS.filter((c) => pr.ownsCar(c.id)).map((c) => {
         const stats = upgradedStats(c.stats, pr.car(c.id).upgrades);
         const p = pr.activePreset(c.id);
         const note = `Preset: ${escapeHtml(p.name)} · ${getItem(p.weapons[0]).name}, ${getItem(p.weapons[1]).name}${p.equipment ? ", " + getItem(p.equipment).name : ""}`;
         return carCardHtml(c, stats, { note }).replace('class="car-card"', `class="car-card${c.id === this.carId ? " sel" : ""}" data-act="pick-car" data-id="${c.id}"`);
       }).join("") +
-      `</div>`
+      `</div>` +
+      dealer
     );
   }
 
