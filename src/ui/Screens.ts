@@ -11,17 +11,21 @@ import { escapeHtml } from "./html.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-const MODE_LABEL: Record<string, string> = { battleRace: "Battle Race", race: "Race", battle: "Battle", timeTrial: "Time Trial" };
+const MODE_LABEL: Record<string, string> = { battleRace: "Battle Race", race: "Race", battle: "Battle", timeTrial: "Time Trial", elimination: "Elimination" };
 
 export function eventGoal(e: EventDef): string {
   if (e.targetLap !== undefined) return `Lap in ${formatTime(e.targetLap)} or better`;
   if (e.mode === "battle") return `Finish ${ordinal(e.clearPlace ?? 2)} or better on takedowns (first to ${e.battle?.takedowns}, ${Math.round((e.battle?.seconds ?? 300) / 60)} min)`;
+  if (e.mode === "elimination") {
+    const field = e.rivals.length + 1, place = e.clearPlace ?? 3;
+    return place === 1 ? `Be the last car running (${e.strikes ?? 3} strikes)` : `Outlast ${field - place} of ${field - 1} rivals: ${ordinal(place)} or better (${e.strikes ?? 3} strikes)`;
+  }
   return `Finish ${ordinal(e.clearPlace ?? 3)} or better`;
 }
 
 export function eventSummary(e: EventDef): string {
   const t = getTrack(e.track);
-  const laps = e.mode === "battle" ? "" : ` · ${e.laps} laps`;
+  const laps = e.mode === "battle" ? "" : e.mode === "elimination" ? ` · ${e.rivals.length + 1} cars` : ` · ${e.laps} laps`;
   return `${t.name} · ${MODE_LABEL[e.mode]}${laps} · ${e.difficulty[0].toUpperCase() + e.difficulty.slice(1)} AI`;
 }
 

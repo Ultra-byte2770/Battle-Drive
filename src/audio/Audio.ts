@@ -184,6 +184,12 @@ export class Audio {
       if (this.allow("wall", 2)) this.burst(0.18, { freq: 2600, q: 3, gain: Math.min(0.35, 0.04 * h.impact) * g, pan, sweepTo: 900 });
     }
     for (const l of ev.lapsCompleted) if (l.vehicle === me) this.lap(l.lap === race.config.laps - 1);
+    for (const e of ev.eliminations) {
+      // Elimination horn: two falling notes, louder (and lower) when it is you.
+      const mine = e.vehicle === me;
+      this.tone(mine ? 440 : 660, 0.35, { type: "sawtooth", to: mine ? 110 : 330, gain: mine ? 0.16 : 0.09 });
+      this.tone(mine ? 330 : 495, 0.4, { type: "sawtooth", to: mine ? 80 : 250, gain: mine ? 0.14 : 0.08, delay: 0.18 });
+    }
     for (const s of cev.shots) {
       const { g, pan } = this.place(me, s.x1, s.y1);
       const id = s.weapon.id;

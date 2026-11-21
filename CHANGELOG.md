@@ -2,6 +2,43 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.3.0 — Elimination
+
+- **New mode: Elimination.** Weapons are on, and there are two ways out:
+  - **Last across the line:** at the end of every lap, the last car still running is
+    eliminated. The lap ends for the field once every car still running except one has
+    completed it.
+  - **Strikes:** a car disabled three times is eliminated on the spot, wherever it is on the
+    circuit.
+
+  The last car running wins. A car knocked out by strikes before the lap ends counts as that
+  lap's elimination. The first car out finishes last, the next one place higher, and so on. An
+  eliminated car explodes and leaves the track: it cannot be hit, does not collide, and drops
+  off the minimap. If you are knocked out, your race ends there and the results fill in live as
+  the others race on.
+- **HUD:** shows your strikes and how many cars are left. The standings mark the car in danger
+  (last of those still running) in red and strike out eliminated cars. Every elimination is
+  announced, and you get a warning whenever you drop to last place.
+- **Rewards:** ordinary place, takedown and never-disabled rewards, plus "Outlasted N cars" at
+  15 credits per car knocked out before you.
+- **Free Play:** Elimination sits on the mode row. Laps are set automatically, one per car
+  that has to go.
+- **Campaign:** one Elimination event added to each division, before its cup:
+  - Last Car Rolling: Rookie, 5 cars, top 3.
+  - Knockout: Combat, 6 cars, top 3.
+  - Attrition: Advanced, 6 cars, top 3.
+  - Sudden Death: Championship, 6 cars, top 3, two strikes.
+
+  Each division still needs three events cleared to open the next, now out of five. Goals were
+  tuned in simulation so the Elimination events clear about as often as each division's cup.
+- **Tutorial:** a new Elimination lesson, seventh, before the practice race. It is four cars
+  over three laps and walks through the danger marker, the first elimination, strikes and
+  winning. A lesson that ends early now shows "Lesson not complete" instead of claiming success.
+- **Tests:** a new Elimination section in the combat suite covers classification order,
+  lap-end rules, strikes, the player going out, frozen and untargetable eliminated cars,
+  rewards and the strike setting. The content suite now covers 20 events, the new rookie event's
+  clearability and the new lesson, which a scripted learner completes in 97 s.
+
 ## 1.2.0 — Four new cars for sale
 
 - **New vehicles:** Valiant, Nightglass, Venomstrike and Infernova. Each uses the supplied

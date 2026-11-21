@@ -18,8 +18,21 @@ export type RaceState = "countdown" | "racing" | "finished";
  * race        the same without weapons or health damage
  * battle      no lap target: first to the takedown target, or most takedowns when time runs out
  * timeTrial   solo against the clock, no weapons
+ * elimination weapons on; the last car across the line at the end of each lap is out, and so is
+ *             any car disabled too many times. The last car running wins.
  */
-export type GameMode = "battleRace" | "race" | "battle" | "timeTrial";
+export type GameMode = "battleRace" | "race" | "battle" | "timeTrial" | "elimination";
+
+/** Why a car left an Elimination race. */
+export interface Elimination {
+  vehicle: Vehicle;
+  reason: "lap" | "strikes";
+  /** The lap whose end knocked it out (reason "lap"), or the lap it was on. */
+  lap: number;
+  time: number;
+  /** Final place (cars still running at that moment + 1). */
+  place: number;
+}
 
 /** One AI entrant. */
 export interface RivalSpec {
@@ -34,6 +47,8 @@ export interface RivalSpec {
 export interface RaceConfig {
   trackId: string;
   mode?: GameMode;
+  /** Elimination: times a car may be disabled before it is out. Default 3. */
+  strikes?: number;
   /** Battle mode targets. Default: first to 10 takedowns, or the best score after 300 s. */
   battle?: { takedowns: number; seconds: number };
   /** Explicit AI entrants (campaign, tutorials). Overrides opponentCarIds / rivalNames / rivalLoadouts. */
@@ -69,6 +84,8 @@ export interface RaceEvents {
   finishers: Vehicle[];
   /** Position changes between two cars that are both still racing. */
   overtakes: { by: Vehicle; on: Vehicle }[];
+  /** Cars knocked out of an Elimination race this step. */
+  eliminations: Elimination[];
   go: boolean;
 }
 
@@ -105,12 +122,20 @@ export class Race {
   standings: Vehicle[] = [];
   fastestLap: { vehicle: Vehicle; time: number; lap: number } | null = null;
   private finishedCount = 0;
+  /** Elimination: everyone knocked out so far, in order. */
+  readonly eliminations: Elimination[] = [];
+  /** Elimination: disables allowed before a car is out. */
+  readonly strikes: number;
+  /** Elimination: cars that have completed each lap (lap number -> cars). */
+  private lapCrossed = new Map<number, Set<Vehicle>>();
+  /** Elimination: the next lap-end still to be settled. */
+  private nextLapToSettle = 1;
   /** Set once the player's reward for this race has been paid, so it can never be paid twice. */
   rewarded = false;
   /** Per car: race time at which it passed each timing mark (index = mark number). */
   private marks = new Map<Vehicle, number[]>();
   /** Events produced by the most recent step; consumed by effects / audio / HUD. */
-  events: RaceEvents = { carHits: [], wallHits: [], lapsCompleted: [], finishers: [], overtakes: [], go: false };
+  events: RaceEvents = { carHits: [], wallHits: [], lapsCompleted: [], finishers: [], overtakes: [], eliminations: [], go: false };
 
   constructor(config: RaceConfig) {
     this.config = config;
@@ -178,7 +203,10 @@ export class Race {
       // Takedowns win a battle, not laps: unscripted drivers hunt instead of racing away.
       for (const [car, gunner] of this.gunners) if (!this.scripted.has(car)) gunner.hunting = true;
     }
-    this.combat = new CombatSystem(this.track, this.vehicles, this.mode === "battleRace" || this.mode === "battle");
+    this.combat = new CombatSystem(this.track, this.vehicles, this.mode === "battleRace" || this.mode === "battle" || this.mode === "elimination");
+    this.strikes = Math.max(1, config.strikes ?? 3);
+    // One car leaves per lap, so the lap count shown is the most an Elimination race can last.
+    if (this.mode === "elimination") this.config.laps = Math.max(1, this.vehicles.length - 1);
     this.battleTarget = config.battle ?? { takedowns: 10, seconds: 300 };
 
     this.vehicles.forEach((car, slot) => {
@@ -223,6 +251,7 @@ export class Race {
     ev.lapsCompleted.length = 0;
     ev.finishers.length = 0;
     ev.overtakes.length = 0;
+    ev.eliminations.length = 0;
     ev.go = false;
     this.combat.clearEvents();
 
@@ -239,13 +268,14 @@ export class Race {
       this.time += dt;
     }
 
-    // Drivers.
-    for (const car of this.vehicles) {
+    // Drivers. Eliminated cars are gone: no driving, no shooting, no physics.
+    const active = this.mode === "elimination" ? this.vehicles.filter((v) => !v.eliminated) : this.vehicles;
+    for (const car of active) {
       const ai = this.drivers.get(car);
       if (ai) {
         if (canDrive) {
           this.applyScript(car, ai);
-          ai.update(this.track, this.vehicles, dt);
+          ai.update(this.track, active, dt);
         }
         else {
           car.control.steer = 0;
@@ -255,7 +285,7 @@ export class Race {
         Object.assign(car.control, playerControl);
       }
       const gunner = this.gunners.get(car);
-      if (gunner && canDrive && this.combat.enabled) gunner.update(this.track, this.vehicles, dt);
+      if (gunner && canDrive && this.combat.enabled) gunner.update(this.track, active, dt);
       if (car.finished && ai) {
         // Cool-down: ease off after the flag.
         if (car.throttle > 0.5) car.control.throttle = -1;
@@ -264,18 +294,26 @@ export class Race {
 
     // Physics.
     const before = this.vehicles.map((c) => c.totalDist);
-    if (canDrive) computeDrafts(this.vehicles, this.track);
-    for (const car of this.vehicles) stepVehicle(car, this.track, dt, canDrive, ev.wallHits);
+    if (canDrive) computeDrafts(active, this.track);
+    for (const car of active) stepVehicle(car, this.track, dt, canDrive, ev.wallHits);
     if (canDrive) {
-      resolveVehicleCollisions(this.vehicles, this.track, ev.carHits);
+      resolveVehicleCollisions(active, this.track, ev.carHits);
       // Combat: collision damage, then resources, targeting and firing. Nothing can attack before GO.
       this.combat.collisionDamage(ev.carHits, ev.wallHits);
       this.combat.step(dt);
+      if (this.mode === "elimination") {
+        // Strikes: disabled too many times and you are out on the spot.
+        for (const car of this.vehicles) {
+          if (!car.eliminated && !car.finished && car.combat.timesDisabled >= this.strikes) this.eliminate(car, "strikes", Math.max(1, car.lap));
+        }
+        this.settleLaps();
+      }
     }
 
     // Laps, checkpoints, timing marks, standings.
     if (canDrive) {
       this.vehicles.forEach((car, i) => {
+        if (car.eliminated) return;
         this.trackProgress(car, before[i]);
         if (!car.finished) {
           const m = this.marks.get(car)!;
@@ -304,10 +342,15 @@ export class Race {
           if (!(car.bestLapTime <= t)) car.bestLapTime = t;
           if (!this.fastestLap || t < this.fastestLap.time) this.fastestLap = { vehicle: car, time: t, lap: car.lap };
           this.events.lapsCompleted.push({ vehicle: car, lap: car.lap, time: t });
+          if (this.mode === "elimination") {
+            let set = this.lapCrossed.get(car.lap);
+            if (!set) this.lapCrossed.set(car.lap, (set = new Set()));
+            set.add(car);
+          }
         }
         car.lapStartTime = this.time;
         car.lap++;
-        if (this.mode !== "battle" && car.lap > this.config.laps) {
+        if (this.mode !== "battle" && this.mode !== "elimination" && car.lap > this.config.laps) {
           car.lap = this.config.laps;
           car.finished = true;
           car.finishTime = this.time;
@@ -323,6 +366,61 @@ export class Race {
         }
       }
       car.nextCheckpoint = (car.nextCheckpoint + 1) % cps.length;
+    }
+  }
+
+  /** Cars still in an Elimination race. */
+  get alive(): Vehicle[] {
+    return this.vehicles.filter((v) => !v.eliminated);
+  }
+
+  /**
+   * Elimination: settle every lap-end that can be settled. A lap ends for the field when all but
+   * one of the cars still running have completed it; the one that has not is out. (If a car was
+   * knocked out by strikes before crossing, that lap's elimination has already happened.)
+   */
+  private settleLaps(): void {
+    if (this.state === "countdown") return;
+    for (let guard = 0; guard < 64; guard++) {
+      const alive = this.alive;
+      if (alive.length <= 1 || this.alive.every((v) => v.finished)) return;
+      const lap = this.nextLapToSettle;
+      const crossed = alive.filter((v) => this.lapCrossed.get(lap)?.has(v));
+      if (crossed.length < alive.length - 1) return;
+      for (const car of alive) if (!crossed.includes(car)) this.eliminate(car, "lap", lap);
+      this.nextLapToSettle++;
+    }
+  }
+
+  private eliminate(car: Vehicle, reason: Elimination["reason"], lap: number): void {
+    if (car.eliminated) return;
+    const place = this.alive.length;
+    car.eliminated = true;
+    car.finished = true;
+    car.finishTime = this.time;
+    car.place = place;
+    car.lap = Math.max(1, lap);
+    car.control.throttle = 0;
+    car.control.fire = car.control.equipment = false;
+    car.combat.target = null;
+    const e: Elimination = { vehicle: car, reason, lap, time: this.time, place };
+    this.eliminations.push(e);
+    this.events.eliminations.push(e);
+    this.events.finishers.push(car);
+    if (car.isPlayer) this.state = "finished";
+    const left = this.alive;
+    if (left.length === 1 && !left[0].finished) {
+      // Last car running: the winner.
+      const w = left[0];
+      w.finished = true;
+      w.finishTime = this.time;
+      w.place = 1;
+      this.events.finishers.push(w);
+      if (w.isPlayer && !this.drivers.has(w)) {
+        this.drivers.set(w, new RacingAI(w, DRIVER_STYLES[2], DIFFICULTIES.standard));
+        w.control.fire = w.control.swap = w.control.cycleTarget = w.control.equipment = false;
+      }
+      this.state = "finished";
     }
   }
 
@@ -368,6 +466,19 @@ export class Race {
       this.standings = [...this.vehicles].sort((a, b) => this.battleOrder(a, b));
       this.standings.forEach((car, i) => (car.place = i + 1));
       this.checkBattleEnd();
+      return;
+    }
+    if (this.mode === "elimination") {
+      // Still running (the winner first, then by distance), then the eliminated, last-out first.
+      this.standings = [...this.vehicles].sort((a, b) => {
+        if (a.eliminated !== b.eliminated) return a.eliminated ? 1 : -1;
+        if (a.eliminated) return a.place - b.place;
+        if (a.finished !== b.finished) return a.finished ? -1 : 1;
+        return b.totalDist - a.totalDist;
+      });
+      this.standings.forEach((car, i) => {
+        if (!car.eliminated && !car.finished) car.place = i + 1;
+      });
       return;
     }
     this.standings = [...this.vehicles].sort((a, b) => {

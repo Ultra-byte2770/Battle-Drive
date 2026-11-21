@@ -86,5 +86,6 @@ export function eventConfig(e: EventDef, carId: string, playerLoadout: Loadout, 
     rivalItemLevel: e.tier,
     difficulty: e.difficulty,
     battle: e.battle,
+    strikes: e.strikes,
   };
 }

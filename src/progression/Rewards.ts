@@ -5,6 +5,8 @@ export const REWARDS = {
   complete: 100,
   place: [150, 100, 50, 0],
   takedown: 25,
+  /** Elimination: per car knocked out before you. */
+  outlasted: 15,
   fastestLap: 20,
   noDisablement: 30,
 };
@@ -35,6 +37,10 @@ export function computeReward(race: Race): RaceReward {
     const td = p.combat.takedowns;
     if (td) lines.push({ label: `${td} takedown${td > 1 ? "s" : ""}`, credits: td * REWARDS.takedown });
     if (p.combat.timesDisabled === 0) lines.push({ label: "Never disabled", credits: REWARDS.noDisablement });
+    if (race.mode === "elimination") {
+      const out = race.eliminations.filter((e) => e.vehicle !== p && e.place > p.place).length;
+      if (out) lines.push({ label: `Outlasted ${out} car${out > 1 ? "s" : ""}`, credits: out * REWARDS.outlasted });
+    }
   }
   // Fastest lap is judged at the moment the player finishes. Not awarded in Battle (no lap race) or solo.
   if (race.mode !== "battle" && race.fastestLap && race.fastestLap.vehicle === p && race.vehicles.length > 1) lines.push({ label: "Fastest lap", credits: REWARDS.fastestLap });

@@ -156,7 +156,7 @@ export function sanitizeSave(raw: unknown): SaveData {
     const pick = <T>(v: unknown, allowed: readonly T[], def: T): T => (allowed.includes(v as T) ? (v as T) : def);
     d.laps = pick(Number(rs.laps), [1, 3, 5, 7, 10], d.laps);
     d.difficulty = pick(rs.difficulty, ["rookie", "standard", "expert", "master"], d.difficulty);
-    d.mode = pick(rs.mode, ["battleRace", "race", "battle", "timeTrial"], d.mode);
+    d.mode = pick(rs.mode, ["battleRace", "race", "battle", "timeTrial", "elimination"], d.mode);
     d.field = pick(rs.field, ["mixed", "mirror", "rivals"], d.field);
     d.rivalTech = pick(rs.rivalTech, ["stock", "matched"], d.rivalTech);
     d.track = pick(rs.track, TRACKS.map((t) => t.id), d.track);

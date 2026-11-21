@@ -261,5 +261,65 @@ console.log("\nBattle mode: drivers hunt instead of racing off");
   check(on.near >= off.near, "a player who just drives laps has company at least as often");
 }
 
+console.log("\nElimination: last across the line each lap is out, and so is a car disabled too often");
+{
+  const { computeReward } = await import("../dist/js/progression/Rewards.js");
+  const { isVulnerable } = await import("../dist/js/combat/Targeting.js");
+  const field = ["vexridge", "aegisfall", "quantumis", "infernova", "valiant", "venomstrike"];
+  const mk = (extra = {}) => new Race({ trackId: "neon-circuit", laps: 5, mode: "elimination", playerCarId: "razorvolt", autopilot: true, difficulty: "standard",
+    rivals: field.slice(0, 5).map((carId, i) => ({ carId, name: "R" + i })), ...extra });
+  // A full race.
+  const race = mk();
+  check(race.config.laps === 5 && race.strikes === 3, "six cars: five laps at most, three strikes by default");
+  let lapOk = true, frozenOk = true, n = 0;
+  const lastCross = new Map();
+  while (!race.vehicles.every((v) => v.finished) && n++ < 60 * 600) {
+    const pos = race.vehicles.filter((v) => v.eliminated).map((v) => [v, v.x, v.y]);
+    race.step(SIM_DT, null);
+    for (const l of race.events.lapsCompleted) lastCross.set(l.vehicle, l.lap);
+    for (const e of race.events.eliminations) {
+      if (e.reason !== "lap") continue;
+      // The car going out had not completed that lap.
+      if ((lastCross.get(e.vehicle) ?? 0) >= e.lap) lapOk = false;
+    }
+    for (const [v, x, y] of pos) if (v.x !== x || v.y !== y) frozenOk = false;
+  }
+  const places = race.vehicles.map((v) => v.place).sort((a, b) => a - b).join("");
+  check(places === "123456" && race.alive.length === 1 && race.alive[0].place === 1 && race.eliminations.length === 5, `everyone classified once: ${race.eliminations.map((e) => `${e.vehicle.def.name} ${e.reason} lap ${e.lap} -> P${e.place}`).join(", ")}; winner ${race.alive[0].def.name}`);
+  check(lapOk, "a car knocked out on a lap had not completed that lap");
+  check(race.eliminations.every((e, i) => e.place === 6 - i), "first out is 6th, next 5th, and so on");
+  check(frozenOk && race.eliminations.every((e) => e.vehicle.intangible && !isVulnerable(e.vehicle)), "eliminated cars stay put, intangible and untargetable");
+  check(race.standings.slice(-5).every((v) => v.eliminated) && race.standings[0] === race.alive[0], "standings: the winner, then the eliminated in reverse order of going out");
+
+  // Strikes: a third disable knocks a car out on the spot, wherever it is.
+  const r2 = mk();
+  while (r2.time < 8) r2.step(SIM_DT, null);
+  const victim = r2.vehicles[1];
+  victim.combat.timesDisabled = 2;
+  r2.combat.applyDamage?.(victim, 9999, null);
+  if (!victim.combat.disabled) { victim.combat.health = 0; victim.combat.timesDisabled = 3; }
+  r2.step(SIM_DT, null);
+  check(victim.eliminated && r2.eliminations[0]?.reason === "strikes" && victim.place === 6, "the third disable eliminates at once (6th of 6)");
+  // The player going out ends the player's race; the others race on and are classified.
+  const r3 = mk();
+  while (r3.time < 5) r3.step(SIM_DT, null);
+  r3.player.combat.timesDisabled = 3;
+  r3.step(SIM_DT, null);
+  check(r3.player.eliminated && r3.state === "finished" && r3.player.place === 6, "the player knocked out: race over for the player, classified 6th");
+  let m = 0;
+  while (!r3.vehicles.every((v) => v.finished) && m++ < 60 * 600) r3.step(SIM_DT, null);
+  check(r3.alive.length === 1 && r3.vehicles.map((v) => v.place).sort().join("") === "123456", "the rest race on until one is left");
+  const rw = computeReward(r3);
+  check(!rw.lines.some((l) => /Outlasted/.test(l.label)), "first out: nothing outlasted");
+  const rr = computeReward(race);
+  const outl = rr.lines.find((l) => /Outlasted/.test(l.label));
+  check(race.player.eliminated ? (outl?.credits ?? 0) === 15 * (6 - race.player.place) : outl?.credits === 75, "Outlasted pays 15 credits per car knocked out before you");
+  // Two strikes when the event says so.
+  const r4 = mk({ strikes: 2 });
+  check(r4.strikes === 2, "events can set the strike count");
+  // Weapons are live in Elimination.
+  check(race.combat.enabled, "weapons are on");
+}
+
 console.log(failures === 0 ? "\nALL COMBAT CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

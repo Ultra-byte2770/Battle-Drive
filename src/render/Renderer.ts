@@ -208,6 +208,14 @@ export class Renderer {
     }
   }
 
+  /** Out of an Elimination race: the car blows apart and is gone. */
+  addElimination(v: Vehicle): void {
+    this.fx.explosion(v.x, v.y, 8, v.level, true);
+    this.fx.ring(v.x, v.y, 1, 16, 0.7, "#ff5a6a", 0.4, 0.9);
+    this.fx.chips(v.x, v.y, 26, v.def.color, 18, 0.35, 1.1);
+    this.fx.lightning(v.x, v.y, 6, "#ff8a9a", 0.4, 8);
+  }
+
   /** A car knocked out: a burst at the car with crackling arcs. */
   addTakedown(v: Vehicle): void {
     this.fx.explosion(v.x, v.y, 7, v.level, true);
@@ -264,6 +272,7 @@ export class Renderer {
       }
     }
     for (const car of race.vehicles) {
+      if (car.eliminated) continue;
       const c = car.combat;
       let st = this.carFx.get(car);
       if (!st) this.carFx.set(car, (st = { prevSpeed: car.speed, wheels: [{}, {}, {}, {}], smokeClock: 0, arcClock: 0 }));
@@ -393,7 +402,7 @@ export class Renderer {
       this.fx.drawDecals(ctx, level);
       this.drawLights(ctx, race, alpha, level);
       this.drawHazards(ctx, race, z, level);
-      for (const car of race.vehicles) if (level < 0 || car.level === level) this.drawCar(ctx, car, alpha, z);
+      for (const car of race.vehicles) if ((level < 0 || car.level === level) && !car.eliminated) this.drawCar(ctx, car, alpha, z);
       for (const d of race.combat.decoys) if (level < 0 || d.level === level) this.drawCar(ctx, d, alpha, z);
     }
     this.drawFlames(ctx, race, alpha);
@@ -559,7 +568,7 @@ export class Renderer {
     }
     ctx.globalCompositeOperation = "lighter";
     for (const car of race.vehicles) {
-      if (level >= 0 && car.level !== level) continue;
+      if ((level >= 0 && car.level !== level) || car.eliminated) continue;
       const p = this.carPos(car, alpha);
       const len = car.def.visualLength;
       const dim = car.intangible ? 0.3 : 1;
@@ -660,6 +669,7 @@ export class Renderer {
     const x0 = this.viewW - 16 - mm.w, y0 = 176;
     ctx.drawImage(mm.canvas, x0, y0, mm.w, mm.h);
     for (const car of [...race.vehicles].sort((a, b) => Number(a.isPlayer) - Number(b.isPlayer))) {
+      if (car.eliminated) continue;
       const p = this.carPos(car, alpha);
       const x = x0 + p.x * mm.scale + mm.ox, y = y0 + p.y * mm.scale + mm.oy;
       ctx.globalAlpha = car.intangible ? 0.45 : 1;
@@ -948,6 +958,7 @@ export class Renderer {
     ctx.textBaseline = "middle";
     // Holograms carry the same tags as the car they copy; that is the point of them.
     for (const car of race.combat.decoys.length ? race.vehicles.concat(race.combat.decoys) : race.vehicles) {
+      if (car.eliminated) continue;
       const p = this.carPos(car, alpha);
       const sx = camera.worldToScreenX(p.x, this.viewW);
       const sy = camera.worldToScreenY(p.y, this.viewH);

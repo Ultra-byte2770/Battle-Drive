@@ -467,3 +467,12 @@ kbd { font: 600 10px var(--mono); color: var(--text); border: 1px solid var(--li
 /* Race prep: one row of cards that scrolls sideways once there are more than four. */
 #car-cards { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc((100% - 48px) / 4); overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; scrollbar-color: rgba(140, 170, 255, 0.45) transparent; }
 @media (max-width: 1100px) { #car-cards { grid-template-columns: none; grid-auto-columns: calc((100% - 16px) / 2); } }
+
+/* Elimination */
+.standings .row.out { opacity: 0.38; text-decoration: line-through; text-decoration-color: rgba(255, 90, 106, 0.6); }
+.standings .row.out .gap { color: #ff5a6a; text-decoration: none; }
+.standings .row.danger .gap { color: #ff5a6a; font-weight: 800; animation: danger-blink 0.8s steps(2) infinite; }
+.standings .row.danger { box-shadow: inset 2px 0 0 #ff5a6a; padding-left: 4px; }
+@keyframes danger-blink { 50% { opacity: 0.35; } }
+#hud-goal.warn { color: #ff5a6a; }
+.rrow.out { opacity: 0.75; }

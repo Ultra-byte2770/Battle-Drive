@@ -160,7 +160,7 @@ export class Menu {
       el.classList.toggle("off", off);
       el.title = off ? why : "";
     };
-    set("lap-options", battle, "Battle has no lap target");
+    set("lap-options", battle || s.mode === "elimination", battle ? "Battle has no lap target" : "Elimination runs until one car is left: one is out per lap");
     set("difficulty-options", solo, "No AI in Time Trial");
     set("opp-options", solo, "No AI in Time Trial");
     set("field-options", solo, "No AI in Time Trial");
@@ -241,6 +241,11 @@ export class Menu {
     const fastest = race.fastestLap;
     const winner = race.standings[0];
     const timeCell = (v: Race["standings"][number], i: number): string => {
+      if (race.mode === "elimination") {
+        const e = race.eliminations.find((x) => x.vehicle === v);
+        if (e) return e.reason === "lap" ? `Out · last on lap ${e.lap}` : `Out · disabled ${race.strikes}×`;
+        return v.finished ? "Winner" : "running…";
+      }
       if (!v.finished) {
         const laps = race.lapsBehind(winner, v);
         return laps > 0 ? `+${laps} lap${laps > 1 ? "s" : ""}` : "racing…";
@@ -249,11 +254,11 @@ export class Menu {
       return i === 0 ? formatTime(v.finishTime) : "+" + (v.finishTime - winner.finishTime).toFixed(3);
     };
     $("results-table").innerHTML =
-      `<div class="rrow hdr"><span>Pos</span><span>Vehicle</span><span>Driver</span><span>${race.mode === "battle" ? "Score" : "Time / gap"}</span><span>Best lap</span><span>${race.combat.enabled ? "Takedowns" : ""}</span><span>${race.combat.enabled ? "Disabled" : ""}</span></div>` +
+      `<div class="rrow hdr"><span>Pos</span><span>Vehicle</span><span>Driver</span><span>${race.mode === "battle" ? "Score" : race.mode === "elimination" ? "Result" : "Time / gap"}</span><span>Best lap</span><span>${race.combat.enabled ? "Takedowns" : ""}</span><span>${race.combat.enabled ? "Disabled" : ""}</span></div>` +
       race.standings
         .map(
           (v, i) =>
-            `<div class="rrow${v.isPlayer ? " me" : ""}"><span>${i + 1}</span>` +
+            `<div class="rrow${v.isPlayer ? " me" : ""}${v.eliminated ? " out" : ""}"><span>${i + 1}</span>` +
             `<span><i class="chip" style="background:${v.def.color}"></i>${v.def.name}</span>` +
             `<span>${v.isPlayer ? "You" : v.driverName}</span>` +
             `<span>${timeCell(v, i)}</span>` +
@@ -267,7 +272,7 @@ export class Menu {
     let rows = "";
     // Only laps someone actually drove (Battle mode has no lap target, so its lap count is open-ended).
     const lapsDriven = Math.max(0, ...cars.map((v) => v.lapTimes.length));
-    const lapRows = race.mode === "battle" ? lapsDriven : Math.max(lapsDriven, Math.min(race.config.laps, 99));
+    const lapRows = race.mode === "battle" || race.mode === "elimination" ? lapsDriven : Math.max(lapsDriven, Math.min(race.config.laps, 99));
     for (let lap = 0; lap < lapRows; lap++) {
       rows += `<tr><td>Lap ${lap + 1}</td>`;
       for (const v of cars) {

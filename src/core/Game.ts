@@ -54,6 +54,8 @@ export class Game {
   private autopilot: boolean;
   private resultsRefresh = 0;
   private wasJammed = false;
+  /** Elimination: were you last of the cars still running last frame (for the one-off warning)? */
+  private wasLastAlive = false;
   private lastCount = -1;
 
   constructor(canvas: HTMLCanvasElement, assets: Assets) {
@@ -370,17 +372,37 @@ export class Game {
         this.renderer.addShake(5);
       } else this.hud.feed(who ? `${who} disabled ${victim}` : `${victim} crashed out`);
     }
+    for (const e of ev.eliminations) {
+      this.renderer.addElimination(e.vehicle);
+      const who = e.vehicle.isPlayer ? "YOU" : e.vehicle.driverName.toUpperCase();
+      const why = e.reason === "lap" ? `LAST ACROSS THE LINE ON LAP ${e.lap}` : `DISABLED ${race.strikes} TIMES`;
+      if (e.vehicle.isPlayer) {
+        this.hud.flash(`ELIMINATED  ·  ${why}  ·  ${ordinal(e.place).toUpperCase()}`, 3.5, "bad");
+        this.renderer.addShake(8);
+      } else {
+        const left = race.alive.length;
+        this.hud.flash(`${who} ELIMINATED  ·  ${why}  ·  ${left} LEFT`, 2.2, left === 1 && race.alive[0] === me ? "good" : undefined);
+      }
+    }
+    if (race.mode === "elimination" && race.state === "racing" && !me.eliminated) {
+      // Warn once each time you drop to last of the cars still running.
+      const alive = race.alive;
+      const last = alive.length > 1 && race.standings.indexOf(me) === alive.length - 1;
+      if (last && !this.wasLastAlive && race.time > 2) this.hud.flash("LAST PLACE  ·  OUT AT THE END OF THIS LAP", 2.2, "bad");
+      this.wasLastAlive = last;
+    }
     for (const l of ev.lapsCompleted) {
       if (l.vehicle.isPlayer && !l.vehicle.finished) {
         const best = l.time === l.vehicle.bestLapTime && l.vehicle.lapTimes.length > 1;
         const fastest = race.fastestLap?.vehicle === l.vehicle && race.fastestLap.time === l.time && race.time > 1 && race.vehicles.length > 1;
-        const finalLap = l.lap === race.config.laps - 1;
+        const finalLap = race.mode !== "elimination" && l.lap === race.config.laps - 1;
         const note = fastest ? "  ·  FASTEST LAP" : best ? "  ·  PERSONAL BEST" : "";
         this.hud.flash(`${finalLap ? "FINAL LAP  ·  " : ""}LAP ${l.lap}  ${formatTime(l.time)}${note}`, 2.6);
       }
     }
     if (race.mode !== "battle") {
       for (const o of ev.overtakes) {
+        if (o.by.eliminated || o.on.eliminated) continue;
         if (race.time < 1.5) break; // ignore the grid shuffle right at the start
         if (o.by.isPlayer) this.hud.flash(`UP TO ${ordinal(o.by.place).toUpperCase()}  ·  PASSED ${o.on.driverName.toUpperCase()}`, 1.8);
         else if (o.on.isPlayer) this.hud.flash(`${o.by.driverName.toUpperCase()} PASSED YOU  ·  ${ordinal(o.on.place).toUpperCase()}`, 1.8);
@@ -407,7 +429,10 @@ export class Game {
     if (!race.rewarded && me.finished && !this.autopilot) {
       race.rewarded = true;
       if (s.lessonId) {
-        extra.outcome = { ok: true, html: "<b>LESSON COMPLETE</b> · Tutorials pay no credits." };
+        const done = !this.lesson || this.lesson.done;
+        extra.outcome = done
+          ? { ok: true, html: "<b>LESSON COMPLETE</b> · Tutorials pay no credits." }
+          : { ok: false, html: "<b>LESSON NOT COMPLETE</b> · Replay it to finish the remaining steps." };
         const i = LESSONS.findIndex((l) => l.id === s.lessonId);
         extra.next = i < LESSONS.length - 1 ? "NEXT LESSON" : null;
         extra.again = "REPLAY LESSON";

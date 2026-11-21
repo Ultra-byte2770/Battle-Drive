@@ -129,6 +129,8 @@ export class Vehicle {
   bestLapTime = NaN;
   lapTimes: number[] = [];
   finished = false;
+  /** Knocked out of an Elimination race: off the track for good (intangible, not drawn, not simulated). */
+  eliminated = false;
   finishTime = NaN;
   place = 0;
 
@@ -171,7 +173,7 @@ export class Vehicle {
    * True while disabled or phased, and afterwards until the car is clear of other cars.
    */
   get intangible(): boolean {
-    return this.combat.disabledTimer > 0 || this.combat.ghost || this.combat.status.has("phase");
+    return this.eliminated || this.combat.disabledTimer > 0 || this.combat.ghost || this.combat.status.has("phase");
   }
 
   get lateralVelocity(): number {

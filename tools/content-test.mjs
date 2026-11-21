@@ -160,7 +160,7 @@ console.log("\nFree Play");
 
 console.log("\nCampaign");
 {
-  check(DIVISIONS.map((d) => d.id).join() === "rookie,combat,advanced,championship" && EVENTS.length === 16 && DIVISIONS.every((d) => eventsIn(d.id).length === 4), "four divisions of four events");
+  check(DIVISIONS.map((d) => d.id).join() === "rookie,combat,advanced,championship" && EVENTS.length === 20 && DIVISIONS.every((d) => eventsIn(d.id).length === 5 && eventsIn(d.id).filter((e) => e.mode === "elimination").length === 1), "four divisions of five events, one Elimination in each");
   check(EVENTS.every((e) => e.firstClear >= 100 && e.firstClear <= 200), "first-clear bonuses between 100 and 200 credits");
   let built = true;
   for (const e of EVENTS) { try { new Race(eventConfig(e, "razorvolt", STARTER, stockUpgrades())); } catch (err) { built = false; console.log("   ", e.id, err.message); } }
@@ -181,7 +181,7 @@ console.log("\nCampaign");
   const saved = sanitizeSave(JSON.parse(pr.exportText()));
   check(saved.campaign.r1.cleared && saved.campaign.r1.bestPlace === 1 && saved.records !== undefined, "campaign progress survives export and import");
   // The opening events must be beatable by a decent driver in a stock car with the starter kit.
-  for (const id of ["r1", "r2", "r3", "r4"]) {
+  for (const id of ["r1", "r2", "r3", "r4", "r5"]) {
     const e = EVENTS.find((x) => x.id === id);
     const race = new Race(eventConfig(e, "vexridge", STARTER, stockUpgrades()));
     const me = race.player;
@@ -195,7 +195,8 @@ console.log("\nCampaign");
 }
 
 console.log("\nTutorial lessons (driven by a scripted learner)");
-check(LESSONS.length === 7 && LESSONS[6].laps === 3 && LESSONS[6].difficulty === "rookie" && LESSONS[6].rivals.length === 3, "seven lessons; the last is a three-lap practice Battle Race against three Rookie drivers");
+const PR = LESSONS[LESSONS.length - 1];
+check(LESSONS.length === 8 && LESSONS[6].id === "elimination" && PR.laps === 3 && PR.difficulty === "rookie" && PR.rivals.length === 3, "eight lessons: Elimination is seventh; the last is a three-lap practice Battle Race against three Rookie drivers");
 for (const L of LESSONS) {
   const race = new Race({ trackId: L.track, laps: L.laps, mode: L.mode, playerCarId: "quantumis", playerLoadout: L.loadout ?? STARTER, rivals: L.rivals, difficulty: L.difficulty ?? "standard" });
   const t = new LessonTracker(L);

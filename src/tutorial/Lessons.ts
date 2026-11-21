@@ -180,6 +180,25 @@ export const LESSONS: LessonDef[] = [
     ],
   },
   {
+    id: "elimination",
+    title: "Elimination",
+    summary: "The last car across the line at the end of each lap is out, and so is a car disabled three times. Be the last car running.",
+    track: "neon-circuit",
+    mode: "elimination",
+    laps: 3,
+    rivals: [
+      { ...target("aegisfall", "cruise", { throttle: 0.7 }), name: "Slowpoke" },
+      { ...target("quantumis", "cruise", { throttle: 0.77 }), name: "Steady" },
+      { ...target("vexridge", "cruise", { throttle: 0.84 }), name: "Quick" },
+    ],
+    steps: [
+      { text: "Four cars, three laps. At the end of every lap the last car still running is eliminated. Get off the grid and out of last place.", keys: "W", done: (r, t) => r.state === "racing" && t.holdFor(r.standings.indexOf(r.player) < r.alive.length - 1, 2) },
+      { text: "The car marked DANGER in the standings is the one going out. Stay ahead of it until the first lap ends.", done: (r) => r.eliminations.length >= 1 && !r.player.eliminated },
+      { text: "Strikes: every time you are disabled counts, and three strikes knock you out wherever you are. They are shown under the lap counter. Survive the second lap.", done: (r) => r.eliminations.length >= 2 && !r.player.eliminated },
+      { text: "One rival left. Be the last car running.", done: (r) => r.player.finished && !r.player.eliminated && r.player.place === 1 },
+    ],
+  },
+  {
     id: "practice",
     title: "Practice Battle Race",
     summary: "Three laps against three Rookie drivers with everything enabled. Your own car and preset.",

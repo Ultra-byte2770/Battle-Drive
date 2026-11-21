@@ -2,7 +2,7 @@
 
 Top-down 2D autonomous combat racing for the browser. Cars follow the circuit by themselves;
 you control a persistent throttle, your lane, two weapons and one piece of equipment.
-Version 1.2.0. History of every milestone: `CHANGELOG.md`.
+Version 1.3.0. History of every milestone: `CHANGELOG.md`.
 
 ## Play it
 
@@ -47,8 +47,9 @@ Every control can be rebound in Settings; on-screen key hints follow your bindin
   2,800 cr and Infernova (Redline) 3,000 cr. Each fits its manufacturer's exclusive items.
 - **Five tracks:** Neon Circuit 650 m, Velocity Run 900 m, Switchback 580 m, Ironworks 750 m
   (figure-eight with a real overpass), Apex Circuit 850 m.
-- **Modes:** Battle Race, Race, Battle (takedowns; the AI hunts rather than races), Time Trial (per-track records).
-- **Campaign:** four divisions of four events with first-clear bonuses; six named rivals with
+- **Modes:** Battle Race, Race, Battle (takedowns; the AI hunts rather than races), Elimination (last car across
+  the line each lap is out, and so is a car disabled three times; last car running wins), Time Trial (per-track records).
+- **Campaign:** four divisions of five events (one Elimination in each) with first-clear bonuses; six named rivals with
   their own cars, loadouts and personalities.
 - **Free Play:** track, mode, laps, AI difficulty (Rookie to Master), 1-5 opponents, field,
   personality (Defensive, Tactical, Aggressive, Reckless or mixed), rival tech level.
@@ -57,7 +58,7 @@ Every control can be rebound in Settings; on-screen key hints follow your bindin
   shields are separate; disabled cars are intangible until clear.
 - **Garage:** shop with permanent ownership, five presets per car, six vehicle upgrade
   categories and item upgrades (Level 1-5), credits from races.
-- **Tutorial:** seven optional lessons that check you actually did each step.
+- **Tutorial:** eight optional lessons that check you actually did each step.
 - **Settings:** volumes, starting camera, minimap, effects quality, camera shake, frame-rate readout, key bindings.
 - **Saving:** automatic in the browser, plus export / import.
 

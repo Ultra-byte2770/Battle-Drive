@@ -232,7 +232,16 @@ export class Hud {
     const p = race.player;
     this.pos.textContent = ordinal(p.place);
     this.posTotal.textContent = "/ " + race.vehicles.length;
-    if (race.mode === "battle") {
+    if (race.mode === "elimination") {
+      const alive = race.alive.length;
+      this.lapLabel.textContent = "LAP";
+      this.lap.textContent = `${Math.max(1, p.lap)}`;
+      this.goalRow.classList.remove("hidden");
+      this.goalLabel.textContent = "STRIKES";
+      const strikes = Math.min(race.strikes, p.combat.timesDisabled);
+      this.goalValue.textContent = `${strikes} / ${race.strikes} · ${alive} left`;
+      this.goalValue.classList.toggle("warn", strikes >= race.strikes - 1);
+    } else if (race.mode === "battle") {
       this.lapLabel.textContent = "TAKEDOWNS";
       this.lap.textContent = `${p.combat.takedowns} / ${race.battleTarget.takedowns}`;
       this.goalRow.classList.remove("hidden");
@@ -264,7 +273,22 @@ export class Hud {
       this.standings.innerHTML = race.standings
         .map((v, i) => {
           let gap = "";
-          if (i === 0) gap = v.finished ? "FIN" : "LEADER";
+          if (v.eliminated) {
+            return (
+              `<div class="row out${v.isPlayer ? " me" : ""}"><span class="n">${i + 1}</span>` +
+              `<span class="chip" style="background:${v.def.color}"></span>` +
+              `<span class="name">${v.def.name}<small>${v.isPlayer ? "YOU" : v.driverName}</small></span><span class="gap">OUT</span></div>`
+            );
+          }
+          if (race.mode === "elimination" && race.state !== "countdown" && i === race.alive.length - 1 && i > 0 && !v.finished) {
+            // Last of the cars still running: out at the end of this lap unless it moves up.
+            return (
+              `<div class="row danger${v.isPlayer ? " me" : ""}"><span class="n">${i + 1}</span>` +
+              `<span class="chip" style="background:${v.def.color}"></span>` +
+              `<span class="name">${v.def.name}<small>${v.isPlayer ? "YOU" : v.driverName}</small></span><span class="gap">DANGER</span></div>`
+            );
+          }
+          if (i === 0) gap = v.finished ? (race.mode === "elimination" ? "WINNER" : "FIN") : "LEADER";
           else if (race.state !== "countdown") {
             const laps = v.finished ? 0 : race.lapsBehind(leader, v);
             const g = race.gapBetween(leader, v);
