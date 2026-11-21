@@ -237,7 +237,7 @@ export const CARS: CarDef[] = [
     accent: "#ffb02a",
     sprite: "assets/cars/extreme-wheelie.png",
     spriteFront: "down",
-    spriteAspect: 0.6445,
+    spriteAspect: 0.623,
     cardArt: "assets/ui/card-extreme-wheelie.jpg",
     visualLength: 5.0,
     hitbox: { length: 4.4, width: 2.2 },

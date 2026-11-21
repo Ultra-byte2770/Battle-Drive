@@ -2,6 +2,10 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.4.1 — Extreme Wheelie artwork update
+
+- New top-down sprite and card art for the Extreme Wheelie (also used for ??? in Street Race). Its stats and hitbox are unchanged.
+
 ## 1.4.0 — Street Race, police, a relic, and a secret
 
 **Street Race (new mode, in Free Play)**
