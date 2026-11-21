@@ -244,7 +244,7 @@ export class SettingsScreen {
       `<label class="opt">Music volume <input id="opt-music" type="range" min="0" max="100" value="${Math.round(o.musicVolume * 100)}"><b id="opt-music-v">${Math.round(o.musicVolume * 100)}%</b></label>` +
       (this.progress.secretUnlocked
         ? `<div class="opt secret-row"><button id="opt-secret" class="mini secret${o.secretMusic ? " on" : ""}" aria-pressed="${o.secretMusic}">Secret</button><span class="hint">${o.secretMusic ? "On" : "Off"}</span></div>`
-        : `<div class="opt secret-row"><button id="opt-secret" class="mini secret locked" disabled>Secret</button><span class="hint">Locked: defeat ??? in a Street Race</span></div>`) +
+        : `<div class="opt secret-row"><button id="opt-secret" class="mini secret locked" disabled>Secret</button><span class="hint">Locked: take out ??? or beat it to the line in a Street Race</span></div>`) +
       `</section>` +
       `<section><h3>Display</h3>` +
       `<label class="opt">Starting camera <select id="opt-camera"><option value="follow"${o.camera === "follow" ? " selected" : ""}>Following</option><option value="full"${o.camera === "full" ? " selected" : ""}>Full track</option></select></label>` +

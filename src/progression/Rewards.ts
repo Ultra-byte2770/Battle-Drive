@@ -44,7 +44,7 @@ export function computeReward(race: Race): RaceReward {
     if (race.mode === "street") {
       const cops = race.policeTakedowns.get(p) ?? 0;
       if (cops) lines.push({ label: `${cops} police unit${cops > 1 ? "s" : ""} taken out`, credits: cops * REWARDS.police });
-      if (race.bossResult?.byPlayer) lines.push({ label: "Defeated ???", credits: REWARDS.boss });
+      if (race.bossResult?.byPlayer) lines.push({ label: race.bossResult.how === "finish" ? "Beat ??? to the line" : "Took out ???", credits: REWARDS.boss });
     }
     if (race.mode === "elimination") {
       const out = race.eliminations.filter((e) => e.vehicle !== p && e.place > p.place).length;

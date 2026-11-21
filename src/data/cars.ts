@@ -243,7 +243,7 @@ export const CARS: CarDef[] = [
     hitbox: { length: 4.4, width: 2.2 },
     stats: { topSpeed: 170, acceleration: 42, braking: 56, handling: 3.5, stability: 76, mass: 1.2, health: 100, energy: 105 },
     special: "relic",
-    unlockHint: "Relic · defeat ??? in a Street Race",
+    unlockHint: "Relic · take out or outrace ??? in a Street Race",
   },
   // ---- Street Race police unit (Redline-built). Never raced by players.
   {

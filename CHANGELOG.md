@@ -2,6 +2,18 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.4.2 — ??? changes
+
+- ??? now starts on the grid, behind everyone, whenever it is in a Street Race (it no longer turns
+  up part-way through). Its music starts with the countdown.
+- **Two ways to beat it:**
+  - Take it out: the final hit, or at least 40% of the damage dealt to it.
+  - Cross the finish line before it does.
+
+  Either one pays 250 credits and, the first time, unlocks the Extreme Wheelie and the Secret
+  soundtrack. If someone else takes it out first, it is gone and cannot be beaten that race.
+- The unlock hints in Settings and the garage describe both ways.
+
 ## 1.4.1 — Extreme Wheelie artwork update
 
 - New top-down sprite and card art for the Extreme Wheelie (also used for ??? in Street Race). Its stats and hitbox are unchanged.

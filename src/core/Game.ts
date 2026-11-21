@@ -311,7 +311,6 @@ export class Game {
           police: { rookie: 2, standard: 3, expert: 4, master: 4 }[d] ?? 3,
           policeLevel: { rookie: 1, standard: 2, expert: 3, master: 4 }[d] ?? 2,
           boss: pr.rollBoss(),
-          bossAt: 0.3 + Math.random() * 0.3,
         };
       }
       if (setup.mode === "timeTrial") {
@@ -418,7 +417,7 @@ export class Game {
     for (const v of ev.spawns) {
       if (v.boss) {
         this.bossMusic = true;
-        this.hud.flash("WARNING  ·  ???  HAS ENTERED THE RACE", 3.2, "bad");
+        this.hud.flash("WARNING  ·  ???  IS ON THE GRID  ·  TAKE IT OUT OR BEAT IT TO THE LINE", 4, "bad");
         this.renderer.addBossArrival(v);
         this.renderer.addShake(6);
       } else if (v.police) {
@@ -433,7 +432,8 @@ export class Game {
       if (ev.bossDefeated.byPlayer) {
         const first = this.autopilot ? false : this.progress.defeatBoss();
         if (first) this.unlockedThisRace = true;
-        this.hud.flash(first ? "???  DEFEATED  ·  EXTREME WHEELIE UNLOCKED" : "???  DEFEATED", 4, "good");
+        const how = ev.bossDefeated.how === "finish" ? "BEATEN TO THE LINE" : "DEFEATED";
+        this.hud.flash(first ? `???  ${how}  ·  EXTREME WHEELIE UNLOCKED` : `???  ${how}`, 4, "good");
       } else {
         const by = ev.bossDefeated.by;
         this.hud.flash(`???  WAS TAKEN DOWN${by ? ` BY ${by.driverName.toUpperCase()}` : ""}`, 3, undefined);

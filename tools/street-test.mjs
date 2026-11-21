@@ -111,33 +111,47 @@ const street = (extra = {}) => new Race({ trackId: streetTrackId(77), laps: 5, m
 
 console.log("\nThe ??? boss");
 {
-  const race = street({ street: { police: 0, boss: true, bossAt: 0.3 } });
-  while (!race.boss && race.time < 300) race.step(SIM_DT, null);
+  const race = street({ street: { police: 0, boss: true } });
   const b = race.boss;
-  check(!!b && b.boss && b.driverName === "???" && b.def.id === "extreme-wheelie", "??? arrives in the Extreme Wheelie");
+  check(!!b && b.boss && b.driverName === "???" && b.def.id === "extreme-wheelie", "??? is in the Extreme Wheelie");
+  check(race.vehicles.indexOf(b) === race.vehicles.length - 1 && b.totalDist < race.player.totalDist, "it starts on the grid, behind everyone");
+  race.step(SIM_DT, null);
+  check(race.events.spawns.includes(b), "its arrival is announced on the first step (the game starts its music then)");
   const normal = new Vehicle(0, getCar("extreme-wheelie"), "x", false).combat.maxHealth;
   check(b.combat.maxHealth === normal * 2 && b.combat.health === normal * 2, `twice the usual health (${b.combat.maxHealth})`);
   check(b.combat.slots[0].def.id === "flamethrower" && b.combat.slots[1].def.id === "shock-pulse" && b.combat.equip.def.id === "signal-jammer", "Flamethrower, Shock Pulse and Signal Jammer");
-  const lead = Math.max(...race.racers.map((v) => v.totalDist)) / race.track.length;
-  check(lead >= 0.3 && lead < 0.32 && race.racers.includes(b), "it joins the race at its moment, as a racer");
-  check(Math.abs(b.totalDist - race.player.totalDist) < 120, "it appears close behind the player");
-  // Beat it: the player lands the hits (applied between steps, then the race director looks at them).
-  while (b.combat.ghost || b.combat.protectTimer > 0) race.step(SIM_DT, null);
+  check(race.racers.includes(b), "it races for a place");
+  // Beat it by taking it out: the player lands the hits (applied between steps, then the director looks at them).
+  while (race.state === "countdown" || b.combat.ghost || b.combat.protectTimer > 0) race.step(SIM_DT, null);
   for (let i = 0; i < 20 && !b.combat.disabled; i++) race.combat.attack(b, 30, race.player);
   race.streetDirector();
-  check(race.bossResult?.byPlayer === true && b.eliminated, "beaten by the player: credited, and it leaves the road");
+  check(race.bossResult?.byPlayer === true && race.bossResult.how === "takedown" && b.eliminated, "taken out by the player: credited, and it leaves the road");
   race.player.finished = true;
-  const r = computeReward(race);
-  check(r.lines.some((l) => l.label === "Defeated ???" && l.credits === 250), "beating it pays 250 credits");
+  check(computeReward(race).lines.some((l) => l.label === "Took out ???" && l.credits === 250), "taking it out pays 250 credits");
   // Not credited when someone else does most of the work.
-  const r2 = street({ street: { police: 0, boss: true, bossAt: 0.3 } });
-  while (!r2.boss && r2.time < 300) r2.step(SIM_DT, null);
+  const r2 = street({ street: { police: 0, boss: true } });
   const rival = r2.racers.find((v) => !v.isPlayer && !v.boss);
-  while (r2.boss.combat.ghost || r2.boss.combat.protectTimer > 0) r2.step(SIM_DT, null);
+  while (r2.state === "countdown" || r2.boss.combat.ghost || r2.boss.combat.protectTimer > 0) r2.step(SIM_DT, null);
   r2.combat.attack(r2.boss, 20, r2.player);
   for (let i = 0; i < 20 && !r2.boss.combat.disabled; i++) r2.combat.attack(r2.boss, 30, rival);
   r2.streetDirector();
-  check(r2.bossResult?.byPlayer === false, "beaten by someone else: no credit for the player");
+  check(r2.bossResult?.byPlayer === false, "taken out by someone else: no credit for the player");
+  // Beat it to the line: hold ??? back so the player finishes first.
+  const r3 = street({ street: { police: 0, boss: true } });
+  let defeatEvent = null;
+  while (!r3.player.finished && r3.time < 600) {
+    r3.boss.control.throttle = 0;
+    r3.drivers.get(r3.boss).speedLimit = 3;
+    r3.step(SIM_DT, null);
+    if (r3.events.bossDefeated) defeatEvent = r3.events.bossDefeated;
+  }
+  check(defeatEvent?.byPlayer === true && defeatEvent.how === "finish" && !r3.boss.finished, "crossing the line before ??? beats it");
+  check(computeReward(r3).lines.some((l) => l.label === "Beat ??? to the line" && l.credits === 250), "beating it to the line pays 250 credits");
+  // ??? finishing first: no win for the player.
+  const r4 = street({ street: { police: 0, boss: true } });
+  while (!r4.boss.finished && r4.time < 600) { r4.drivers.get(r4.player).speedLimit = 3; r4.step(SIM_DT, null); }
+  while (!r4.player.finished && r4.time < 900) { r4.drivers.get(r4.player).speedLimit = null; r4.step(SIM_DT, null); }
+  check(r4.boss.finished && r4.player.finished && r4.bossResult === null, "if ??? crosses the line first, it is not beaten");
 }
 
 console.log("\nUnlocks and save data");
