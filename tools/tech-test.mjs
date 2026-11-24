@@ -47,7 +47,7 @@ const press = (a, d) => { d.control.equipment = true; a.step({}, 1); d.control.e
 
 console.log("\nManufacturer compatibility");
 {
-  const excl = [...WEAPONS, ...EQUIPMENT].filter((i) => i.manufacturer);
+  const excl = [...WEAPONS, ...EQUIPMENT].filter((i) => i.manufacturer && i.manufacturer !== "relic");
   const byMake = {};
   for (const i of excl) (byMake[i.manufacturer] ||= []).push(i.name);
   for (const [m, names] of Object.entries(byMake)) console.log(`       ${m}: ${names.join(", ")}`);
@@ -419,6 +419,7 @@ for (const difficulty of ["rookie", "standard", "expert", "master"]) {
     ["4x Vexridge", { playerCarId: "vexridge", opponentCarIds: ["vexridge", "vexridge", "vexridge"], playerLoadout: MANUFACTURER_LOADOUTS.vantage[3] }],
     ["4x Quantumis", { playerCarId: "quantumis", opponentCarIds: ["quantumis", "quantumis", "quantumis"], playerLoadout: MANUFACTURER_LOADOUTS.parallax[3] }],
     ["4x Aegisfall", { playerCarId: "aegisfall", opponentCarIds: ["aegisfall", "aegisfall", "aegisfall"], playerLoadout: MANUFACTURER_LOADOUTS.bastion[3] }],
+    ["4x Rev-9", { playerCarId: "rev-9", opponentCarIds: ["rev-9", "rev-9", "rev-9"], playerLoadout: MANUFACTURER_LOADOUTS.relic[2] }],
   ]) {
     const race = new Race({ trackId: "neon-circuit", laps: 5, difficulty, autopilot: true, ...cfg });
     let n = 0, bad = false;

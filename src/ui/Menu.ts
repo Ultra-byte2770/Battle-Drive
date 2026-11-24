@@ -11,6 +11,7 @@ import { getEvent } from "../data/campaign.js";
 import { TRACKS } from "../data/tracks.js";
 import type { Personality } from "../data/rivals.js";
 import { eventBriefHtml } from "./Screens.js";
+import { lineupChoices } from "../race/Setups.js";
 import { escapeHtml } from "./html.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -35,7 +36,7 @@ export interface ResultsExtra {
   again?: string;
 }
 
-export type FieldType = "mixed" | "mirror" | "rivals";
+export type FieldType = "mixed" | "mirror" | "rivals" | "pick";
 export type RivalTech = "stock" | "matched";
 export interface RaceSetup {
   carId: string;
@@ -47,6 +48,8 @@ export interface RaceSetup {
   trackId: string;
   opponents: number;
   personality: Personality | "mixed";
+  /** Free Play "Choose" field: one entry per opponent slot. */
+  lineup?: string[];
   /** Set when racing a campaign event: the event decides track, mode, laps and rivals. */
   eventId?: string;
   /** Set for a tutorial lesson. */
@@ -55,8 +58,8 @@ export interface RaceSetup {
   citySeed?: number;
 }
 
-export type ScreenName = "main" | "campaign" | "tutorial" | "settings" | "menu" | "garage" | "pause" | "results" | null;
-export const SCREENS = ["main", "campaign", "tutorial", "settings", "menu", "garage", "pause", "results"];
+export type ScreenName = "main" | "campaign" | "special" | "tutorial" | "settings" | "menu" | "garage" | "pause" | "results" | null;
+export const SCREENS = ["main", "campaign", "special", "tutorial", "settings", "menu", "garage", "pause", "results"];
 
 /** Race preparation, pause and results screens. The garage lives in Garage.ts. */
 export class Menu {
@@ -80,6 +83,14 @@ export class Menu {
     this.segmented("pers-options", s.personality, (v) => (s.personality = v));
     $("mode-options").addEventListener("click", () => this.updateRows());
     $("field-options").addEventListener("click", () => this.updateRows());
+    $("opp-options").addEventListener("click", () => this.renderLineup());
+    $("lineup-options").addEventListener("change", (e) => {
+      const sel = (e.target as HTMLElement).closest<HTMLSelectElement>("select[data-slot]");
+      if (!sel) return;
+      s.lineup[Number(sel.dataset.slot)] = sel.value;
+      this.progress.persist();
+      this.renderLineup();
+    });
     $("btn-prep-back").addEventListener("click", () => this.cb.onBack());
 
     $("car-cards").addEventListener("click", (e) => {
@@ -127,6 +138,7 @@ export class Menu {
       trackId: s.track,
       opponents: s.opponents,
       personality: s.personality as Personality | "mixed",
+      lineup: [...s.lineup],
       eventId: this.eventId ?? undefined,
     };
   }
@@ -151,12 +163,51 @@ export class Menu {
     this.refresh();
   }
 
+  /**
+   * "Choose" field: one drop-down per opponent. A car already taken by another slot is
+   * greyed out (unless it is the player's own car), as is a named rival already picked.
+   * Relic cars appear once the player owns them; police units never do.
+   */
+  private renderLineup(): void {
+    const s = this.progress.data.settings;
+    const pr = this.progress;
+    const mine = pr.data.selectedCar;
+    const choices = lineupChoices().filter((x) => getCar(x.carId).special !== "relic" || pr.ownsCar(x.carId));
+    const valid = new Set(choices.map((x) => x.value));
+    for (let i = 0; i < s.lineup.length; i++) if (!valid.has(s.lineup[i])) s.lineup[i] = "random";
+    // Settle clashes top-down so the drop-downs always show a legal lineup.
+    const carOf = (v: string): string | null => choices.find((x) => x.value === v)?.carId ?? null;
+    for (let i = 0; i < s.opponents; i++) {
+      const car = carOf(s.lineup[i]);
+      if (!car) continue;
+      const clash = s.lineup.slice(0, i).some((v, j) => j < s.opponents && (v === s.lineup[i] && v.startsWith("rival:") || (car !== mine && carOf(v) === car)));
+      if (clash) s.lineup[i] = "random";
+    }
+    const html: string[] = [];
+    for (let i = 0; i < s.opponents; i++) {
+      const others = s.lineup.filter((_, j) => j !== i && j < s.opponents);
+      const usedCars = new Set(others.map(carOf).filter((c): c is string => !!c && c !== mine));
+      const opt = (x: { value: string; label: string; carId: string }): string => {
+        const off = (usedCars.has(x.carId) && x.carId !== mine) || (x.value.startsWith("rival:") && others.includes(x.value));
+        return `<option value="${x.value}"${s.lineup[i] === x.value ? " selected" : ""}${off ? " disabled" : ""}>${escapeHtml(x.label)}${off ? " · taken" : x.carId === mine ? " · your car" : ""}</option>`;
+      };
+      html.push(
+        `<label class="ls"><span>${i + 1}</span><select data-slot="${i}"><option value="random"${s.lineup[i] === "random" ? " selected" : ""}>Random car</option>` +
+          `<optgroup label="Named rivals">${choices.filter((x) => x.named).map(opt).join("")}</optgroup>` +
+          `<optgroup label="Cars (driver uses the AI personality setting)">${choices.filter((x) => !x.named).map(opt).join("")}</optgroup></select></label>`,
+      );
+    }
+    $("lineup-options").innerHTML = html.join("");
+  }
+
   /** Grey out settings that do not apply to the chosen mode / field. */
   private updateRows(): void {
     const s = this.progress.data.settings;
     const solo = s.mode === "timeTrial";
     const battle = s.mode === "battle";
     const named = s.field === "rivals";
+    $("lineup-row").classList.toggle("hidden", s.field !== "pick");
+    if (s.field === "pick") this.renderLineup();
     const set = (id: string, off: boolean, why = ""): void => {
       const el = $(id).closest<HTMLElement>(".laps")!;
       el.classList.toggle("off", off);
@@ -169,6 +220,7 @@ export class Menu {
     set("opp-options", solo, "No AI in Time Trial");
     set("field-options", solo, "No AI in Time Trial");
     set("pers-options", solo || named, named ? "Named rivals have their own personalities" : "No AI in Time Trial");
+    set("lineup-options", solo, "No AI in Time Trial");
     set("tech-options", solo, "No AI in Time Trial");
   }
 
@@ -201,8 +253,9 @@ export class Menu {
     $("loadout-note").textContent = `${getCar(carId).name} has ${PRESETS_PER_CAR} presets. Change what is installed, buy and upgrade in the garage.`;
     // Event briefing replaces the Free Play settings.
     const ev = this.eventId ? getEvent(this.eventId) : null;
-    $("prep-title").textContent = ev ? "CAMPAIGN EVENT" : "FREE PLAY";
-    $("prep-strap").textContent = ev ? `${ev.division.toUpperCase()} DIVISION · CHOOSE YOUR CAR AND PRESET` : "CHOOSE A CAR, A PRESET, AND THE RACE";
+    const special = ev?.division === "special";
+    $("prep-title").textContent = special ? "SPECIAL EVENT" : ev ? "CAMPAIGN EVENT" : "FREE PLAY";
+    $("prep-strap").textContent = special ? "ONE ON ONE · CHOOSE YOUR CAR AND PRESET" : ev ? `${ev.division.toUpperCase()} DIVISION · CHOOSE YOUR CAR AND PRESET` : "CHOOSE A CAR, A PRESET, AND THE RACE";
     $("prep-event").classList.toggle("hidden", !ev);
     $("prep-settings").classList.toggle("hidden", !!ev);
     $("menu").classList.toggle("with-event", !!ev);

@@ -75,13 +75,14 @@
       <div class="strap">NEXT-GEN AUTONOMOUS COMBAT SUPERCARS · RACE · DISRUPT · ELIMINATE</div>
       <nav id="main-buttons">
         <button data-go="campaign" class="mm"><b>Campaign</b><small id="main-campaign-note"></small></button>
+        <button data-go="special" class="mm"><b>Special Events</b><small id="main-special-note"></small></button>
         <button data-go="freePlay" class="mm"><b>Free Play</b><small>Any track, mode and field</small></button>
         <button data-go="garage" class="mm"><b>Garage</b><small><span id="main-credits">0</span> credits</small></button>
         <button data-go="tutorial" class="mm"><b>Tutorial</b><small id="main-tutorial-note"></small></button>
         <button data-go="settings" class="mm"><b>Settings</b><small>Audio, display and controls</small></button>
       </nav>
       <div id="main-stats" class="main-stats"></div>
-      <div class="main-version">Battle Drive v1.4.3</div>
+      <div class="main-version">Battle Drive v1.5.0</div>
       <div class="main-foot" id="main-keys"></div>
     </div>
   </div>
@@ -94,6 +95,16 @@
     </div></header>
     <p class="hint">Four divisions. Clear three events in a division to open the next. Each event pays a one-time bonus on its first clear; replays pay ordinary race rewards.</p>
     <div id="campaign-body"></div>
+  </div>
+
+  <!-- ===== Special Events ===== -->
+  <div id="special" class="screen page hidden">
+    <header><div class="hrow">
+      <div class="logo"><span class="mark"></span>BATTLE DRIVE <em>//</em> <span class="sub">SPECIAL EVENTS</span></div>
+      <div class="wallet"><span class="cr"><b id="special-credits">0</b> credits</span><button class="ghost" data-back>MAIN MENU</button></div>
+    </div></header>
+    <p class="hint">One-off challenges outside the divisions. They are always open, they are hard, and winning one unlocks something you cannot buy.</p>
+    <div id="special-body"></div>
   </div>
 
   <!-- ===== Tutorial ===== -->
@@ -149,8 +160,9 @@
         <div id="opp-options" class="seg"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3" class="on">3</button><button data-v="4">4</button><button data-v="5">5</button></div>
       </div>
       <div class="laps"><span>FIELD</span>
-        <div id="field-options" class="seg"><button data-v="mixed" class="on" title="The other cars, with their manufacturer loadouts">Other cars</button><button data-v="mirror" title="Copies of your own car: equal machinery">Same car as you</button><button data-v="rivals" title="Blitz, Bulwark, Cipher, Riot, Specter and Vector with their own cars, loadouts and personalities">Named rivals</button></div>
+        <div id="field-options" class="seg"><button data-v="mixed" class="on" title="The other cars, with their manufacturer loadouts">Other cars</button><button data-v="mirror" title="Copies of your own car: equal machinery">Same car as you</button><button data-v="rivals" title="Blitz, Bulwark, Cipher, Riot, Specter and Vector with their own cars, loadouts and personalities">Named rivals</button><button data-v="pick" title="Choose each opponent yourself: a named rival, a particular car, or random">Choose</button></div>
       </div>
+      <div class="laps wide hidden" id="lineup-row"><span>LINEUP</span><div id="lineup-options" class="lineup"></div></div>
       <div class="laps"><span>PERSONALITY</span>
         <div id="pers-options" class="seg"><button data-v="tactical" class="on">Tactical</button><button data-v="defensive">Defensive</button><button data-v="aggressive">Aggressive</button><button data-v="reckless">Reckless</button><button data-v="mixed">Mixed</button></div>
       </div>

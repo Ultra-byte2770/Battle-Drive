@@ -1,6 +1,7 @@
 import { clamp, lerp, makeRng } from "../core/math.js";
 import { Track } from "../track/Track.js";
 import { Vehicle } from "../vehicle/Vehicle.js";
+import { THRUSTER } from "../data/weapons.js";
 
 /**
  * Racing controller. It only produces a ControlInput (throttle change + steer),
@@ -108,6 +109,7 @@ export class RacingAI {
   private defendTarget: number | null = null;
   /** Lane requested by the combat controller to line up a shot (used only on straights with no traffic issue). */
   tacticalLane: number | null = null;
+  private reversedFor = 0;
   /** Optional cap on the speed the driver aims for, m/s (tutorial drivers holding station). */
   speedLimit: number | null = null;
   /** A car to drive into on purpose (Street Race police): no avoiding, no following, aim straight at it. */
@@ -259,8 +261,45 @@ export class RacingAI {
     if (Math.abs(err) < 0.12 && Math.abs(v.latVel) < 0.3) steer = 0;
 
     const wantThrottle = clamp(allowed / topSpeed, 0, 1);
+    let throttleIn = clamp((wantThrottle - v.throttle) * 12, -1, 1);
+    // Phase Mine: the controls work backwards. Like a person, the driver needs a moment to
+    // notice and then drives "inverted" until the effect wears off.
+    const rev = v.combat.status.remaining("reversed");
+    if (rev > 0) {
+      this.reversedFor += dt;
+      if (this.reversedFor > 0.6 + diff.reaction * 3) {
+        steer = -steer;
+        throttleIn = -throttleIn;
+      }
+    } else this.reversedFor = 0;
     v.control.steer = steer;
-    v.control.throttle = clamp((wantThrottle - v.throttle) * 12, -1, 1);
+    v.control.throttle = throttleIn;
+    v.control.thrust = this.decideThrust(track, err, laneLimit, dt);
+  }
+
+  /**
+   * Rev-9 side thrusters: a sideways kick to get round the car in front, or to jink out of
+   * the line of fire. Never into a wall, and never when the energy is needed for weapons.
+   */
+  private decideThrust(track: Track, err: number, laneLimit: number, dt: number): number {
+    const v = this.vehicle;
+    const c = v.combat;
+    if (v.def.trait?.id !== "thrusters" || c.thrusterCooldown > 0 || c.disabled) return 0;
+    if (c.energy < THRUSTER.energy + c.maxEnergy * this.difficulty.energyReserve) return 0;
+    const room = (dir: number): boolean => Math.abs(v.d + dir * 2.4) < laneLimit;
+    let dir = 0;
+    const o = this.blocker;
+    if (o && this.passSide !== 0 && !o.intangible) {
+      const ahead = track.delta(v.s, o.s);
+      if (ahead > 0 && ahead < 14 && Math.abs(o.d - v.d) < CAR_GAP_SIDE) dir = this.passSide;
+    }
+    if (!dir && c.sinceAttacked < dt * 1.5 && this.rng() < 0.35 * this.difficulty.prediction) dir = this.rng() < 0.5 ? -1 : 1;
+    if (!dir && Math.abs(err) > 3 && this.rng() < 0.02) dir = Math.sign(err);
+    if (!dir) return 0;
+    if (!room(dir)) dir = room(-dir) && c.sinceAttacked < 0.2 ? -dir : 0;
+    // Reversed controls also reverse the thrusters.
+    if (dir && c.status.has("reversed") && this.reversedFor > 0.6 + this.difficulty.reaction * 3) dir = -dir;
+    return dir;
   }
 
   /**

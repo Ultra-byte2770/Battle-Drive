@@ -89,8 +89,10 @@ export function stepVehicle(v: Vehicle, track: Track, dt: number, canDrive: bool
   const st = v.stats;
   const ctl = v.control;
 
-  // Persistent throttle: only changes while a throttle input is held.
-  v.throttle = clamp(v.throttle + clamp(ctl.throttle, -1, 1) * PHYS.throttleRate * dt, 0, 1);
+  // Persistent throttle: only changes while a throttle input is held. A Phase Mine reverses
+  // the controls: throttle up lowers the setting and steering pushes the other way.
+  const rev = v.mods.reversed ? -1 : 1;
+  v.throttle = clamp(v.throttle + rev * clamp(ctl.throttle, -1, 1) * PHYS.throttleRate * dt, 0, 1);
 
   if (!canDrive) {
     v.speed = 0;
@@ -146,7 +148,7 @@ export function stepVehicle(v: Vehicle, track: Track, dt: number, canDrive: bool
   }
 
   // --- lateral steering -------------------------------------------------------
-  const steer = disabled ? 0 : clamp(ctl.steer, -1, 1); // steering has no effect while disabled
+  const steer = disabled ? 0 : rev * clamp(ctl.steer, -1, 1); // steering has no effect while disabled
   if (Math.abs(steer) > 0.02) {
     v.latVel = approach(v.latVel, steer * handling, handling * PHYS.steerResponse * steerAuthority * dt);
   } else {

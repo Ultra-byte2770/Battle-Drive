@@ -1,6 +1,7 @@
 import { formatTime, ordinal } from "../core/math.js";
 import { msToKmh } from "../core/units.js";
 import { isTargeted } from "../data/equipment.js";
+import { THRUSTER } from "../data/weapons.js";
 import { needsLock, WeaponDef } from "../data/weapons.js";
 import { Race } from "../race/Race.js";
 import { CameraMode } from "../render/Camera.js";
@@ -153,11 +154,16 @@ export class Hud {
       if (st.has("slow")) parts.push(`<span class="chip bad">SLOWED ${st.remaining("slow").toFixed(1)}s</span>`);
       if (st.has("snare")) parts.push(`<span class="chip bad">SNARED ${st.remaining("snare").toFixed(1)}s</span>`);
       if (st.has("tractionLoss")) parts.push('<span class="chip bad">NO GRIP</span>');
-      if (st.has("phase")) parts.push(`<span class="chip good">PHASED ${st.remaining("phase").toFixed(1)}s</span>`);
+      if (st.has("reversed")) parts.push(`<span class="chip bad">CONTROLS REVERSED ${st.remaining("reversed").toFixed(1)}s</span>`);
+      if (st.has("echo")) parts.push(`<span class="chip good">CLOAKED ${st.remaining("echo").toFixed(1)}s</span>`);
+      else if (st.has("phase")) parts.push(`<span class="chip good">PHASED ${st.remaining("phase").toFixed(1)}s</span>`);
       else if (c.ghost) parts.push('<span class="chip good">INTANGIBLE</span>');
       if (st.has("boostSpeed")) parts.push(`<span class="chip good">SPEED +${Math.round(st.strongest("boostSpeed") * 100)}%</span>`);
       if (st.has("boostAccel")) parts.push(`<span class="chip good">ACCEL +${Math.round(st.strongest("boostAccel") * 100)}%</span>`);
       if (st.has("boostHandling")) parts.push(`<span class="chip good">HANDLING +${Math.round(st.strongest("boostHandling") * 100)}%</span>`);
+      if (race.player.def.trait?.id === "thrusters") {
+        parts.push(c.thrusterCooldown > 0 ? `<span class="chip">THRUSTERS ${c.thrusterCooldown.toFixed(1)}s</span>` : c.energy < THRUSTER.energy ? '<span class="chip bad">THRUSTERS · LOW ENERGY</span>' : '<span class="chip good">THRUSTERS READY</span>');
+      }
       if (c.health < c.maxHealth) parts.push(c.sinceHealthDamage >= 5 ? '<span class="good">REPAIRING +2/s</span>' : `<span>repair in ${(5 - c.sinceHealthDamage).toFixed(0)}s</span>`);
       if (c.energy < c.maxEnergy) parts.push(c.sinceCombat >= 3 ? '<span class="good">CHARGING +9/s</span>' : "<span>in combat +2/s</span>");
       status = parts.join(" ");

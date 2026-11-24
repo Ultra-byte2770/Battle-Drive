@@ -2,7 +2,7 @@ import type { Difficulty } from "../ai/RacingAI.js";
 import { EventDef } from "../data/campaign.js";
 import { CARS, getCar, STARTER_CAR_IDS } from "../data/cars.js";
 import { Loadout, MANUFACTURER_LOADOUTS } from "../data/equipment.js";
-import { getRival, Personality, RIVALS } from "../data/rivals.js";
+import { getRival, Personality, RIVALS, SPECIAL_RIVALS } from "../data/rivals.js";
 import { CarUpgrades, stockUpgrades } from "../progression/Economy.js";
 import type { GameMode, RaceConfig, RivalSpec } from "./Race.js";
 
@@ -20,7 +20,9 @@ export interface FreePlayChoice {
   laps: number;
   difficulty: Difficulty;
   opponents: number;
-  field: "mixed" | "mirror" | "rivals";
+  field: "mixed" | "mirror" | "rivals" | "pick";
+  /** "pick" field: what goes in each opponent slot ("random", "rival:<id>" or "car:<id>"). */
+  lineup?: string[];
   personality: Personality | "mixed";
   rivalTech: "stock" | "matched";
 }
@@ -29,6 +31,7 @@ export function freePlayRivals(c: FreePlayChoice): RivalSpec[] {
   if (c.mode === "timeTrial") return [];
   const n = c.opponents;
   const pers = (i: number): Personality => (c.personality === "mixed" ? PERSONALITY_CYCLE[i % 4] : c.personality);
+  if (c.field === "pick") return pickedRivals(c, pers);
   if (c.field === "rivals") {
     // The named rivals bring their own car, loadout and personality.
     return RIVALS.slice(0, n).map((r) => ({ carId: r.car, name: r.name, loadout: r.loadout, personality: r.personality }));
@@ -47,6 +50,65 @@ export function freePlayRivals(c: FreePlayChoice): RivalSpec[] {
     perMake.set(make, k + 1);
     const list = MANUFACTURER_LOADOUTS[make];
     return { carId, name: GENERIC_NAMES[i % GENERIC_NAMES.length], loadout: list[k % list.length], personality: pers(i) };
+  });
+}
+
+/** Default loadout for a car driven by a generic driver: its maker's k-th build (the Rev-9 brings its own systems). */
+function genericLoadout(carId: string, k: number): Loadout {
+  if (carId === "rev-9") return SPECIAL_RIVALS.find((r) => r.id === "rev9")!.loadout;
+  const list = MANUFACTURER_LOADOUTS[getCar(carId).manufacturer];
+  return list[k % list.length];
+}
+
+/** Every opponent a Free Play lineup slot can hold, for the menu and for validation. */
+export function lineupChoices(): { value: string; label: string; carId: string; named: boolean }[] {
+  return [
+    ...[...RIVALS, ...SPECIAL_RIVALS].map((r) => ({ value: "rival:" + r.id, label: `${r.name} (${getCar(r.car).name})`, carId: r.car, named: true })),
+    ...CARS.filter((x) => x.special !== "police").map((x) => ({ value: "car:" + x.id, label: x.name, carId: x.id, named: false })),
+  ];
+}
+
+/** The car a lineup entry puts on the grid, or null for "random" / unknown entries. */
+export function lineupCar(entry: string): string | null {
+  return lineupChoices().find((x) => x.value === entry)?.carId ?? null;
+}
+
+/**
+ * "Choose" field: the player fills each opponent slot with a named rival, a particular car
+ * or "random". No two opponents share a car unless it is the player's own; a slot that
+ * breaks that rule, and every "random" slot, takes a car nobody else is using.
+ */
+function pickedRivals(c: FreePlayChoice, pers: (i: number) => Personality): RivalSpec[] {
+  const lineup = c.lineup ?? [];
+  const taken = new Set<string>();
+  const out: (RivalSpec | null)[] = [];
+  const usedNames = new Set<string>();
+  for (let i = 0; i < c.opponents; i++) {
+    const entry = lineup[i] ?? "random";
+    const carId = lineupCar(entry);
+    if (!carId || (taken.has(carId) && carId !== c.carId) || (entry.startsWith("rival:") && usedNames.has(entry))) {
+      out.push(null);
+      continue;
+    }
+    if (carId !== c.carId) taken.add(carId);
+    if (entry.startsWith("rival:")) {
+      usedNames.add(entry);
+      const r = getRival(entry.slice(6));
+      out.push({ carId: r.car, name: r.name, loadout: r.loadout, personality: r.personality });
+    } else {
+      out.push({ carId, name: GENERIC_NAMES[i % GENERIC_NAMES.length], loadout: genericLoadout(carId, i), personality: pers(i) });
+    }
+  }
+  // Random slots: ordinary cars nobody is driving yet, originals and newer models alternating.
+  const free = CARS.filter((x) => !x.special && x.id !== c.carId && !taken.has(x.id)).map((x) => x.id);
+  const firsts = free.filter((id) => STARTER_CAR_IDS.includes(id)), seconds = free.filter((id) => !STARTER_CAR_IDS.includes(id));
+  const pool: string[] = [];
+  for (let i = 0; i < Math.max(firsts.length, seconds.length); i++) pool.push(...(firsts[i] ? [firsts[i]] : []), ...(seconds[i] ? [seconds[i]] : []));
+  let p = 0;
+  return out.map((spec, i) => {
+    if (spec) return spec;
+    const carId = pool[p++ % pool.length] ?? c.carId;
+    return { carId, name: GENERIC_NAMES[i % GENERIC_NAMES.length], loadout: genericLoadout(carId, i), personality: pers(i) };
   });
 }
 

@@ -1,10 +1,11 @@
-import { DIVISIONS, EventDef, eventsIn } from "../data/campaign.js";
+import { DIVISIONS, EventDef, eventsIn, SPECIAL_EVENTS } from "../data/campaign.js";
 import { getCar } from "../data/cars.js";
 import { getRival, PERSONALITIES } from "../data/rivals.js";
 import { getTrack } from "../data/tracks.js";
 import { formatTime, ordinal } from "../core/math.js";
 import { Action, ACTION_LABELS, codeLabel, DEFAULT_BINDINGS, Input } from "../input/Input.js";
 import { Progress } from "../progression/Save.js";
+import { getItem } from "../progression/Economy.js";
 import { assetUrl } from "../render/Assets.js";
 import { LESSONS } from "../tutorial/Lessons.js";
 import { escapeHtml } from "./html.js";
@@ -15,6 +16,7 @@ const MODE_LABEL: Record<string, string> = { battleRace: "Battle Race", race: "R
 
 export function eventGoal(e: EventDef): string {
   if (e.targetLap !== undefined) return `Lap in ${formatTime(e.targetLap)} or better`;
+  if (e.mode === "battle" && e.rivals.length === 1) return `Win the duel on takedowns (first to ${e.battle?.takedowns}, ${Math.round((e.battle?.seconds ?? 300) / 60)} min)`;
   if (e.mode === "battle") return `Finish ${ordinal(e.clearPlace ?? 2)} or better on takedowns (first to ${e.battle?.takedowns}, ${Math.round((e.battle?.seconds ?? 300) / 60)} min)`;
   if (e.mode === "elimination") {
     const field = e.rivals.length + 1, place = e.clearPlace ?? 3;
@@ -33,7 +35,7 @@ export function eventSummary(e: EventDef): string {
 export class MainMenu {
   constructor(
     private readonly progress: Progress,
-    nav: { campaign(): void; freePlay(): void; garage(): void; tutorial(): void; settings(): void },
+    nav: { campaign(): void; special(): void; freePlay(): void; garage(): void; tutorial(): void; settings(): void },
   ) {
     $("main-buttons").addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>("[data-go]");
@@ -47,9 +49,11 @@ export class MainMenu {
   refresh(): void {
     const d = this.progress.data;
     $("main-credits").textContent = d.credits.toLocaleString("en-US");
-    const cleared = Object.values(d.campaign).filter((r) => r.cleared).length;
+    const cleared = DIVISIONS.reduce((a, div) => a + this.progress.clearedIn(div.id), 0);
     const total = DIVISIONS.reduce((a, div) => a + eventsIn(div.id).length, 0);
     $("main-campaign-note").textContent = `${cleared} / ${total} events cleared`;
+    const sp = SPECIAL_EVENTS.filter((e) => d.campaign[e.id]?.cleared).length;
+    $("main-special-note").textContent = sp < SPECIAL_EVENTS.length ? "Win one to unlock a Relic" : `${sp} / ${SPECIAL_EVENTS.length} won`;
     $("main-tutorial-note").textContent = `${d.lessons.length} / ${LESSONS.length} lessons done`;
     $("main-stats").textContent = d.stats.races ? `${d.stats.races} races · ${d.stats.wins} wins · ${d.stats.takedowns} takedowns` : "Welcome. New to Battle Drive? Start with the tutorial.";
   }
@@ -91,6 +95,42 @@ export class CampaignScreen {
         })
         .join("");
       return `<section class="div${open ? "" : " shut"}"><h3>${div.name}<small>${pr.clearedIn(div.id)} / ${eventsIn(div.id).length}</small></h3><p>${div.blurb}</p>${lock}<div class="evs">${cards}</div></section>`;
+    }).join("");
+  }
+}
+
+// ===================================================================== special events
+export class SpecialScreen {
+  constructor(
+    private readonly progress: Progress,
+    private readonly onPick: (eventId: string) => void,
+  ) {
+    $("special-body").addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-event]");
+      if (b) this.onPick(b.dataset.event!);
+    });
+  }
+
+  refresh(): void {
+    const pr = this.progress;
+    $("special-credits").textContent = pr.data.credits.toLocaleString("en-US");
+    $("special-body").innerHTML = SPECIAL_EVENTS.map((e) => {
+      const rec = pr.data.campaign[e.id];
+      const foe = getCar(getRival(e.rivals[0]).car);
+      const prizes = [...(e.unlocks?.car ? [getCar(e.unlocks.car).name] : []), ...(e.unlocks?.items ?? []).map((id) => getItem(id).name)];
+      const status = rec?.cleared
+        ? `<span class="ok">Won · unlocked</span>`
+        : rec
+          ? `<span class="tried">${rec.attempts} attempt${rec.attempts > 1 ? "s" : ""}</span>`
+          : `<span class="new">+${e.firstClear} credits on the first win</span>`;
+      return (
+        `<button class="sp-ev${rec?.cleared ? " cleared" : ""}" data-event="${e.id}" style="--c:${foe.color}">` +
+        `<span class="art" style="background-image:url('${assetUrl(foe.cardArt)}')"></span>` +
+        `<span class="body"><span class="nm">${e.name}</span><span class="sum">${eventSummary(e)}</span>` +
+        `<span class="blurb">${e.blurb}</span><span class="goal">Goal: ${eventGoal(e)}</span>` +
+        (prizes.length ? `<span class="prize"><b>Unlocks</b> ${prizes.join(" · ")}</span>` : "") +
+        `${status}</span></button>`
+      );
     }).join("");
   }
 }

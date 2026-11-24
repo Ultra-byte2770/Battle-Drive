@@ -10,7 +10,9 @@ export type StatusType =
   | "snare" // reduces acceleration and lateral handling
   | "tractionLoss"
   | "jam" // no target locks, no targeted equipment
-  | "phase"; // intangible (Phase Shield)
+  | "phase" // intangible (Phase Shield, Phase Mine, Echo Cloak)
+  | "reversed" // steering and throttle work backwards (Phase Mine)
+  | "echo"; // cloaked by an Echo Cloak (only changes how the car is drawn)
 
 interface Effect {
   type: StatusType;
@@ -25,9 +27,11 @@ export interface Mods {
   handling: number;
   traction: number;
   jammed: boolean;
+  /** Phase Mine: steering and throttle inputs are reversed. */
+  reversed: boolean;
 }
 
-export const neutralMods = (): Mods => ({ topSpeed: 1, accel: 1, handling: 1, traction: 1, jammed: false });
+export const neutralMods = (): Mods => ({ topSpeed: 1, accel: 1, handling: 1, traction: 1, jammed: false, reversed: false });
 
 export const STATUS_CAPS = { speedReduction: 0.45, handlingReduction: 0.5, tractionReduction: 0.6 };
 
@@ -78,5 +82,6 @@ export class StatusSet {
     m.handling = (1 + this.strongest("boostHandling")) * (1 - Math.min(STATUS_CAPS.handlingReduction, snare));
     m.traction = 1 - Math.min(STATUS_CAPS.tractionReduction, this.strongest("tractionLoss"));
     m.jammed = this.has("jam");
+    m.reversed = this.has("reversed");
   }
 }

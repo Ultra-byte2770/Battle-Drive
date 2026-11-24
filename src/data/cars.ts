@@ -10,10 +10,11 @@ export interface CarStats {
   acceleration: number;
   /** game km/h per second */
   braking: number;
-  /** maximum steering-driven lateral speed, m/s */
+  /** handling rating (whole number; the maximum steering-driven lateral speed is rating / 10 m/s) */
   handling: number;
   /** resistance to impulses / knockback (65..100) */
   stability: number;
+  /** kg */
   mass: number;
   health: number;
   energy: number;
@@ -45,6 +46,11 @@ export interface CarDef {
    * "relic": cannot be bought, fits every item regardless of maker.
    */
   special?: "police" | "relic";
+  /**
+   * Relic traits. "copHunter": double damage to police units. "thrusters": side thrusters (an
+   * energy-costing burst of sideways speed). "efficient": generic weapons cost less energy.
+   */
+  trait?: { id: "copHunter" | "thrusters" | "efficient"; name: string; text: string };
   /** Share of collision (impact) damage this car takes. Default 1. */
   impactTaken?: number;
   /** How the car is obtained when it is not a starter and has no price (shown in menus). */
@@ -67,7 +73,7 @@ export const CARS: CarDef[] = [
     cardArt: "assets/ui/card-razorvolt.jpg",
     visualLength: 4.9,
     hitbox: { length: 4.3, width: 1.9 },
-    stats: { topSpeed: 170, acceleration: 42, braking: 65, handling: 3.8, stability: 65, mass: 0.85, health: 85, energy: 100 },
+    stats: { topSpeed: 170, acceleration: 42, braking: 65, handling: 38, stability: 65, mass: 850, health: 85, energy: 100 },
   },
   {
     id: "aegisfall",
@@ -84,7 +90,7 @@ export const CARS: CarDef[] = [
     cardArt: "assets/ui/card-aegisfall.jpg",
     visualLength: 4.9,
     hitbox: { length: 4.4, width: 2.15 },
-    stats: { topSpeed: 140, acceleration: 27, braking: 58, handling: 2.8, stability: 100, mass: 1.3, health: 140, energy: 100 },
+    stats: { topSpeed: 140, acceleration: 27, braking: 58, handling: 28, stability: 100, mass: 1300, health: 140, energy: 100 },
   },
   {
     id: "vexridge",
@@ -101,7 +107,7 @@ export const CARS: CarDef[] = [
     cardArt: "assets/ui/card-vexridge.jpg",
     visualLength: 5.0,
     hitbox: { length: 4.3, width: 2.0 },
-    stats: { topSpeed: 158, acceleration: 37, braking: 70, handling: 4.7, stability: 70, mass: 0.95, health: 100, energy: 100 },
+    stats: { topSpeed: 158, acceleration: 37, braking: 70, handling: 47, stability: 70, mass: 950, health: 100, energy: 100 },
   },
   {
     id: "quantumis",
@@ -118,7 +124,7 @@ export const CARS: CarDef[] = [
     cardArt: "assets/ui/card-quantumis.jpg",
     visualLength: 4.8,
     hitbox: { length: 4.2, width: 2.05 },
-    stats: { topSpeed: 155, acceleration: 33, braking: 64, handling: 4.2, stability: 75, mass: 1.0, health: 90, energy: 115 },
+    stats: { topSpeed: 155, acceleration: 33, braking: 64, handling: 42, stability: 75, mass: 1000, health: 90, energy: 115 },
   },
   // ---- Second wave: sold in the garage (see CAR_PRICES). Same four manufacturers, so they
   // share each make's exclusive weapons and equipment.
@@ -137,7 +143,7 @@ export const CARS: CarDef[] = [
     cardArt: "assets/ui/card-infernova.jpg",
     visualLength: 5.0,
     hitbox: { length: 4.4, width: 2.05 },
-    stats: { topSpeed: 176, acceleration: 33, braking: 60, handling: 3.5, stability: 78, mass: 1.05, health: 105, energy: 95 },
+    stats: { topSpeed: 176, acceleration: 33, braking: 60, handling: 35, stability: 78, mass: 1050, health: 105, energy: 95 },
   },
   {
     id: "valiant",
@@ -154,7 +160,7 @@ export const CARS: CarDef[] = [
     cardArt: "assets/ui/card-valiant.jpg",
     visualLength: 5.0,
     hitbox: { length: 4.3, width: 2.2 },
-    stats: { topSpeed: 154, acceleration: 32, braking: 62, handling: 3.7, stability: 84, mass: 1.12, health: 106, energy: 100 },
+    stats: { topSpeed: 154, acceleration: 32, braking: 62, handling: 37, stability: 84, mass: 1120, health: 106, energy: 100 },
   },
   {
     id: "venomstrike",
@@ -171,7 +177,7 @@ export const CARS: CarDef[] = [
     cardArt: "assets/ui/card-venomstrike.jpg",
     visualLength: 4.9,
     hitbox: { length: 4.3, width: 2.0 },
-    stats: { topSpeed: 162, acceleration: 40, braking: 66, handling: 4.4, stability: 70, mass: 0.95, health: 92, energy: 100 },
+    stats: { topSpeed: 162, acceleration: 40, braking: 66, handling: 44, stability: 70, mass: 950, health: 92, energy: 100 },
   },
   {
     id: "nightglass",
@@ -188,7 +194,7 @@ export const CARS: CarDef[] = [
     cardArt: "assets/ui/card-nightglass.jpg",
     visualLength: 5.1,
     hitbox: { length: 4.6, width: 2.2 },
-    stats: { topSpeed: 150, acceleration: 30, braking: 62, handling: 3.9, stability: 85, mass: 1.15, health: 112, energy: 135 },
+    stats: { topSpeed: 150, acceleration: 30, braking: 62, handling: 39, stability: 85, mass: 1150, health: 112, energy: 135 },
   },
   // ---- Independents: no manufacturer exclusives, so a little more car for the money.
   {
@@ -206,7 +212,7 @@ export const CARS: CarDef[] = [
     cardArt: "assets/ui/card-whiteout.jpg",
     visualLength: 4.9,
     hitbox: { length: 4.3, width: 2.15 },
-    stats: { topSpeed: 168, acceleration: 41, braking: 64, handling: 4.2, stability: 72, mass: 0.98, health: 95, energy: 105 },
+    stats: { topSpeed: 168, acceleration: 41, braking: 64, handling: 42, stability: 72, mass: 980, health: 95, energy: 105 },
   },
   {
     id: "goldveil",
@@ -223,7 +229,7 @@ export const CARS: CarDef[] = [
     cardArt: "assets/ui/card-goldveil.jpg",
     visualLength: 5.0,
     hitbox: { length: 4.5, width: 2.15 },
-    stats: { topSpeed: 164, acceleration: 37, braking: 68, handling: 4.6, stability: 78, mass: 1.0, health: 100, energy: 120 },
+    stats: { topSpeed: 164, acceleration: 37, braking: 68, handling: 46, stability: 78, mass: 1000, health: 100, energy: 120 },
   },
   // ---- Relic: won, not bought. Fits any item from any maker.
   {
@@ -241,9 +247,50 @@ export const CARS: CarDef[] = [
     cardArt: "assets/ui/card-extreme-wheelie.jpg",
     visualLength: 5.0,
     hitbox: { length: 4.4, width: 2.2 },
-    stats: { topSpeed: 170, acceleration: 42, braking: 56, handling: 3.5, stability: 76, mass: 1.2, health: 100, energy: 105 },
+    stats: { topSpeed: 170, acceleration: 42, braking: 56, handling: 35, stability: 76, mass: 1200, health: 100, energy: 105 },
     special: "relic",
     unlockHint: "Relic · take out or outrace ??? in a Street Race",
+    trait: { id: "copHunter", name: "Cop Hunter", text: "Deals double damage to police units." },
+  },
+  {
+    id: "rev-9",
+    name: "Rev-9",
+    manufacturer: "relic",
+    manufacturerName: "Relic",
+    tagline: "Relic Prototype",
+    role: "A stealth prototype with side thrusters for sudden sideways bursts. Fits every weapon and item, whoever made it.",
+    color: "#ff2a3a",
+    accent: "#3a3a44",
+    sprite: "assets/cars/rev-9.png",
+    spriteFront: "down",
+    spriteAspect: 0.4824,
+    cardArt: "assets/ui/card-rev-9.jpg",
+    visualLength: 5.1,
+    hitbox: { length: 4.6, width: 2.1 },
+    stats: { topSpeed: 166, acceleration: 40, braking: 64, handling: 40, stability: 72, mass: 1000, health: 95, energy: 115 },
+    special: "relic",
+    unlockHint: "Relic · beat the Rev-9 in its Special Event",
+    trait: { id: "thrusters", name: "Side Thrusters", text: "Q / E fire a sudden sideways burst (10 energy, 1.5 s recharge)." },
+  },
+  {
+    id: "boson",
+    name: "Boson",
+    manufacturer: "relic",
+    manufacturerName: "Relic",
+    tagline: "Precision Balance",
+    role: "A finely balanced relic: no weak spot, and frugal with ordinary weapons. Fits every weapon and item, whoever made it.",
+    color: "#e01a2a",
+    accent: "#1a1a20",
+    sprite: "assets/cars/boson.png",
+    spriteFront: "down",
+    spriteAspect: 0.5547,
+    cardArt: "assets/ui/card-boson.jpg",
+    visualLength: 4.8,
+    hitbox: { length: 4.3, width: 2.2 },
+    stats: { topSpeed: 162, acceleration: 37, braking: 68, handling: 44, stability: 80, mass: 1020, health: 100, energy: 110 },
+    special: "relic",
+    unlockHint: "Relic · complete every Tutorial lesson",
+    trait: { id: "efficient", name: "Efficient Core", text: "Generic weapons use 40% less energy." },
   },
   // ---- Street Race police unit (Redline-built). Never raced by players.
   {
@@ -261,7 +308,7 @@ export const CARS: CarDef[] = [
     cardArt: "assets/ui/card-heatshield.jpg",
     visualLength: 5.4,
     hitbox: { length: 4.9, width: 2.4 },
-    stats: { topSpeed: 172, acceleration: 38, braking: 66, handling: 4.0, stability: 108, mass: 1.45, health: 150, energy: 110 },
+    stats: { topSpeed: 172, acceleration: 38, braking: 66, handling: 40, stability: 108, mass: 1450, health: 150, energy: 110 },
     special: "police",
     impactTaken: 0.35,
   },
@@ -280,4 +327,4 @@ export const getCar = (id: string): CarDef => {
 };
 
 /** Upper bounds used to draw stat bars in menus. */
-export const STAT_BAR_MAX = { topSpeed: 190, acceleration: 50, braking: 80, handling: 5.5, stability: 110, mass: 1.5, health: 160, energy: 140 };
+export const STAT_BAR_MAX = { topSpeed: 190, acceleration: 50, braking: 80, handling: 55, stability: 110, mass: 1500, health: 160, energy: 140 };

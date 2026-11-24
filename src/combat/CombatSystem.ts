@@ -1,7 +1,7 @@
 import { clamp, makeRng } from "../core/math.js";
 import { EquipmentDef, isTargeted } from "../data/equipment.js";
-import { COMBAT, needsLock, WeaponDef } from "../data/weapons.js";
-import { Vehicle as VehicleClass } from "../vehicle/Vehicle.js";
+import { COMBAT, ECHO_DECOY_SPEED, needsLock, THRUSTER, WeaponDef } from "../data/weapons.js";
+import { MAX_EXTERNAL_LATERAL, Vehicle as VehicleClass } from "../vehicle/Vehicle.js";
 import { bodiesOverlap, CarHit } from "../physics/Collision.js";
 import { Track } from "../track/Track.js";
 import type { Vehicle } from "../vehicle/Vehicle.js";
@@ -21,7 +21,7 @@ export interface ShotEvent {
   blocked: boolean;
 }
 
-export type PulseKind = "shock" | "jam" | "explosion" | "emp" | "vector" | "displace";
+export type PulseKind = "shock" | "jam" | "explosion" | "emp" | "vector" | "displace" | "phase";
 
 export interface CombatEvents {
   shots: ShotEvent[];
@@ -36,6 +36,10 @@ export interface CombatEvents {
   equipment: { vehicle: Vehicle; def: EquipmentDef; target: Vehicle | null }[];
   shieldBreaks: Vehicle[];
   shieldHits: Vehicle[];
+  /** Side-thruster bursts. */
+  thrusts: { vehicle: Vehicle; side: number }[];
+  /** Cars caught by a Phase Mine. */
+  phased: Vehicle[];
 }
 
 export interface AttackOptions {
@@ -54,7 +58,7 @@ export interface AttackOptions {
  */
 export class CombatSystem {
   readonly events: CombatEvents = {
-    shots: [], damage: [], takedowns: [], recoveries: [], switches: [], pulses: [], deploys: [], launches: [], equipment: [], shieldBreaks: [], shieldHits: [],
+    shots: [], damage: [], takedowns: [], recoveries: [], switches: [], pulses: [], deploys: [], launches: [], equipment: [], shieldBreaks: [], shieldHits: [], thrusts: [], phased: [],
   };
   readonly projectiles: Projectile[] = [];
   readonly hazards: Hazard[] = [];
@@ -83,6 +87,8 @@ export class CombatSystem {
   }
 
   step(dt: number): void {
+    // Thrusters are part of driving, so they work in plain races too.
+    for (const v of this.vehicles) this.updateThrusters(v, dt);
     if (!this.enabled) return;
     for (const v of this.vehicles) this.updateResources(v, dt);
     for (const v of this.vehicles) this.updateEquipment(v, dt);
@@ -141,6 +147,29 @@ export class CombatSystem {
     }
     const rate = c.sinceCombat >= COMBAT.energyIdleDelay ? COMBAT.energyRegenIdle : COMBAT.energyRegenCombat;
     c.energy = Math.min(c.maxEnergy, c.energy + rate * dt);
+  }
+
+  // ================================================================ thrusters
+  /**
+   * Rev-9 side thrusters: a sudden sideways kick, not a sustained boost. Each burst costs
+   * energy and the thrusters need a moment to recharge between bursts.
+   */
+  private updateThrusters(v: Vehicle, dt: number): void {
+    const c = v.combat;
+    if (c.thrusterCooldown > 0) c.thrusterCooldown = Math.max(0, c.thrusterCooldown - dt);
+    if (c.thrustFx !== 0) c.thrustFx = Math.sign(c.thrustFx) * Math.max(0, Math.abs(c.thrustFx) - dt * 3);
+    if (!this.enabled && c.energy < c.maxEnergy) c.energy = Math.min(c.maxEnergy, c.energy + COMBAT.energyRegenIdle * dt);
+    const side = Math.sign(v.control.thrust);
+    if (!side || v.def.trait?.id !== "thrusters") return;
+    if (c.thrusterCooldown > 0 || c.energy < THRUSTER.energy || c.disabled || v.finished || v.eliminated) return;
+    // Reversed controls flip the thrusters as well.
+    const dir = side * (c.status.has("reversed") ? -1 : 1);
+    c.energy -= THRUSTER.energy;
+    if (this.enabled) c.sinceCombat = Math.min(c.sinceCombat, COMBAT.energyIdleDelay * 0.5);
+    c.thrusterCooldown = THRUSTER.cooldown;
+    c.thrustFx = dir;
+    v.extLat = clamp(v.extLat + dir * THRUSTER.burst, -MAX_EXTERNAL_LATERAL, MAX_EXTERNAL_LATERAL);
+    this.events.thrusts.push({ vehicle: v, side: dir });
   }
 
   // ================================================================ equipment
@@ -259,6 +288,19 @@ export class CombatSystem {
         if (pressed && eq.cooldown <= 0 && c.energy >= def.energy) {
           this.spend(v, eq);
           this.spawnDecoy(v, def.duration!);
+          this.events.equipment.push({ vehicle: v, def, target: null });
+        }
+        break;
+      }
+      case "cloak": {
+        // Echo Cloak: the car glitches out of phase and leaves a solid-looking, slightly slower double.
+        if (pressed && eq.cooldown <= 0 && c.energy >= def.energy) {
+          this.spend(v, eq);
+          c.status.add("phase", def.duration!);
+          c.status.add("echo", def.duration!);
+          c.target = null;
+          c.lock = 0;
+          this.spawnDecoy(v, def.duration! + 1, true);
           this.events.equipment.push({ vehicle: v, def, target: null });
         }
         break;
@@ -390,14 +432,15 @@ export class CombatSystem {
   }
 
   /** Holo Decoy: a hologram of the car that keeps driving in its lane and fools ordinary targeting. */
-  private spawnDecoy(v: Vehicle, seconds: number): void {
+  private spawnDecoy(v: Vehicle, seconds: number, echo = false): void {
     const old = v.combat.decoy;
     if (old) old.finished = true;
     const d = new VehicleClass(-1 - this.decoys.length, v.def, v.driverName, false);
     d.isDecoy = true;
     d.decoyOf = v;
     d.decoyLife = seconds;
-    d.speed = v.speed;
+    d.decoySolid = echo;
+    d.speed = v.speed * (echo ? ECHO_DECOY_SPEED : 1);
     d.place = v.place;
     d.place_on(this.track, v.s, v.d);
     this.decoys.push(d);
@@ -756,7 +799,8 @@ export class CombatSystem {
         for (const v of seen) {
           if (v === h.owner || v.decoyOf === h.owner || v.level !== h.level || !isVulnerable(v)) continue;
           if (Math.hypot(v.x - h.x, v.y - h.y) <= h.def.triggerRadius! + v.halfWidth) {
-            this.detonate(h);
+            if (h.def.phase) this.phaseMine(h, v);
+            else this.detonate(h);
             break;
           }
         }
@@ -785,7 +829,28 @@ export class CombatSystem {
     if (h.dead) return;
     h.dead = true;
     for (const slot of h.owner.combat.slots) if (slot.charge === h) slot.charge = null;
-    this.explode(h.x, h.y, h.def, h.owner, h.level);
+    // A Phase Mine that is shot just fizzles: it only works on the car that drives into it.
+    if (h.def.phase) this.events.pulses.push({ x: h.x, y: h.y, radius: 3, kind: "phase" });
+    else this.explode(h.x, h.y, h.def, h.owner, h.level);
+  }
+
+  /**
+   * Phase Mine: no blast. The car that sets it off takes a little damage, drops out of
+   * phase (intangible) and has its steering and throttle reversed for a few seconds.
+   */
+  private phaseMine(h: Hazard, v: Vehicle): void {
+    h.dead = true;
+    this.events.pulses.push({ x: h.x, y: h.y, radius: 4, kind: "phase" });
+    if (v.isDecoy) return;
+    this.attack(v, h.def.damage, h.owner);
+    const t = h.def.phase!.seconds;
+    const c = v.combat;
+    c.status.add("phase", t);
+    c.status.add("reversed", t);
+    c.target = null;
+    c.lock = 0;
+    if (c.equip?.engaged) this.releaseTractor(c.equip);
+    this.events.phased.push(v);
   }
 
   /** Hitscan fire can shoot a mine or charge: any ray passing within reach sets it off. */
@@ -860,6 +925,8 @@ export class CombatSystem {
       c.energy = Math.max(0, c.energy - opts.energyDrain);
     }
     let dmg = amount;
+    // Extreme Wheelie: built to fight the police, it hits them twice as hard.
+    if (victim.police && attacker?.def.trait?.id === "copHunter") dmg *= 2;
     if (dmg > 0 && c.shield > 0 && !opts.ignoreShield) {
       const cost = dmg * COMBAT.shieldDamageFactor;
       if (c.shield > cost) {

@@ -22,9 +22,11 @@ export interface ControlInput {
   cycleTarget: boolean;
   /** Held: activate equipment (Milestone 4). */
   equipment: boolean;
+  /** Pressed this step: fire a side thruster, -1 left / +1 right (cars with thrusters only). */
+  thrust: number;
 }
 
-export const newControl = (): ControlInput => ({ throttle: 0, steer: 0, fire: false, swap: false, cycleTarget: false, equipment: false });
+export const newControl = (): ControlInput => ({ throttle: 0, steer: 0, fire: false, swap: false, cycleTarget: false, equipment: false, thrust: 0 });
 
 /** Stats converted to simulation units. Upgrades / status effects will rebuild or scale these. */
 export interface DerivedStats {
@@ -52,15 +54,33 @@ export function deriveStats(def: CarDef, upgrades?: CarUpgrades): DerivedStats {
     topSpeed: kmhToMs(s.topSpeed),
     accel: kmhToMs(s.acceleration),
     brake: kmhToMs(s.braking),
-    handling: s.handling,
+    // Car data uses whole numbers (handling rating 0-100, mass in kg); physics works in the
+    // original units (handling /10, mass in tonnes), so every car drives exactly as before.
+    handling: s.handling / 10,
     // Handling also sets how much speed a car can carry through corners (tuned in Milestone 8).
-    grip: GRIP.base + s.handling * GRIP.perHandling,
+    grip: GRIP.base + (s.handling / 10) * GRIP.perHandling,
     stability: s.stability,
-    mass: s.mass,
-    inertia: s.mass * (0.5 + 0.5 * stabilityFactor),
+    mass: s.mass / 1000,
+    inertia: (s.mass / 1000) * (0.5 + 0.5 * stabilityFactor),
     maxHealth: s.health,
     maxEnergy: s.energy,
   };
+}
+
+/** Energy multiplier for an item on a car: Relic items cost double on non-Relic cars; the Boson's generic weapons cost less. */
+export function energyMultiplier(item: { manufacturer: string | null }, car: CarDef, isWeaponItem: boolean): number {
+  if (item.manufacturer === "relic" && car.special !== "relic") return 2;
+  if (car.trait?.id === "efficient" && item.manufacturer === null && isWeaponItem) return EFFICIENT_GENERIC;
+  return 1;
+}
+
+/** The Boson's trait: generic weapons cost this share of their usual energy. */
+export const EFFICIENT_GENERIC = 0.6;
+
+export function energyFor<T extends { manufacturer: string | null; energy: number; energyPerSecond?: number }>(item: T, car: CarDef, isWeaponItem: boolean): T {
+  const k = energyMultiplier(item, car, isWeaponItem);
+  if (k === 1) return item;
+  return { ...item, energy: Math.round(item.energy * k), ...(item.energyPerSecond !== undefined ? { energyPerSecond: Math.round(item.energyPerSecond * k * 10) / 10 } : {}) };
 }
 
 /** Hard cap on temporary external lateral velocity (design doc, section 16). */
@@ -78,6 +98,8 @@ export class Vehicle {
   isDecoy = false;
   decoyOf: Vehicle | null = null;
   decoyLife = 0;
+  /** Echo Cloak decoys look like a real, solid car rather than a hologram. */
+  decoySolid = false;
 
   // --- track-space state -------------------------------------------------
   /** Progress along the centreline, 0..track.length. */
@@ -168,7 +190,7 @@ export class Vehicle {
       if (item && !isCompatible(item, def.manufacturer)) throw new Error(`${item.name} cannot be installed on ${def.name} (${def.manufacturerName})`);
     }
     if (weapons[0].id === weapons[1].id) throw new Error("The two weapon slots must hold different weapons");
-    this.combat = new CombatState(this.stats.maxHealth, this.stats.maxEnergy, weapons, equipment);
+    this.combat = new CombatState(this.stats.maxHealth, this.stats.maxEnergy, [energyFor(weapons[0], def, true), energyFor(weapons[1], def, true)], equipment ? energyFor(equipment, def, false) : null);
   }
 
   /**

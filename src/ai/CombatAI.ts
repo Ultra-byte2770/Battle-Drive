@@ -105,6 +105,12 @@ export class CombatAI {
           best = i;
         }
       }
+      // Nothing worth using right now: hold an aimed weapon, so a target that turns up can be
+      // locked at once instead of waiting for a switch (a dropped weapon needs no warning).
+      if (bestScore === -Infinity && diff.usesBothWeapons && !needsLock(c.slots[c.active].def) && c.slots[c.active].def.kind !== "charge") {
+        const aimed = c.slots.findIndex((w) => needsLock(w.def));
+        if (aimed >= 0) best = aimed;
+      }
       this.wantSlot = best;
       this.wantEquip = this.decideEquipment(track);
     }
@@ -168,6 +174,24 @@ export class CombatAI {
     const ideal = this.idealGap();
     const gap = forward(q) < 0 ? forward(q) + L : forward(q);
 
+    // Echo Cloak: while intangible, lift off so a car on our tail drives straight through us,
+    // then come out of the cloak behind it with the guns pointing the right way.
+    if (v.combat.status.has("echo")) {
+      let tail: Vehicle | null = null, tailGap = Infinity;
+      for (const o of vehicles) {
+        if (!counts(o)) continue;
+        const back = backward(o);
+        if (back > -v.halfLength * 2 && back < 30 && back < tailGap) {
+          tailGap = back;
+          tail = o;
+        }
+      }
+      if (tail) {
+        driver.speedLimit = Math.max(8, tail.speed * 0.55);
+        return;
+      }
+    }
+
     // Is somebody nearer behind who has nobody to fight? Then ease off and let them come to us
     // (they pass, or they sit on our tail; either way there is a fight). This keeps the field
     // from stringing out round the lap, and it is how a lone car out in front gets company.
@@ -198,8 +222,19 @@ export class CombatAI {
         return;
       }
     }
+    // Right on top of the quarry (alongside, or nose to its tail)? Nothing aimed can bear from
+    // there, so drop back to fighting distance instead of running door to door with it.
+    if (gap < 3 && q.speed > 10 && this.hasForwardGun()) {
+      driver.speedLimit = Math.max(8, q.speed - 3);
+      return;
+    }
     // Otherwise race flat out towards the quarry. (Holding station behind it was tried: it cost
     // the whole field its pace, and a player who simply drove fast left everyone behind.)
+  }
+
+  /** Has an aimed weapon (one that needs a target in front). */
+  private hasForwardGun(): boolean {
+    return this.vehicle.combat.slots.some((w) => needsLock(w.def));
   }
 
   // ------------------------------------------------------------------ perception
@@ -370,6 +405,13 @@ export class CombatAI {
       case "decoy":
         // Throw a hologram when someone has just hit us and there is no decoy out yet.
         return c.decoy === null && c.sinceAttacked < 0.5 && frac > 0.25;
+      case "cloak": {
+        // Echo Cloak: slip out of phase when someone is on our tail and shooting, leave the double
+        // in front of them, and let them drive through (see hunt()). Not when nobody is behind.
+        const b = this.behind;
+        const tailed = b !== null && b.gap < 30 && c.lastAttacker === b.v;
+        return c.decoy === null && c.sinceAttacked < 0.4 && tailed && (c.health / c.maxHealth < 0.8 || frac > 0.5);
+      }
       case "phase":
         // Go intangible when under fire and hurt: the attack simply passes through.
         return c.sinceAttacked < 0.35 && c.health / c.maxHealth < 0.65;

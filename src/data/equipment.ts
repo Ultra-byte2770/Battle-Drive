@@ -1,6 +1,6 @@
 /** Data-driven equipment definitions (generic items; manufacturer items arrive in Milestone 5). */
 
-export type EquipmentKind = "tractor" | "boost" | "shield" | "jammer" | "disruptor" | "grapple" | "decoy" | "phase";
+export type EquipmentKind = "tractor" | "boost" | "shield" | "jammer" | "disruptor" | "grapple" | "decoy" | "phase" | "cloak";
 
 export interface EquipmentDef {
   id: string;
@@ -105,6 +105,12 @@ export const EQUIPMENT: EquipmentDef[] = [
     energy: 22, cooldown: 10, duration: 1.5,
     blurb: "Intangible for 1.5 s. Cannot fire while phased.",
   },
+  // ---- Relic
+  {
+    id: "echo-cloak", name: "Echo Cloak", kind: "cloak", manufacturer: "relic",
+    energy: 26, cooldown: 12, duration: 3,
+    blurb: "Intangible for 3 s; leaves a solid-looking, slightly slower decoy behind.",
+  },
 ];
 
 export const getEquipment = (id: string): EquipmentDef => {
@@ -166,6 +172,9 @@ export const MANUFACTURER_LOADOUTS: Record<string, Loadout[]> = {
   relic: [
     { weapons: ["flamethrower", "shock-pulse"], equipment: "signal-jammer" },
     { weapons: ["railgun", "razor-darts"], equipment: "boost-core" },
+    // The Rev-9 prototype's own systems.
+    { weapons: ["null-lance", "phase-mine"], equipment: "echo-cloak" },
+    { weapons: ["null-lance", "pulse-carbine"], equipment: "overdrive" },
   ],
   parallax: [
     // Signature build: the Gravity Well bunches rivals up for the Carbine; Phase Shield gets out of trouble.
@@ -185,8 +194,8 @@ export const MANUFACTURER_NAMES: Record<string, string> = {
   relic: "Relic",
 };
 
-/** Generic items fit every car; exclusive items fit any car built by that manufacturer. */
-/** Generic items fit everything; exclusives fit their maker's cars, and every item fits a relic. */
+/** Generic and Relic items fit everything; exclusives fit their maker's cars; a Relic car takes any item. */
 export const isCompatible = (item: { manufacturer: string | null }, carManufacturer: string): boolean =>
   carManufacturer === "relic" ||
+  item.manufacturer === "relic" ||
   item.manufacturer === null || item.manufacturer === carManufacturer;

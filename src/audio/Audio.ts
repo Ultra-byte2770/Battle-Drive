@@ -190,6 +190,15 @@ export class Audio {
       this.tone(mine ? 440 : 660, 0.35, { type: "sawtooth", to: mine ? 110 : 330, gain: mine ? 0.16 : 0.09 });
       this.tone(mine ? 330 : 495, 0.4, { type: "sawtooth", to: mine ? 80 : 250, gain: mine ? 0.14 : 0.08, delay: 0.18 });
     }
+    for (const t of cev.thrusts) {
+      const { g, pan } = this.place(me, t.vehicle.x, t.vehicle.y);
+      if (this.allow("thrust", 3)) this.burst(0.22, { freq: 1800, q: 0.7, gain: 0.3 * g, pan, sweepTo: 500 });
+    }
+    for (const v of cev.phased) {
+      const { g, pan } = this.place(me, v.x, v.y);
+      this.tone(900, 0.5, { type: "sine", to: 120, gain: 0.18 * g, pan });
+      this.tone(600, 0.5, { type: "square", to: 1500, gain: 0.05 * g, pan, delay: 0.05 });
+    }
     for (const s of cev.shots) {
       const { g, pan } = this.place(me, s.x1, s.y1);
       const id = s.weapon.id;
@@ -197,6 +206,11 @@ export class Audio {
       if (id === "railgun") {
         this.tone(1800, 0.5, { type: "sawtooth", to: 90, gain: 0.25 * g, pan });
         this.burst(0.4, { freq: 6000, type: "highpass", gain: 0.15 * g, pan });
+      } else if (id === "null-lance") {
+        // A falling hollow whine with a crackle: something tearing rather than firing.
+        this.tone(1200, 0.45, { type: "sawtooth", to: 60, gain: 0.2 * g, pan });
+        this.tone(1800, 0.3, { type: "square", to: 400, gain: 0.06 * g, pan, delay: 0.03 });
+        this.burst(0.3, { freq: 3500, q: 1.2, gain: 0.14 * g, pan, sweepTo: 800 });
       } else if (id === "precision-rifle") {
         this.burst(0.22, { freq: 2500, q: 0.8, gain: 0.35 * g, pan, sweepTo: 600 });
         this.tone(220, 0.15, { type: "square", to: 70, gain: 0.12 * g, pan });
@@ -238,6 +252,11 @@ export class Audio {
       if (k === "shield") this.tone(300, 0.35, { type: "sine", to: 900, gain: 0.18 * g, pan, attack: 0.05 });
       else if (k === "boost") this.burst(0.6, { freq: 300, q: 0.8, gain: 0.3 * g, pan, sweepTo: 2400 });
       else if (k === "phase" || k === "decoy") this.tone(1200, 0.4, { type: "sine", to: 300, gain: 0.15 * g, pan });
+      else if (k === "cloak") {
+        // Echo Cloak: a stuttering digital chirp.
+        for (let i = 0; i < 4; i++) this.tone(1400 - i * 260, 0.06, { type: "square", gain: 0.07 * g, pan, delay: i * 0.05 });
+        this.tone(1000, 0.4, { type: "sine", to: 200, gain: 0.12 * g, pan, delay: 0.1 });
+      }
       else this.tone(500, 0.2, { type: "triangle", to: 900, gain: 0.12 * g, pan });
     }
     for (const v of cev.shieldHits) {

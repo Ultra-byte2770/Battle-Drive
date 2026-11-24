@@ -160,8 +160,8 @@ console.log("\nFree Play");
 
 console.log("\nCampaign");
 {
-  check(DIVISIONS.map((d) => d.id).join() === "rookie,combat,advanced,championship" && EVENTS.length === 20 && DIVISIONS.every((d) => eventsIn(d.id).length === 5 && eventsIn(d.id).filter((e) => e.mode === "elimination").length === 1), "four divisions of five events, one Elimination in each");
-  check(EVENTS.every((e) => e.firstClear >= 100 && e.firstClear <= 200), "first-clear bonuses between 100 and 200 credits");
+  check(DIVISIONS.map((d) => d.id).join() === "rookie,combat,advanced,championship" && EVENTS.filter((e) => e.division !== "special").length === 20 && DIVISIONS.every((d) => eventsIn(d.id).length === 5 && eventsIn(d.id).filter((e) => e.mode === "elimination").length === 1), "four divisions of five events, one Elimination in each");
+  check(EVENTS.every((e) => e.division === "special" || (e.firstClear >= 100 && e.firstClear <= 200)), "first-clear bonuses between 100 and 200 credits (Special Events pay more)");
   let built = true;
   for (const e of EVENTS) { try { new Race(eventConfig(e, "razorvolt", STARTER, stockUpgrades())); } catch (err) { built = false; console.log("   ", e.id, err.message); } }
   check(built, "every event builds a legal race");

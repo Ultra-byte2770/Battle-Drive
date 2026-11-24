@@ -2,6 +2,69 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.5.0 — Relics, Special Events, and choosing your opponents
+
+**Relic items (the first in the game)**
+- They fit every car, but cost **double energy** on any car that is not a Relic. They can't be
+  bought: winning the Rev-9 Special Event unlocks all three. They upgrade like other items.
+- **Null Lance** (weapon): a long-range beam that combines the Precision Rifle and Railgun.
+  34 damage, 65 m, 20 energy, 4 s between shots, 0.4 s lock. It goes through shields (and
+  leaves them standing), but stops at the first car it hits. Upgrades add damage.
+- **Phase Mine** (weapon): a mine that ignores decoys. Instead of exploding, it does 10 damage
+  and makes the car that hits it intangible, with steering and throttle reversed, for 3 s.
+  Shooting it just fizzles it. Upgrades lengthen the effect.
+- **Echo Cloak** (equipment): 3 s intangible behind a glitching red / cyan effect, leaving a
+  decoy that looks like a fully solid copy of your car (a Rev-9 when the Rev-9 uses it) and
+  runs at 86% of your speed. 26 energy, 12 s cooldown.
+- Reversed controls apply to the AI as well. A driver takes a moment to notice, then drives
+  "inverted" until the effect ends.
+
+**New Relic cars, and a trait for every Relic**
+- **Rev-9** (Relic prototype), unlocked by winning its Special Event. It comes with Null Lance,
+  Phase Mine and Echo Cloak in its first preset.
+  - Trait, **Side Thrusters**: Q / E (rebindable) give a sudden sideways burst of about 2 m.
+    It is a kick, not a steady push. 10 energy per burst, 1.5 s recharge, and it works in plain
+    Races too. The HUD shows when the thrusters are ready. The AI uses them to get round the
+    car in front and to jink when shot.
+- **Boson** (Relic), unlocked by completing every Tutorial lesson.
+  - Trait, **Efficient Core**: generic weapons cost 40% less energy (Precision Rifle 7 instead
+    of 12, Railgun 21 instead of 35).
+- **Extreme Wheelie**, trait **Cop Hunter**: double damage to police units.
+- Traits are shown on car cards. In the garage, energy costs are shown for the car you are
+  editing.
+
+**Whole-number statistics**
+- Handling is now a rating (38 instead of 3.8), and mass is in kilograms (850 instead of 0.85).
+  Garage upgrade values are rounded to whole numbers. The physics is unchanged.
+
+**Special Events (new main-menu category)**
+- One-off challenges outside the campaign divisions. They are always open, and winning one
+  unlocks something you cannot buy.
+- The first is **Prototype: Rev-9**, a one-on-one Battle on Velocity Run against a Master-level
+  Rev-9 with Level 3 upgrades and all three Relic items.
+  - Goal: win on takedowns (first to 5, or ahead after 4 minutes).
+  - Rewards: 400 credits on the first win, plus the Rev-9 and the Relic items.
+
+**Free Play: choose your opponents**
+- New **Choose** field: a drop-down for each opponent slot, with any named rival (with their
+  own car, build and personality), any particular car, or Random.
+- Cars already taken by another slot are greyed out, unless it is your own car. Relic cars and
+  the Rev-9 driver appear once you own them; police never do.
+
+**AI**
+- In Battle mode, a hunter that is door to door with its target drops back to firing distance
+  instead of running alongside it.
+- A driver with nothing to shoot keeps an aimed weapon selected (not a mine), so it can lock
+  straight away.
+- With an Echo Cloak, the AI cloaks when someone on its tail is shooting it. It then lifts off
+  so the chaser drives through it.
+- Campaign Battle and Battle Race events were re-checked in simulation. The overall clear rate
+  is unchanged; Arena got easier and Foundry Brawl harder.
+
+**Tests**
+- New Relic suite, `tools/relic-test.mjs`. The UI smoke test now also opens Special Events and
+  starts Free Play races with a chosen lineup.
+
 ## 1.4.3 — Every rival in a different car
 
 - Vector now drives the Infernova (was a Razorvolt, like Blitz), and Specter the Nightglass (was a

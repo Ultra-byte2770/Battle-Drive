@@ -50,8 +50,13 @@ export const RIVALS: RivalDef[] = [
   { id: "vector", name: "Vector", car: "infernova", personality: "tactical", loadout: { weapons: ["razor-darts", "vector-field"], equipment: "boost-core" }, bio: "Faster than you and more accurate the faster it goes." },
 ];
 
+/** Opponents met only in Special Events. Never part of a Free Play "named rivals" field. */
+export const SPECIAL_RIVALS: RivalDef[] = [
+  { id: "rev9", name: "Rev-9", car: "rev-9", personality: "tactical", loadout: { weapons: ["null-lance", "phase-mine"], equipment: "echo-cloak" }, bio: "Relic's prototype. Lances you through your shield, then is somewhere else when you fire back." },
+];
+
 export const getRival = (id: string): RivalDef => {
-  const r = RIVALS.find((r) => r.id === id);
+  const r = RIVALS.find((r) => r.id === id) ?? SPECIAL_RIVALS.find((r) => r.id === id);
   if (!r) throw new Error(`Unknown rival: ${id}`);
   return r;
 };

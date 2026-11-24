@@ -56,6 +56,9 @@ export class CombatState {
   tractored = 0;
   /** > 0 while inside a Gravity Well. */
   gravity = 0;
+  /** Side thrusters: seconds until the next burst, and the last burst (-1/+1, fades for effects). */
+  thrusterCooldown = 0;
+  thrustFx = 0;
   /** > 0 while the Flamethrower is burning (effects). */
   flame = 0;
   /** The car's active Holo Decoy, if any. */

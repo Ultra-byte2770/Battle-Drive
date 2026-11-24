@@ -8,6 +8,7 @@ import { PRESETS_PER_CAR, Progress } from "../progression/Save.js";
 import { assetUrl } from "../render/Assets.js";
 import { carCardHtml, itemSummary, num } from "./CarCard.js";
 import { escapeHtml } from "./html.js";
+import { energyFor } from "../vehicle/Vehicle.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -25,6 +26,8 @@ type ShopFilter = "all" | "weapons" | "equipment" | "fits";
 
 const pips = (level: number): string =>
   `<span class="pips">${Array.from({ length: MAX_LEVEL }, (_, i) => `<i class="${i < level ? "on" : ""}"></i>`).join("")}</span>`;
+
+const RELIC_ITEM_HINT = "Relic · beat the Rev-9 Special Event";
 
 const makeTag = (item: ItemDef): string =>
   item.manufacturer ? `<i class="excl">${MANUFACTURER_NAMES[item.manufacturer]}</i>` : `<i class="gen">Generic</i>`;
@@ -285,10 +288,11 @@ export class Garage {
     );
   }
 
-  /** The item as it performs at the player's current level. */
+  /** The item as it performs at the player's current level, on the car being edited (energy cost included). */
   private leveled(item: ItemDef): ItemDef {
     const lvl = this.progress.itemLevel(item.id);
-    return isWeapon(item) ? weaponAtLevel(item, lvl) : equipmentAtLevel(item, lvl);
+    const car = getCar(this.carId);
+    return isWeapon(item) ? energyFor(weaponAtLevel(item, lvl), car, true) : energyFor(equipmentAtLevel(item, lvl), car, false);
   }
 
   private loadoutsHtml(): string {
@@ -322,7 +326,7 @@ export class Garage {
         const inOther = wantWeapon && slotIds[1 - this.slot] === base.id;
         let action: string;
         if (!fits) action = `<span class="lock">${MANUFACTURER_NAMES[base.manufacturer!]} cars only</span>`;
-        else if (!owned) action = `<button class="mini ghost" data-act="goto-shop">Shop · ${PRICES[base.id]} cr</button>`;
+        else if (!owned) action = PRICES[base.id] === undefined ? `<span class="lock">${RELIC_ITEM_HINT}</span>` : `<button class="mini ghost" data-act="goto-shop">Shop · ${PRICES[base.id]} cr</button>`;
         else if (installedHere) action = `<span class="here">Installed</span>`;
         else action = `<button class="mini" data-act="install" data-id="${base.id}">${inOther ? "Swap here" : "Install"}</button>`;
         return (
@@ -334,7 +338,10 @@ export class Garage {
     const clear = this.slot === 2 && preset.equipment ? `<button class="mini ghost" data-act="install" data-id="">Remove equipment</button>` : "";
     return (
       `<p class="hint">Editing <b>${escapeHtml(preset.name)}</b> (preset ${car.activePreset + 1} of ${PRESETS_PER_CAR}) for <b>${carDef.name}</b>. Changes are saved straight to the preset. ` +
-      `Generic items fit every car. <b>${carDef.manufacturerName}</b> exclusive items fit any ${carDef.manufacturerName} vehicle. Installing is free.</p>` +
+      (carDef.special === "relic"
+        ? `The ${carDef.name} is a Relic: it takes every weapon and item, whoever made it. `
+        : `Generic items fit every car. <b>${carDef.manufacturerName}</b> exclusive items fit any ${carDef.manufacturerName} vehicle. Relic items fit every car but use double energy on anything that is not a Relic. `) +
+      `Energy costs shown are for the ${carDef.name}. Installing is free.</p>` +
       `<div class="g-loadout"><div class="g-slots">${slots}</div>` +
       `<div class="g-list"><div class="g-list-head"><span>${wantWeapon ? "Weapons" : "Equipment"} for ${labels[this.slot].toLowerCase()}</span>${clear}</div>${rows}</div></div>`
     );
@@ -358,7 +365,7 @@ export class Garage {
         const price = PRICES[item.id];
         const afford = pr.data.credits >= price;
         const fits = isCompatible(item, make);
-        const compat = item.manufacturer ? `Fits any ${MANUFACTURER_NAMES[item.manufacturer]} vehicle` : "Fits every vehicle";
+        const compat = item.manufacturer === "relic" ? "Fits every vehicle · double energy on non-Relic cars" : item.manufacturer ? `Fits any ${MANUFACTURER_NAMES[item.manufacturer]} vehicle` : "Fits every vehicle";
         return (
           `<div class="g-item${owned ? " owned" : ""}"><div class="top"><span class="nm">${item.name}</span>${makeTag(item)}</div>` +
           `<div class="kind">${isWeapon(item) ? "Weapon" : "Equipment"} · ${compat}${fits ? "" : ` <span class="warn">(not ${getCar(this.carId).name})</span>`}</div>` +
@@ -366,6 +373,8 @@ export class Garage {
           `<div class="buy">${
             owned
               ? `<span class="here">Owned · Level ${pr.itemLevel(item.id)}</span>`
+              : price === undefined
+              ? `<span class="lock">${RELIC_ITEM_HINT}</span>`
               : `<span class="price${afford ? "" : " short"}">${price} cr</span><button class="mini" data-act="buy" data-id="${item.id}" ${afford ? "" : "disabled"}>${afford ? "Buy" : "Not enough"}</button>`
           }</div></div>`
         );
@@ -396,10 +405,11 @@ export class Garage {
     const carRows = CAR_UPGRADES.map((u) => {
       const lvl = up[u.id];
       const base = carDef.stats[u.stat];
-      const cur = base * upgradeMultiplier(u.maxGain, lvl);
-      const next = base * upgradeMultiplier(u.maxGain, Math.min(MAX_LEVEL, lvl + 1));
+      // Car statistics are whole numbers everywhere they are shown.
+      const cur = Math.round(base * upgradeMultiplier(u.maxGain, lvl));
+      const next = Math.round(base * upgradeMultiplier(u.maxGain, Math.min(MAX_LEVEL, lvl + 1)));
       const pct = ((u.maxGain * 100) / (MAX_LEVEL - 1)).toFixed(0);
-      return row(u.label, lvl, num(cur), num(next), `+${num(next - cur)} (+${pct}%)`, lvl < MAX_LEVEL ? carUpgradePrice(lvl) : 0, "up-car", u.id);
+      return row(u.label, lvl, String(cur), String(next), `+${next - cur} (+${pct}%)`, lvl < MAX_LEVEL ? carUpgradePrice(lvl) : 0, "up-car", u.id);
     }).join("");
     const itemRows = pr.data.owned
       .map((id) => {

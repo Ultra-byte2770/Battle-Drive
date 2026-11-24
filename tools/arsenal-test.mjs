@@ -399,7 +399,9 @@ console.log("\nFull AI Battle Races with rival loadouts (4 cars, 5 laps)");
 const used = new Map();
 for (const difficulty of ["rookie", "standard", "expert", "master"]) {
   for (const field of [undefined, ["vexridge", "vexridge", "vexridge"]]) {
-    const race = new Race({ trackId: "neon-circuit", laps: 5, playerCarId: field ? "vexridge" : "razorvolt", opponentCarIds: field, difficulty, autopilot: true, rivalLoadouts: GENERIC_RIVAL_LOADOUTS,
+    const race = new Race({ trackId: "neon-circuit", laps: 5, playerCarId: field ? "vexridge" : "razorvolt", opponentCarIds: field, difficulty, autopilot: true,
+      // The identical field also gives a rival the Timed Charge: it is a rear weapon, so the leader rarely needs it.
+      rivalLoadouts: field ? [L("vulcan-cannon", "timed-charge", "energy-disruptor"), ...GENERIC_RIVAL_LOADOUTS] : GENERIC_RIVAL_LOADOUTS,
       playerLoadout: field ? L("vulcan-cannon", "timed-charge", "energy-disruptor") : L("precision-rifle", "shock-pulse", "signal-jammer") });
     let n = 0, bad = false, contacts = 0;
     while (!race.vehicles.every((v) => v.finished) && n < 60 * 900) {

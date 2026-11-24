@@ -25,7 +25,8 @@ console.log("\nNew game");
   check(p.data.credits === STARTING_CREDITS && CARS.every((c) => p.car(c.id)), `starts with ${STARTING_CREDITS} credits; every vehicle has a save slot`);
   check(p.owns("pulse-carbine") && p.owns("precision-rifle") && p.owns("tractor-beam") && p.data.owned.length === 3, "starter items: Pulse Carbine, Precision Rifle, Tractor Beam");
   check(CARS.every((c) => p.car(c.id).presets.length === PRESETS_PER_CAR), "five presets per car");
-  check(ALL_ITEMS.every((i) => typeof PRICES[i.id] === "number"), "every item has a price");
+  check(ALL_ITEMS.every((i) => (typeof PRICES[i.id] === "number") === (i.manufacturer !== "relic")), "every item has a price, except Relic items (never sold)");
+  check(p.buy("null-lance") !== null && !p.owns("null-lance"), "a Relic item cannot be bought");
 }
 
 console.log("\nShop and ownership");

@@ -1,7 +1,7 @@
 import { newCitySeed, streetTrackId } from "../track/City.js";
 import { Music, MusicTrack } from "../audio/Music.js";
 import { Audio } from "../audio/Audio.js";
-import { EVENTS, getEvent } from "../data/campaign.js";
+import { EVENTS, getEvent, SPECIAL_DIVISION } from "../data/campaign.js";
 import { getCar } from "../data/cars.js";
 import { Input, keyHints } from "../input/Input.js";
 import { computeReward, RaceReward } from "../progression/Rewards.js";
@@ -15,15 +15,15 @@ import { getLesson, LessonTracker, LESSONS } from "../tutorial/Lessons.js";
 import { Garage } from "../ui/Garage.js";
 import { Hud } from "../ui/Hud.js";
 import { Menu, RaceSetup, ResultsExtra, ScreenName } from "../ui/Menu.js";
-import { CampaignScreen, eventGoal, MainMenu, SettingsScreen, TutorialScreen } from "../ui/Screens.js";
+import { CampaignScreen, eventGoal, MainMenu, SettingsScreen, SpecialScreen, TutorialScreen } from "../ui/Screens.js";
 import { ControlInput, newControl } from "../vehicle/Vehicle.js";
 import { formatTime, lerp, ordinal } from "./math.js";
 import { GameLoop } from "./GameLoop.js";
 
-type Screen = "main" | "campaign" | "tutorial" | "settings" | "menu" | "garage" | "race" | "paused" | "results";
+type Screen = "main" | "campaign" | "special" | "tutorial" | "settings" | "menu" | "garage" | "race" | "paused" | "results";
 
 /** Screens on which the simulation is frozen. */
-const FROZEN: Screen[] = ["main", "campaign", "tutorial", "settings", "menu", "garage", "paused"];
+const FROZEN: Screen[] = ["main", "campaign", "special", "tutorial", "settings", "menu", "garage", "paused"];
 
 /**
  * Top-level state machine and navigation:
@@ -47,6 +47,7 @@ export class Game {
   readonly progress: Progress;
   private mainMenu: MainMenu;
   private campaignScreen: CampaignScreen;
+  private specialScreen: SpecialScreen;
   private tutorialScreen: TutorialScreen;
   private settingsScreen: SettingsScreen;
   private loop: GameLoop;
@@ -103,12 +104,14 @@ export class Game {
     this.garage = new Garage(this.progress, () => this.go(this.garageBack), storage !== null);
     this.mainMenu = new MainMenu(this.progress, {
       campaign: () => this.go("campaign"),
+      special: () => this.go("special"),
       freePlay: () => this.toPrep(null, "main"),
       garage: () => this.toGarage(),
       tutorial: () => this.go("tutorial"),
       settings: () => this.toSettings("main"),
     });
     this.campaignScreen = new CampaignScreen(this.progress, (id) => this.toPrep(id, "campaign"));
+    this.specialScreen = new SpecialScreen(this.progress, (id) => this.toPrep(id, "special"));
     this.tutorialScreen = new TutorialScreen(this.progress, (id) => this.startLesson(id));
     this.settingsScreen = new SettingsScreen(this.progress, this.input, () => this.applyOptions());
     document.querySelectorAll<HTMLElement>("[data-back]").forEach((b) =>
@@ -191,6 +194,7 @@ export class Game {
     this.menu.showScreen(screen as ScreenName);
     if (screen === "main") this.mainMenu.refresh();
     else if (screen === "campaign") this.campaignScreen.refresh();
+    else if (screen === "special") this.specialScreen.refresh();
     else if (screen === "tutorial") this.tutorialScreen.refresh();
     else if (screen === "settings") this.settingsScreen.render();
     else if (screen === "garage") this.garage.open();
@@ -243,6 +247,10 @@ export class Game {
       else this.go("tutorial");
       return;
     }
+    if (s.eventId && getEvent(s.eventId).division === SPECIAL_DIVISION) {
+      this.go("special");
+      return;
+    }
     if (s.eventId) {
       const nxt = this.nextEvent(s.eventId);
       if (nxt) this.toPrep(nxt, "campaign");
@@ -254,7 +262,7 @@ export class Game {
   private nextEvent(currentId: string): string | null {
     const i = EVENTS.findIndex((e) => e.id === currentId);
     const order = [...EVENTS.slice(i + 1), ...EVENTS.slice(0, i + 1)];
-    const open = order.filter((e) => this.progress.divisionUnlocked(e.division));
+    const open = order.filter((e) => e.division !== SPECIAL_DIVISION && this.progress.divisionUnlocked(e.division));
     return (open.find((e) => !this.progress.data.campaign[e.id]?.cleared) ?? open.find((e) => e.id !== currentId))?.id ?? null;
   }
 
@@ -363,6 +371,7 @@ export class Game {
     this.playerControl.swap = inp.consume("swapWeapon"); // one-step edges
     this.playerControl.cycleTarget = inp.consume("cycleTarget");
     this.playerControl.equipment = inp.isDown("equipment");
+    this.playerControl.thrust = (inp.consume("thrustRight") ? 1 : 0) - (inp.consume("thrustLeft") ? 1 : 0);
     const wasFinished = race.state === "finished";
     race.step(dt, this.playerControl);
 
@@ -399,6 +408,7 @@ export class Game {
       this.renderer.addShieldHit(v, true);
       if (v.isPlayer) this.hud.flash("SHIELD DOWN", 1.4, "bad");
     }
+    for (const v of cev.phased) if (v.isPlayer) this.hud.flash("PHASE MINE  ·  CONTROLS REVERSED", 1.8, "bad");
     if (me.combat.status.has("jam") && !this.wasJammed) this.hud.flash("JAMMED  ·  TARGET LOCKS LOST", 1.6, "bad");
     this.wasJammed = me.combat.status.has("jam");
     for (const t of cev.takedowns) {
@@ -479,7 +489,9 @@ export class Game {
     // Tutorial progress.
     if (this.lesson && this.lesson.update(race, dt)) {
       this.audio.lessonStep();
-      if (this.lesson.done) this.progress.completeLesson(this.lesson.lesson.id);
+      if (this.lesson.done && this.progress.completeLesson(this.lesson.lesson.id)) {
+        this.hud.flash("TUTORIAL COMPLETE  ·  BOSON UNLOCKED (RELIC)", 4, "good");
+      }
       this.showLessonStep(true);
     }
 
@@ -526,10 +538,12 @@ export class Game {
             reward.lines.push({ label: "First clear bonus", credits: bonus });
             reward.total += bonus;
           }
+          const special = e.division === SPECIAL_DIVISION;
+          const got = cleared && e.unlocks ? pr.grantUnlocks(e.id) : [];
           extra.outcome = cleared
-            ? { ok: true, html: `<b>${wasCleared ? "EVENT CLEARED AGAIN" : "EVENT CLEARED"}</b> · ${e.name}${bonus ? ` · first clear +${bonus} credits` : ""}` }
+            ? { ok: true, html: `<b>${wasCleared ? "EVENT CLEARED AGAIN" : special ? "SPECIAL EVENT WON" : "EVENT CLEARED"}</b> · ${e.name}${bonus ? ` · first clear +${bonus} credits` : ""}${got.length ? ` · <b>Unlocked:</b> ${got.join(", ")}` : ""}` }
             : { ok: false, html: `<b>NOT CLEARED</b> · ${e.name} · goal: ${eventGoal(e)}` };
-          extra.next = cleared ? "NEXT EVENT" : null;
+          extra.next = cleared && !special ? "NEXT EVENT" : null;
           extra.again = cleared ? "RACE AGAIN" : "RETRY";
         }
         pr.persist();
@@ -549,7 +563,7 @@ export class Game {
       if (this.screen === "race") this.setPaused(true);
       else if (this.screen === "paused") this.setPaused(false);
       else if (this.screen === "settings") this.go(this.settingsBack);
-      else if (["campaign", "tutorial"].includes(this.screen)) this.go("main");
+      else if (["campaign", "special", "tutorial"].includes(this.screen)) this.go("main");
       else if (this.screen === "menu") this.go(this.prepBack);
       else if (this.screen === "garage") this.go(this.garageBack);
     }

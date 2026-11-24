@@ -111,6 +111,7 @@ export interface ItemUpgrade {
 export function itemUpgrade(item: ItemDef): ItemUpgrade {
   if (isWeapon(item)) {
     if (item.field) return { label: "Field pull", maxGain: 0.24, base: item.field.pull, unit: "" };
+    if (item.phase) return { label: "Phase time", maxGain: 0.32, base: item.phase.seconds, unit: " s" };
     if (item.damage > 0) return { label: item.continuous ? "Damage per second" : item.rays > 1 ? "Damage per ray" : "Damage", maxGain: 0.2, base: item.damage, unit: " HP" };
     return { label: "Effect duration", maxGain: 0.32, base: item.inflicts!.seconds, unit: " s" };
   }
@@ -134,7 +135,8 @@ export const itemValueAt = (item: ItemDef, level: number): number => {
 
 /** Price of going from `level` to `level + 1`: scales with what the item is worth. */
 export function itemUpgradePrice(item: ItemDef, level: number): number {
-  const worth = Math.max(300, PRICES[item.id] ?? 300);
+  // Relic items are never sold; they upgrade like the dearest exclusives.
+  const worth = Math.max(300, PRICES[item.id] ?? (item.manufacturer === "relic" ? 1000 : 300));
   return Math.round((worth * [0.3, 0.5, 0.75, 1.0][level - 1]) / 10) * 10;
 }
 
@@ -150,6 +152,7 @@ export function weaponAtLevel(def: WeaponDef, level: number): WeaponDef {
     const v = itemValueAt(def, level);
     out = { ...def };
     if (def.field) out.field = { ...def.field, pull: v };
+    else if (def.phase) out.phase = { seconds: v };
     else if (def.damage > 0) out.damage = v;
     else out.inflicts = { ...def.inflicts!, seconds: v };
     weaponCache.set(key, out);

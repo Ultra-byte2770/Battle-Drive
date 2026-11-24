@@ -130,6 +130,14 @@ export class Renderer {
         fx.ring(x, y, 1, radius, 0.3, "#ff8a9a", 0.35);
         fx.sparks(x, y, 26, "#ff5a6e", radius * 3.5, undefined, Math.PI, 0.32);
         break;
+      case "phase":
+        // Phase Mine: a red tear in space that folds inward.
+        fx.flash(x, y, radius * 0.8, "#ff2a3a", 0.2, 0.75);
+        fx.ring(x, y, radius, 0.4, 0.4, "#ff5a6a", 0.32);
+        fx.ring(x, y, radius * 0.7, 0.2, 0.5, "#ffffff", 0.12, 0.6);
+        fx.chips(x, y, 26, "#ff2a3a", radius * 2.2, 0.22, 0.5);
+        fx.chips(x, y, 12, "#ffffff", radius * 1.4, 0.14, 0.4);
+        break;
       case "displace":
         fx.flash(x, y, radius * 0.7, "#22e6ff", 0.18, 0.7);
         fx.ring(x, y, radius, 0.6, 0.36, "#7ff4ff", 0.3);
@@ -156,6 +164,18 @@ export class Renderer {
           const u = d / len;
           fx.add(PK.Glow, s.x1 + (s.x2 - s.x1) * u, s.y1 + (s.y2 - s.y1) * u, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2, 0.5 + Math.random() * 0.5, 0.35, 0.9, col, 0.35, 0.3);
         }
+        break;
+      case "null-lance":
+        // A crimson void beam: a hard core with a dark fringe, and red glitch chips where it lands.
+        fx.bolt({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, color: col, life: 0.34, width: 0.32, style: "rail" });
+        fx.bolt({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, color: "#ffffff", life: 0.16, width: 0.1, style: "beam" });
+        fx.flash(s.x1, s.y1, 2.8, col, 0.14);
+        fx.ring(s.x1, s.y1, 0.3, 2.4, 0.24, col, 0.22, 0.8);
+        for (let d = 0; d < len; d += 1.6 / Math.max(0.4, fx.density)) {
+          const u = d / len;
+          fx.add(PK.Glow, s.x1 + (s.x2 - s.x1) * u, s.y1 + (s.y2 - s.y1) * u, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, 0.4 + Math.random() * 0.4, 0.3, 0.9, col, 0.28, 0.3);
+        }
+        fx.chips(s.x2, s.y2, 10, col, 9, 0.2, 0.35);
         break;
       case "precision-rifle":
         fx.bolt({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, color: col, life: 0.26, width: 0.24, style: "beam" });
@@ -517,7 +537,10 @@ export class Renderer {
     // Intangible cars are drawn as ghosts: flickering while disabled, steady while phased.
     if (car.intangible) ctx.globalAlpha = cs.disabled ? 0.32 + 0.1 * Math.sin(this.clock * 30) : st.has("phase") ? 0.36 : 0.55;
     // A hologram looks almost like the real car: slightly translucent with a faint shimmer.
-    if (car.isDecoy) ctx.globalAlpha = 0.72 + 0.1 * Math.sin(this.clock * 23);
+    // An Echo Cloak double is drawn exactly like a solid car.
+    if (car.isDecoy) ctx.globalAlpha = car.decoySolid ? 1 : 0.72 + 0.1 * Math.sin(this.clock * 23);
+    const echo = st.has("echo");
+    if (echo) ctx.globalAlpha = 0.3;
 
     // The sprite files have the nose pointing DOWN (+y). Rotating by (heading - 90deg)
     // maps image +y onto the direction of travel.
@@ -531,6 +554,7 @@ export class Renderer {
     if (sprite) {
       const img = len * zoom < 90 ? sprite.small : sprite.image;
       ctx.drawImage(img, -wid / 2, -len / 2, wid, len);
+      if (echo) this.drawGlitch(ctx, img, wid, len);
     } else {
       // Artwork failed to load: show an obvious placeholder outline, never a fake car.
       ctx.strokeStyle = car.def.color;
@@ -538,6 +562,46 @@ export class Renderer {
       ctx.strokeRect(-car.halfWidth, -car.halfLength, car.halfWidth * 2, car.halfLength * 2);
     }
     ctx.globalAlpha = 1;
+    if (st.has("reversed")) {
+      // Phase Mine: controls reversed. Two red arrows chase each other round the car.
+      ctx.strokeStyle = "rgba(255,60,80,0.85)";
+      ctx.lineWidth = 0.14;
+      const r = len * 0.62, a0 = -this.clock * 4;
+      for (const k of [0, Math.PI]) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r, a0 + k, a0 + k + 1.3);
+        ctx.stroke();
+        const ax = Math.cos(a0 + k), ay = Math.sin(a0 + k);
+        ctx.beginPath();
+        ctx.moveTo(ax * r, ay * r);
+        ctx.lineTo(ax * r + (ay * 0.5 + ax * 0.3), ay * r + (-ax * 0.5 + ay * 0.3));
+        ctx.moveTo(ax * r, ay * r);
+        ctx.lineTo(ax * r + (ay * 0.5 - ax * 0.3), ay * r + (-ax * 0.5 - ay * 0.3));
+        ctx.stroke();
+      }
+    }
+    if (cs.thrustFx !== 0) {
+      // Side thruster: a short jet from the side opposite the push (sprite space: x is across the car).
+      const f = Math.abs(cs.thrustFx), side = Math.sign(cs.thrustFx);
+      const flip = car.def.spriteFront === "down" || car.def.spriteFront === "up" ? (car.def.spriteFront === "down" ? 1 : -1) : 0;
+      if (flip) {
+        const x0 = side * flip * (wid / 2);
+        ctx.globalCompositeOperation = "lighter";
+        for (const yy of [-len * 0.25, len * 0.22]) {
+          const g = ctx.createLinearGradient(x0, yy, x0 + side * flip * 2.4 * f, yy);
+          g.addColorStop(0, `rgba(255,255,255,${0.9 * f})`);
+          g.addColorStop(0.35, `rgba(120,200,255,${0.7 * f})`);
+          g.addColorStop(1, "rgba(60,120,255,0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(x0, yy - 0.28);
+          ctx.lineTo(x0 + side * flip * 2.6 * f, yy);
+          ctx.lineTo(x0, yy + 0.28);
+          ctx.fill();
+        }
+        ctx.globalCompositeOperation = "source-over";
+      }
+    }
     if (cs.hitFlash > 0) {
       // Brief white flash when struck.
       ctx.globalCompositeOperation = "lighter";
@@ -547,6 +611,55 @@ export class Renderer {
       ctx.globalCompositeOperation = "source-over";
     }
     ctx.restore();
+  }
+
+  /**
+   * Echo Cloak: the car breaks into sliding horizontal bands with red / cyan colour
+   * fringes and the odd stray block, re-rolled a dozen times a second.
+   */
+  private drawGlitch(ctx: CanvasRenderingContext2D, img: CanvasImageSource & { width: number; height: number }, wid: number, len: number): void {
+    const tick = Math.floor(this.clock * 12);
+    const rnd = (i: number): number => {
+      const x = Math.sin(tick * 127.1 + i * 311.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    const bands = 7;
+    const prevA = ctx.globalAlpha;
+    for (let i = 0; i < bands; i++) {
+      const sy = (img.height / bands) * i, sh = img.height / bands;
+      const y = -len / 2 + (len / bands) * i, h = len / bands;
+      const off = (rnd(i) - 0.5) * wid * 0.5;
+      ctx.globalAlpha = 0.55;
+      ctx.drawImage(img, 0, sy, img.width, sh, -wid / 2 + off, y, wid, h);
+    }
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.35;
+    ctx.drawImage(img, -wid / 2 - 0.25, -len / 2, wid, len);
+    ctx.globalCompositeOperation = "source-over";
+    // Colour-split scan bars across the body, and stray blocks breaking off it.
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 5; i++) {
+      const y = (rnd(i + 80) - 0.5) * len;
+      const off = (rnd(i + 90) - 0.5) * wid * 0.6;
+      ctx.globalAlpha = 0.35 + rnd(i + 95) * 0.3;
+      ctx.fillStyle = i % 2 ? "#ff2a5a" : "#3af0ff";
+      ctx.fillRect(-wid * 0.55 + off, y, wid * 1.1, 0.08 + rnd(i + 99) * 0.14);
+    }
+    ctx.globalCompositeOperation = "source-over";
+    for (let i = 0; i < 7; i++) {
+      if (rnd(i + 20) < 0.35) continue;
+      ctx.globalAlpha = 0.75;
+      ctx.fillStyle = rnd(i + 30) < 0.5 ? "#ff2a5a" : "#3af0ff";
+      ctx.fillRect((rnd(i + 40) - 0.5) * wid * 1.8, (rnd(i + 50) - 0.5) * len * 1.2, 0.25 + rnd(i + 60) * 1.0, 0.1 + rnd(i + 70) * 0.22);
+    }
+    // A faint outline flickers where the car "should" be.
+    ctx.globalAlpha = 0.5 + 0.3 * rnd(7);
+    ctx.strokeStyle = "#ff2a5a";
+    ctx.lineWidth = 0.08;
+    ctx.setLineDash([0.4, 0.25]);
+    ctx.strokeRect(-wid / 2, -len / 2, wid, len);
+    ctx.setLineDash([]);
+    ctx.globalAlpha = prevA;
   }
 
   /** Additive light sprite at a point (world units). */
@@ -1118,6 +1231,7 @@ const PULSE_COLORS: Record<PulseKind, string> = {
   emp: "110,160,255",
   vector: "255,90,110",
   displace: "60,230,255",
+  phase: "255,50,70",
 };
 
 const SPRITE_ROTATION = { down: -Math.PI / 2, up: Math.PI / 2, right: 0, left: Math.PI } as const;

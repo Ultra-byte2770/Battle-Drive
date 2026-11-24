@@ -9,7 +9,7 @@ export const STAT_ROWS: { key: keyof CarStats; label: string }[] = [
   { key: "braking", label: "Braking" },
   { key: "handling", label: "Handling" },
   { key: "stability", label: "Stability" },
-  { key: "mass", label: "Mass" },
+  { key: "mass", label: "Mass (kg)" },
   { key: "health", label: "Health" },
   { key: "energy", label: "Energy" },
 ];
@@ -34,7 +34,7 @@ export function carCardHtml(c: CarDef, stats: CarStats, opts: { artFailed?: bool
     return (
       `<div class="stat"><span class="k">${r.label}</span><span class="bar"><i style="width:${pctBase.toFixed(1)}%"></i>` +
       (up ? `<i class="up" style="left:${pctBase.toFixed(1)}%;width:${(pctNow - pctBase).toFixed(1)}%"></i>` : "") +
-      `</span><span class="v${up ? " upv" : ""}">${num(now)}</span></div>`
+      `</span><span class="v${up ? " upv" : ""}">${Math.round(now)}</span></div>`
     );
   }).join("");
   return `
@@ -47,6 +47,7 @@ export function carCardHtml(c: CarDef, stats: CarStats, opts: { artFailed?: bool
       </div>
       <div class="mfr">${c.manufacturerName}</div>
       <div class="role">${opts.note ?? c.role}</div>
+      ${c.trait ? `<div class="trait"><b>${c.trait.name}</b> ${c.trait.text}</div>` : ""}
       <div class="stats">${bars}</div>
     </button>`;
 }

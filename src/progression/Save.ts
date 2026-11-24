@@ -1,4 +1,5 @@
-import { clearsEvent, DIVISIONS, EVENTS, eventsIn, getEvent } from "../data/campaign.js";
+import { clearsEvent, DIVISIONS, EVENTS, eventsIn, getEvent, SPECIAL_EVENTS } from "../data/campaign.js";
+import { LESSONS } from "../tutorial/Lessons.js";
 import { CARS, getCar, STARTER_CAR_IDS } from "../data/cars.js";
 import { TRACKS } from "../data/tracks.js";
 import { isCompatible, Loadout } from "../data/equipment.js";
@@ -33,6 +34,8 @@ export interface RaceSettings {
   opponents: number;
   rivalGear: string;
   personality: string;
+  /** Free Play "Choose" field: one entry per opponent slot ("random", "rival:<id>" or "car:<id>"). */
+  lineup: string[];
 }
 
 export interface Options {
@@ -108,7 +111,7 @@ export function newSave(): SaveData {
     cars,
     ownedCars: [...STARTER_CAR_IDS],
     selectedCar: CARS[0].id,
-    settings: { laps: 5, difficulty: "standard", mode: "battleRace", field: "mixed", rivalTech: "stock", track: "neon-circuit", opponents: 3, rivalGear: "manufacturer", personality: "tactical" },
+    settings: { laps: 5, difficulty: "standard", mode: "battleRace", field: "mixed", rivalTech: "stock", track: "neon-circuit", opponents: 3, rivalGear: "manufacturer", personality: "tactical", lineup: ["random", "random", "random", "random", "random"] },
     stats: { races: 0, wins: 0, takedowns: 0, creditsEarned: 0 },
     campaign: {},
     records: {},
@@ -134,6 +137,14 @@ export function sanitizeSave(raw: unknown): SaveData {
   s.credits = Math.max(0, Math.floor(r.credits));
   const known = new Set(ALL_ITEMS.map((i) => i.id));
   s.owned = [...new Set([...STARTER_ITEMS, ...r.owned.filter((id) => typeof id === "string" && known.has(id))])];
+  // Items a Special Event unlocks are owned exactly when that event has been cleared.
+  for (const e of SPECIAL_EVENTS) {
+    const cleared = !!(r.campaign as Record<string, { cleared?: boolean }> | undefined)?.[e.id]?.cleared;
+    for (const id of e.unlocks?.items ?? []) {
+      if (cleared && !s.owned.includes(id)) s.owned.push(id);
+      if (!cleared) s.owned = s.owned.filter((x) => x !== id);
+    }
+  }
   s.itemLevels = {};
   for (const id of s.owned) s.itemLevels[id] = clampLevel(r.itemLevels?.[id]);
   for (const c of CARS) {
@@ -164,7 +175,13 @@ export function sanitizeSave(raw: unknown): SaveData {
     d.laps = pick(Number(rs.laps), [1, 3, 5, 7, 10], d.laps);
     d.difficulty = pick(rs.difficulty, ["rookie", "standard", "expert", "master"], d.difficulty);
     d.mode = pick(rs.mode, ["battleRace", "race", "battle", "timeTrial", "elimination", "street"], d.mode);
-    d.field = pick(rs.field, ["mixed", "mirror", "rivals"], d.field);
+    d.field = pick(rs.field, ["mixed", "mirror", "rivals", "pick"], d.field);
+    if (Array.isArray(rs.lineup)) {
+      for (let i = 0; i < d.lineup.length; i++) {
+        const v = rs.lineup[i];
+        if (typeof v === "string" && /^(random|rival:[a-z0-9-]+|car:[a-z0-9-]+)$/.test(v)) d.lineup[i] = v;
+      }
+    }
     d.rivalTech = pick(rs.rivalTech, ["stock", "matched"], d.rivalTech);
     d.track = pick(rs.track, TRACKS.map((t) => t.id), d.track);
     d.opponents = pick(Number(rs.opponents), [1, 2, 3, 4, 5], d.opponents);
@@ -205,9 +222,23 @@ export function sanitizeSave(raw: unknown): SaveData {
   // Beating ??? unlocks the relic; keep the two in step whatever the file says.
   if (s.street.defeated && !s.ownedCars.includes("extreme-wheelie")) s.ownedCars.push("extreme-wheelie");
   if (!s.street.defeated) s.ownedCars = s.ownedCars.filter((id) => id !== "extreme-wheelie");
+  // Special Event relics and the Boson (every tutorial lesson) are kept in step the same way.
+  for (const [carId, earned] of relicConditions(s)) {
+    if (earned && !s.ownedCars.includes(carId)) s.ownedCars.push(carId);
+    if (!earned) s.ownedCars = s.ownedCars.filter((id) => id !== carId);
+  }
   if (!s.ownedCars.includes(s.selectedCar)) s.selectedCar = CARS[0].id;
   return s;
 }
+
+/** Relic cars won outside the Street Race, and whether this save has earned each. */
+function relicConditions(s: SaveData): [string, boolean][] {
+  const out: [string, boolean][] = [["boson", allLessonsDone(s)]];
+  for (const e of SPECIAL_EVENTS) if (e.unlocks?.car) out.push([e.unlocks.car, !!s.campaign[e.id]?.cleared]);
+  return out;
+}
+
+export const allLessonsDone = (s: SaveData): boolean => LESSONS.every((l) => s.lessons.includes(l.id));
 
 /** Why a preset cannot be used on a car, or null when it is legal. */
 export function presetProblem(save: SaveData, carId: string, p: Pick<Preset, "weapons" | "equipment">): string | null {
@@ -283,6 +314,7 @@ export class Progress {
     const item = getItem(id);
     if (this.owns(id)) return `${item.name} is already owned`; // never sold twice
     const price = PRICES[id];
+    if (price === undefined) return `${item.name} is not for sale`;
     if (this.data.credits < price) return `Not enough credits (${price} needed)`;
     this.data.credits -= price;
     this.data.owned.push(id);
@@ -465,9 +497,43 @@ export class Progress {
     return true;
   }
 
-  completeLesson(id: string): void {
+  /** Mark a lesson done. Returns true when this completes the tutorial for the first time (the Boson unlocks). */
+  completeLesson(id: string): boolean {
+    const before = allLessonsDone(this.data);
     if (!this.data.lessons.includes(id)) this.data.lessons.push(id);
+    const unlocked = !before && allLessonsDone(this.data);
+    if (unlocked && !this.data.ownedCars.includes("boson")) this.data.ownedCars.push("boson");
     this.persist();
+    return unlocked;
+  }
+
+  /**
+   * Special Events: grant what the event unlocks (car and items). Returns the names of
+   * what was new, for the results screen.
+   */
+  grantUnlocks(eventId: string): string[] {
+    const e = getEvent(eventId);
+    const got: string[] = [];
+    if (e.unlocks?.car && !this.data.ownedCars.includes(e.unlocks.car)) {
+      this.data.ownedCars.push(e.unlocks.car);
+      got.push(getCar(e.unlocks.car).name);
+    }
+    for (const id of e.unlocks?.items ?? []) {
+      if (this.owns(id)) continue;
+      this.data.owned.push(id);
+      this.data.itemLevels[id] = 1;
+      got.push(getItem(id).name);
+    }
+    // A newly won car comes with its own systems in its first preset (if the event gave them).
+    const carId = e.unlocks?.car;
+    if (carId && got.includes(getCar(carId).name) && e.unlocks?.items?.length === 3) {
+      const [w0, w1, eq] = e.unlocks.items;
+      const p = this.data.cars[carId].presets[0];
+      const candidate = { name: "Prototype", weapons: [w0, w1] as [string, string], equipment: eq };
+      if (presetProblem(this.data, carId, candidate) === null) Object.assign(p, candidate);
+    }
+    this.persist();
+    return got;
   }
 
   // ---- export / import

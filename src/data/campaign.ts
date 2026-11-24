@@ -31,6 +31,8 @@ export interface EventDef {
   battle?: { takedowns: number; seconds: number };
   /** Elimination: disables allowed before a car is out (default 3). */
   strikes?: number;
+  /** Special Events: what the first clear unlocks for good. */
+  unlocks?: { car?: string; items?: string[] };
 }
 
 export const DIVISIONS: DivisionDef[] = [
@@ -66,6 +68,19 @@ export const EVENTS: EventDef[] = [
   { id: "x5", division: "championship", name: "Sudden Death", blurb: "Elimination over the Ironworks overpass. Two strikes and you are out.", track: "ironworks", mode: "elimination", laps: 5, difficulty: "master", rivals: ["cipher", "riot", "bulwark", "specter", "vector"], tier: 4, clearPlace: 4, strikes: 2, firstClear: 200 },
   { id: "x4", division: "championship", name: "Grand Final", blurb: "Seven laps of Apex Circuit for the title.", track: "apex-circuit", mode: "battleRace", laps: 7, difficulty: "master", rivals: ["vector", "specter", "blitz"], tier: 4, clearPlace: 3, firstClear: 200 },
 ];
+
+/** Special Events: one-off challenges outside the divisions. Always open; each unlocks something. */
+export const SPECIAL_DIVISION = "special";
+export const SPECIAL_EVENTS: EventDef[] = [
+  {
+    id: "s-rev9", division: SPECIAL_DIVISION, name: "Prototype: Rev-9",
+    blurb: "One on one against Relic's new prototype on the long straights of Velocity Run. It carries the first Relic weapons and fires side thrusters to dodge. First to 5 takedowns, or the better score after 4 minutes.",
+    track: "velocity-run", mode: "battle", laps: 99, difficulty: "master", rivals: ["rev9"], tier: 3, clearPlace: 1, firstClear: 400,
+    battle: { takedowns: 5, seconds: 240 },
+    unlocks: { car: "rev-9", items: ["null-lance", "phase-mine", "echo-cloak"] },
+  },
+];
+EVENTS.push(...SPECIAL_EVENTS);
 
 export const getEvent = (id: string): EventDef => {
   const e = EVENTS.find((e) => e.id === id);

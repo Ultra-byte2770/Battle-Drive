@@ -482,3 +482,31 @@ kbd { font: 600 10px var(--mono); color: var(--text); border: 1px solid var(--li
 button.secret { min-width: 110px; letter-spacing: 0.12em; text-transform: uppercase; }
 button.secret.on { color: #0a0b10; background: #ff5014; border-color: #ff5014; box-shadow: 0 0 18px rgba(255, 80, 20, 0.55); }
 button.secret.locked { opacity: 0.45; cursor: not-allowed; }
+
+/* Relic traits on car cards */
+.car-card .trait { margin-top: 4px; font-size: 11.5px; line-height: 1.3; color: #ffb3ba; border-left: 2px solid #ff2a3a; padding-left: 6px; }
+.car-card .trait b { color: #ff5a6a; text-transform: uppercase; letter-spacing: 0.06em; font-size: 10.5px; margin-right: 3px; }
+#menu .car-card .trait { display: none; }
+
+/* Special Events */
+#special-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 640px)); gap: 18px; }
+.sp-ev { display: grid; grid-template-columns: 46% 1fr; text-align: left; padding: 0; overflow: hidden; background: rgba(10, 10, 16, 0.9); border: 1px solid #3a1a20; border-left: 3px solid var(--c, #ff2a3a); min-height: 200px; }
+.sp-ev:hover, .sp-ev:focus-visible { border-color: var(--c, #ff2a3a); outline: none; box-shadow: 0 0 24px rgba(255, 42, 58, 0.25); }
+.sp-ev .art { background: #000 center / cover no-repeat; min-height: 200px; }
+.sp-ev .body { display: flex; flex-direction: column; gap: 5px; padding: 14px 16px; }
+.sp-ev .nm { font: italic 800 20px var(--display); letter-spacing: 0.05em; text-transform: uppercase; color: #fff; }
+.sp-ev .sum { font: 700 11px var(--mono); color: #ff7a86; }
+.sp-ev .blurb { font-size: 12.5px; color: #c3cbdb; line-height: 1.35; }
+.sp-ev .goal { font-size: 12px; color: #ffd83a; }
+.sp-ev .prize { font-size: 12px; color: #ffb3ba; }
+.sp-ev .prize b { color: #ff5a6a; text-transform: uppercase; letter-spacing: 0.06em; font-size: 10.5px; margin-right: 4px; }
+.sp-ev .ok { color: #6aff9a; font: 700 12px var(--mono); }
+.sp-ev .tried { color: #ffbf80; font: 700 12px var(--mono); }
+.sp-ev .new { color: #9fe8ff; font: 700 12px var(--mono); }
+.sp-ev.cleared { border-left-color: #6aff9a; }
+
+/* Free Play lineup picker */
+.lineup { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.lineup .ls { display: flex; align-items: center; gap: 5px; font: 700 11px var(--mono); color: var(--dim); }
+.lineup select { background: rgba(10, 13, 22, 0.95); color: var(--text); border: 1px solid var(--line); padding: 4px 6px; font: 12px var(--body, inherit); max-width: 210px; }
+.lineup select:focus { outline: none; border-color: var(--cyan); }

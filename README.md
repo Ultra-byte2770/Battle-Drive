@@ -2,7 +2,7 @@
 
 Top-down 2D autonomous combat racing for the browser. Cars follow the circuit by themselves;
 you control a persistent throttle, your lane, two weapons and one piece of equipment.
-Version 1.4.3. History of every milestone: `CHANGELOG.md`.
+Version 1.5.0. History of every milestone: `CHANGELOG.md`.
 
 ## Play it
 
@@ -33,6 +33,7 @@ registry access. The sources are plain ES modules and move to Vite unchanged.
 | Right mouse (or K) | Switch weapon (0.2 s) |
 | Space | Equipment (hold for Tractor Beam and Grappling Hook) |
 | F | Next target |
+| Q / E | Side thruster left / right (Rev-9 only: a sudden sideways burst, 10 energy, 1.5 s recharge) |
 | C | Following / full-track camera |
 | Mouse wheel, Home | Zoom, reset zoom |
 | Esc | Pause; back out of menus |
@@ -45,9 +46,13 @@ Every control can be rebound in Settings; on-screen key hints follow your bindin
   specified Level 1 statistics and are owned from the start. Four more are sold in the garage's
   Dealership: Valiant (Bastion) 2,400 cr, Nightglass (Parallax) 2,600 cr, Venomstrike (Vantage)
   2,800 cr and Infernova (Redline) 3,000 cr. Each fits its manufacturer's exclusive items.
-  Two independents, Whiteout 3,200 cr and Goldveil 3,400 cr, fit generic items only. The
-  Extreme Wheelie is a Relic: it can't be bought, fits every item from any maker, and is
-  unlocked by beating ??? in a Street Race.
+  Two independents, Whiteout 3,200 cr and Goldveil 3,400 cr, fit generic items only.
+- **Three Relics.** They can't be bought, fit every item from any maker, and each has a trait:
+  - Extreme Wheelie (beat ??? in a Street Race): Cop Hunter, double damage to police.
+  - Rev-9 (win its Special Event): Side Thrusters on Q / E.
+  - Boson (finish every Tutorial lesson): Efficient Core, generic weapons cost 40% less energy.
+- **Car statistics are whole numbers:** handling is a rating (38 = the old 3.8) and mass is in kg
+  (850 = the old 0.85 t). The physics is unchanged.
 - **Five tracks:** Neon Circuit 650 m, Velocity Run 900 m, Switchback 580 m, Ironworks 750 m
   (figure-eight with a real overpass), Apex Circuit 850 m.
 - **Modes:** Battle Race, Race, Battle (takedowns; the AI hunts rather than races), Elimination (last car across
@@ -55,10 +60,19 @@ Every control can be rebound in Settings; on-screen key hints follow your bindin
   through a procedurally generated city, with police and a possible boss), Time Trial (per-track records).
 - **Campaign:** four divisions of five events (one Elimination in each) with first-clear bonuses; six named rivals with
   their own cars, loadouts and personalities.
+- **Special Events:** one-off challenges outside the divisions, always open. The first is a
+  one-on-one Battle against the Rev-9 prototype on Velocity Run (first to 5 takedowns, or the
+  better score after 4 minutes). Winning it unlocks the Rev-9 and the three Relic items.
 - **Free Play:** track, mode, laps, AI difficulty (Rookie to Master), 1-5 opponents, field,
-  personality (Defensive, Tactical, Aggressive, Reckless or mixed), rival tech level.
-- **Combat:** 19 weapons and 12 equipment items: 9 generic weapons and 7 generic equipment
-  items, plus 15 manufacturer exclusives with compatibility by manufacturer. Health, energy and
+  personality (Defensive, Tactical, Aggressive, Reckless or mixed), rival tech level. The
+  **Choose** field lets you fill each opponent slot yourself: a named rival, a particular car,
+  or random. No two opponents share a car unless it is yours.
+- **Combat:** 21 weapons and 13 equipment items: 9 generic weapons and 7 generic equipment
+  items, 15 manufacturer exclusives with compatibility by manufacturer, and 3 Relic items that
+  fit every car but cost double energy on anything that is not a Relic:
+  - Null Lance: a long-range beam (34 damage, 65 m) that goes through shields but stops at the first car.
+  - Phase Mine: ignores decoys; the car that hits it goes intangible with reversed steering and throttle for 3 s.
+  - Echo Cloak: 3 s intangible with a glitch effect, leaving a solid-looking, slightly slower decoy of your car. Health, energy and
   shields are separate; disabled cars are intangible until clear.
 - **Garage:** shop with permanent ownership, five presets per car, six vehicle upgrade
   categories and item upgrades (Level 1-5), credits from races.
@@ -97,11 +111,13 @@ credits (about 100 per minute); fully upgrading one car takes about 40 races.
 
 ## Verified
 
-Seven headless suites (`npm test`): racing physics and AI (16 races), combat rules, the generic
+Nine headless suites (`npm test`): racing physics and AI (16 races), combat rules, the generic
 arsenal, manufacturer technology, garage and progression, game content (tracks, overpass,
 modes, personalities, campaign, every tutorial lesson completed by a scripted learner), and save
 compatibility (a Milestone 6 save loads with nothing lost). Each milestone was also run through
 headless Chrome, in both the served build and the single file, with no console errors.
+The Relic suite (`tools/relic-test.mjs`) covers the Relic items, energy rules, car traits,
+whole-number stats, the Special Event and Boson unlocks, and the Free Play lineup picker.
 
 ## Known limitations
 
@@ -113,7 +129,9 @@ headless Chrome, in both the served build and the single file, with no console e
   this needs a change to the specified statistics (for example a higher top speed) or a design
   rule that rewards durability in lap races, so it is left for you to decide.
 - Barriers block shots and projectiles, so long-range weapons mostly work on straights.
-- Elimination mode, saving and resuming an unfinished race, touch and gamepad input, Aero Blades
+- The Rev-9 duel was tuned against a Master-level simulated driver in a stock car, who won about
+  half the time. How hard it is for a person has not been measured.
+- Saving and resuming an unfinished race, touch and gamepad input, Aero Blades
   and Jam Pulse are not implemented. The player always starts at the back of the grid.
 - Frame times were measured in headless Chrome with software rendering; real hardware with a
   GPU should be faster, but has not been measured.
@@ -137,7 +155,7 @@ src/
   tutorial/  Lessons.ts                    (lesson steps checked against the live simulation)
   audio/     Audio.ts                      (Web Audio synthesis)
 public/      index.html, styles.css, assets/cars/*.png, assets/ui/*
-tools/       build.mjs, serve.mjs, and the seven test suites (*-test.mjs) with save fixtures in tools/fixtures/
+tools/       build.mjs, serve.mjs, and the nine test suites (*-test.mjs) with save fixtures in tools/fixtures/
 dist/        prebuilt output + battle-drive-standalone.html
 ```
 

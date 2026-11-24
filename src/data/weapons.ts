@@ -72,6 +72,8 @@ export interface WeaponDef {
   spreadAtSpeed?: number;
   /** Mine ignores holographic decoys (Sensor Mine). */
   seesThroughDecoys?: boolean;
+  /** Phase Mine: instead of exploding, the car that sets it off goes intangible with reversed controls (seconds). */
+  phase?: { seconds: number };
   /** Damage and energy are per second while held (Flamethrower). */
   continuous?: boolean;
   /** Strip half-width across the road / slick radius, metres. */
@@ -148,6 +150,23 @@ export const WEAPONS: WeaponDef[] = [
     pierce: true, ignoresShield: true,
     tracer: { color: "#e6c8ff", width: 0.5, life: 0.4 },
     blurb: "Pierces cars and shields. 0.5 s lock.",
+  },
+
+  // ============================ Relics: fit every car, but cost twice the energy on anything that is not a Relic
+  {
+    id: "null-lance", name: "Null Lance", category: "long", kind: "hitscan", manufacturer: "relic",
+    damage: 34, rays: 1, range: 65, energy: 20, interval: 4, cone: 6.5 * DEG, lockTime: 0.4, spread: 0.5 * DEG,
+    ignoresShield: true,
+    tracer: { color: "#ff2a3a", width: 0.36, life: 0.32 },
+    blurb: "Long-range beam. Ignores shields; stops at the first car.",
+  },
+  {
+    id: "phase-mine", name: "Phase Mine", category: "deployable", kind: "mine", manufacturer: "relic",
+    damage: 10, rays: 0, range: 3.5, energy: 16, interval: 6, cone: 0, lockTime: 0, spread: 0,
+    triggerRadius: 3.5, blastRadius: 0, knockback: 0, armTime: 0.5, lifetime: 40, seesThroughDecoys: true,
+    phase: { seconds: 3 },
+    tracer: { color: "#ff2a3a", width: 0, life: 0 },
+    blurb: "Ignores decoys. Victim goes intangible with reversed controls.",
   },
 
   // ============================ Redline Dynamics: speed, acceleration, kinetic attacks
@@ -229,6 +248,12 @@ export const getWeapon = (id: string): WeaponDef => {
 };
 
 /** Combat constants shared by every vehicle. */
+/** Rev-9 side thrusters: energy per burst, seconds between bursts, sideways speed added (m/s). */
+export const THRUSTER = { energy: 10, cooldown: 1.5, burst: 6.5 };
+
+/** Echo Cloak decoys run at this share of the user's speed. */
+export const ECHO_DECOY_SPEED = 0.86;
+
 export const COMBAT = {
   weaponSwitchTime: 0.2,
   healthRegen: 2,
