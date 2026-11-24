@@ -150,25 +150,53 @@ console.log("\nRev-9 side thrusters");
   const e0 = a.p.combat.energy, d0 = a.p.d;
   a.step({ thrust: 1 }, 1);
   check(a.p.combat.energy <= e0 - THRUSTER.energy + 0.5, `a burst costs ${THRUSTER.energy} energy`);
-  check(a.p.extLat > THRUSTER.burst * 0.8, `sudden sideways speed (${a.p.extLat.toFixed(1)} m/s)`);
-  a.step({}, secs(0.8));
-  check(a.p.d - d0 > 1.2, `moves sideways about a lane (${(a.p.d - d0).toFixed(1)} m)`);
-  check(Math.abs(a.p.extLat) < 1, "it is a burst, not a sustained push");
+  check(a.p.thrustLat > THRUSTER.burst * 0.8, `sudden sideways speed (${a.p.thrustLat.toFixed(1)} m/s)`);
+  a.step({}, secs(1));
+  check(a.p.d - d0 > 2.8, `moves sideways well over a lane (${(a.p.d - d0).toFixed(1)} m)`);
+  check(Math.abs(a.p.thrustLat) < 0.5, "it is a burst, not a sustained push");
+  a.p.place_on(a.race.track, a.p.s, 0);
   const e1 = a.p.combat.energy;
   a.step({ thrust: -1 }, 1);
   check(Math.abs(a.p.combat.energy - e1) < 0.5, "no second burst inside the recharge time");
   a.step({}, secs(THRUSTER.cooldown));
   a.step({ thrust: -1 }, 1);
-  check(a.p.extLat < -THRUSTER.burst * 0.8, "fires again after recharging");
+  check(a.p.thrustLat < -THRUSTER.burst * 0.8, "fires again after recharging");
   const b = scene("razorvolt", GEN, [[80, 0]], { speed: 30 });
   const be = b.p.combat.energy;
   b.step({ thrust: 1 }, 1);
-  check(b.p.extLat === 0 && b.p.combat.energy >= be - 1e-9, "cars without thrusters ignore the input");
-  // Thrusters also work in plain races (no weapons).
+  check(b.p.thrustLat === 0 && b.p.combat.energy >= be - 1e-9, "cars without thrusters ignore the input");
   const race = new Race({ trackId: "neon-circuit", laps: 3, playerCarId: "rev-9", mode: "race" });
   while (race.state === "countdown") race.step(SIM_DT, ctl());
   race.step(SIM_DT, ctl({ thrust: 1, throttle: 1 }));
-  check(race.player.extLat > THRUSTER.burst * 0.8, "thrusters work in a plain Race too");
+  check(race.player.thrustLat > THRUSTER.burst * 0.8, "thrusters work in a plain Race too");
+}
+console.log("\nThruster wall guard");
+{
+  // From every starting point across the road, a burst (and steering) towards the nearer wall never hits it.
+  let hits = 0, worst = Infinity, refused = 0, shortest = Infinity;
+  for (const frac of [0, 0.3, 0.5, 0.7, 0.85, 1]) for (const dir of [-1, 1]) {
+    const a = scene("rev-9", GEN, [[120, 0]], { speed: 35 });
+    const lim = a.p.lateralLimit(a.race.track);
+    a.p.place_on(a.race.track, a.p.s, -dir * lim + dir * frac * 2 * lim * 0.5 + (frac === 1 ? dir * lim * 0.95 : 0));
+    const startRoom = lim - dir * a.p.d;
+    const e0 = a.p.combat.energy;
+    for (let i = 0; i < secs(1.2); i++) {
+      // Steering the same way while the burst lasts (after it, steering into a wall is ordinary driving).
+      a.step({ thrust: i === 0 ? dir : 0, steer: i === 0 || a.p.thrustLat !== 0 ? dir : 0 });
+      hits += a.race.events.wallHits.filter((w) => w.vehicle === a.p && w.impact > 1.2).length;
+      worst = Math.min(worst, lim - Math.abs(a.p.d));
+    }
+    if (a.p.combat.energy >= e0 - 1e-9) refused++;
+    else shortest = Math.min(shortest, startRoom);
+  }
+  check(hits === 0, `no wall impacts from thruster bursts (${hits})`);
+  check(refused > 0 && shortest >= THRUSTER.minRoom + THRUSTER.wallMargin - 0.01, `with no room the thrusters refuse to fire and cost nothing (${refused} of 12 tries)`);
+  const a = scene("rev-9", GEN, [[120, 0]], { speed: 35 });
+  const lim = a.p.lateralLimit(a.race.track);
+  a.p.place_on(a.race.track, a.p.s, lim - 2.2);
+  a.step({ thrust: 1 }, 1);
+  a.step({}, secs(1));
+  check(lim - a.p.d >= THRUSTER.wallMargin - 0.05 && lim - a.p.d < 0.8, `a burst towards a close wall stops just short of it (${(lim - a.p.d).toFixed(2)} m)`);
 }
 
 console.log("\nExtreme Wheelie: double damage to police");
@@ -259,7 +287,7 @@ console.log("\nRev-9 duel runs to a result");
   const e = getEvent("s-rev9");
   const cfg = eventConfig(e, "razorvolt", GEN, stockUpgrades());
   const race = new Race({ ...cfg, autopilot: true });
-  let n = 0, thrusts = 0, lances = 0, cloaks = 0;
+  let n = 0, thrusts = 0, lances = 0, cloaks = 0, mines = 0;
   while (race.state !== "finished" && n < secs(e.battle.seconds + 10)) {
     race.step(SIM_DT, null);
     n++;
@@ -267,10 +295,12 @@ console.log("\nRev-9 duel runs to a result");
     thrusts += ev.thrusts.length;
     lances += ev.shots.filter((s) => s.weapon.id === "null-lance").length;
     cloaks += ev.equipment.filter((q) => q.def.id === "echo-cloak").length;
+    mines += ev.deploys.filter((h) => h.def.id === "phase-mine").length;
   }
   check(race.state === "finished", `finished after ${(n * SIM_DT).toFixed(0)} s`);
   console.log(`       takedowns: ${race.vehicles.map((v) => `${v.driverName} ${v.combat.takedowns}`).join(", ")} · Rev-9 thrusts ${thrusts}, lances ${lances}, cloaks ${cloaks}`);
   check(thrusts > 0 && lances > 0 && cloaks > 0, "the Rev-9 uses its thrusters, Null Lance and Echo Cloak");
+  check(mines <= Math.ceil(e.battle.seconds / 10) && mines < lances, `Phase Mines are a trick, not its main weapon (${mines} mines, ${lances} lance shots)`);
 }
 
 console.log(failures === 0 ? "\nALL RELIC CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);

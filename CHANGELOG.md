@@ -2,6 +2,29 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.5.1 — Rev-9: fewer mines, stronger thrusters
+
+**The Rev-9 no longer leans on Phase Mines**
+- The problem: when you sat on its tail, mines were the only answer the Rev-9 had. In
+  simulation it laid 7–11 per duel and lost 0–5 every time.
+- **Phase Mine limits:** an AI driver now lays one at most every 10 seconds. It only lays one
+  when the chaser is lined up directly behind and not already phased or reversed. It also
+  prefers any aimed weapon that has a shot. This applies to every AI driver carrying one.
+- **Break manoeuvre:** a thruster car being tailed and shot now brakes hard and kicks
+  sideways in the same moment, so the chaser overshoots and ends up in front of its Null Lance.
+- **Result in simulation**, with a test driver who tails the Rev-9 with a human-like reaction
+  delay: about 1 mine and 10–12 Null Lance shots per duel, and close scores (5–4, 3–3, 3–2).
+
+**Stronger side thrusters, with a wall guard**
+- **The burst:** 14 m/s sideways (was 6.5), fading in about a second. That moves the car about
+  3.5 m, roughly a lane and a half (was about 1.8 m). It now costs 12 energy (was 10); the
+  1.5 s recharge is unchanged.
+- **The wall guard:** a burst is sized so it stops about half a metre short of the barrier.
+  While it lasts, steering into that wall is held off near it. With less than about 1.4 m of
+  room, the thrusters don't fire and cost nothing.
+- **Tests:** bursts fired towards the wall from 12 starting positions (steering the same way)
+  caused no wall impacts.
+
 ## 1.5.0 — Relics, Special Events, and choosing your opponents
 
 **Relic items (the first in the game)**

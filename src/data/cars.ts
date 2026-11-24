@@ -270,7 +270,7 @@ export const CARS: CarDef[] = [
     stats: { topSpeed: 166, acceleration: 40, braking: 64, handling: 40, stability: 72, mass: 1000, health: 95, energy: 115 },
     special: "relic",
     unlockHint: "Relic · beat the Rev-9 in its Special Event",
-    trait: { id: "thrusters", name: "Side Thrusters", text: "Q / E fire a sudden sideways burst (10 energy, 1.5 s recharge)." },
+    trait: { id: "thrusters", name: "Side Thrusters", text: "Q / E fire a strong sideways burst (12 energy, 1.5 s recharge). A wall guard stops it short of the barriers." },
   },
   {
     id: "boson",

@@ -114,6 +114,8 @@ export class Vehicle {
   slipVel = 0;
   /** External impulses (collisions now; explosions, tractor beams, gravity wells later). */
   extLat = 0;
+  /** Rev-9 side-thruster burst (m/s across the road). Separate from knockback, with its own wall guard. */
+  thrustLat = 0;
   extLong = 0;
   /** Persistent throttle setting, 0..1. Target speed = throttle * top speed. */
   throttle = 0;
@@ -203,7 +205,7 @@ export class Vehicle {
   }
 
   get lateralVelocity(): number {
-    return this.latVel + this.slipVel + this.extLat;
+    return this.latVel + this.slipVel + this.extLat + this.thrustLat;
   }
 
   /** Largest |d| the body may reach at the car's current position. */

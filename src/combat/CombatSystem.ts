@@ -164,11 +164,15 @@ export class CombatSystem {
     if (c.thrusterCooldown > 0 || c.energy < THRUSTER.energy || c.disabled || v.finished || v.eliminated) return;
     // Reversed controls flip the thrusters as well.
     const dir = side * (c.status.has("reversed") ? -1 : 1);
+    // Wall guard: with no room on that side the thrusters do not fire (and cost nothing).
+    const room = v.lateralLimit(this.track) - THRUSTER.wallMargin - dir * v.d;
+    if (room < THRUSTER.minRoom) return;
     c.energy -= THRUSTER.energy;
     if (this.enabled) c.sinceCombat = Math.min(c.sinceCombat, COMBAT.energyIdleDelay * 0.5);
     c.thrusterCooldown = THRUSTER.cooldown;
     c.thrustFx = dir;
-    v.extLat = clamp(v.extLat + dir * THRUSTER.burst, -MAX_EXTERNAL_LATERAL, MAX_EXTERNAL_LATERAL);
+    // Never more than would carry the car past the safety margin (see the wall guard in physics).
+    v.thrustLat = dir * Math.min(THRUSTER.burst, room * THRUSTER.decay);
     this.events.thrusts.push({ vehicle: v, side: dir });
   }
 

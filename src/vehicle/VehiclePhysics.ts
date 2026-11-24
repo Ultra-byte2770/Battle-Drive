@@ -1,6 +1,7 @@
 import { approach, clamp, smoothing } from "../core/math.js";
 import { newSample, Track } from "../track/Track.js";
 import { MAX_EXTERNAL_LATERAL, Vehicle } from "./Vehicle.js";
+import { THRUSTER } from "../data/weapons.js";
 
 /** Tunable driving-model constants (identical for player and AI cars). */
 export const PHYS = {
@@ -96,7 +97,7 @@ export function stepVehicle(v: Vehicle, track: Track, dt: number, canDrive: bool
 
   if (!canDrive) {
     v.speed = 0;
-    v.latVel = v.slipVel = v.extLat = v.extLong = 0;
+    v.latVel = v.slipVel = v.extLat = v.extLong = v.thrustLat = 0;
     v.sliding = 0;
     v.wallSide = 0;
     v.stagger = 0;
@@ -159,6 +160,23 @@ export function stepVehicle(v: Vehicle, track: Track, dt: number, canDrive: bool
   v.extLat = clamp(v.extLat, -MAX_EXTERNAL_LATERAL, MAX_EXTERNAL_LATERAL) * Math.exp(-PHYS.extLatDecay * dt);
   v.extLong *= Math.exp(-PHYS.extLongDecay * dt);
 
+  // --- side thrusters: a fast-fading burst, with a wall guard -------------------------
+  // The burst may carry the car at most to a safety margin short of the barrier: as the
+  // remaining room shrinks, so does the thrust (and steering into that wall is held off),
+  // so a thruster dodge never slams the car into the wall.
+  if (v.thrustLat !== 0) {
+    v.thrustLat *= Math.exp(-THRUSTER.decay * dt);
+    if (Math.abs(v.thrustLat) < 0.05) v.thrustLat = 0;
+    const side = Math.sign(v.thrustLat);
+    const room = Math.max(0, v.lateralLimit(track) - THRUSTER.wallMargin - side * v.d);
+    const cap = room * THRUSTER.decay;
+    if (Math.abs(v.thrustLat) > cap) v.thrustLat = side * cap;
+    if (room < 0.6) {
+      if (v.latVel * side > 0) v.latVel = 0;
+      if (v.slipVel * side > 0) v.slipVel *= 0.5;
+    }
+  }
+
   // --- integrate in track space -------------------------------------------------
   const lat = v.lateralVelocity;
   v.d += lat * dt;
@@ -188,6 +206,7 @@ export function stepVehicle(v: Vehicle, track: Track, dt: number, canDrive: bool
       if (v.latVel * side > 0) v.latVel = 0;
       if (v.slipVel * side > 0) v.slipVel *= 0.5;
       if (v.extLat * side > 0) v.extLat = 0;
+      if (v.thrustLat * side > 0) v.thrustLat = 0;
       if (into > 1.2) v.extLat -= side * into * PHYS.wallRestitution;
     }
   }

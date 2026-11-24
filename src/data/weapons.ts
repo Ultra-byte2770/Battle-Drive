@@ -249,7 +249,9 @@ export const getWeapon = (id: string): WeaponDef => {
 
 /** Combat constants shared by every vehicle. */
 /** Rev-9 side thrusters: energy per burst, seconds between bursts, sideways speed added (m/s). */
-export const THRUSTER = { energy: 10, cooldown: 1.5, burst: 6.5 };
+export const THRUSTER = { energy: 12, cooldown: 1.5, burst: 14, decay: 4,
+  /** Wall guard: the burst never carries the car closer than this to a barrier (m), and needs this much room to fire at all. */
+  wallMargin: 0.45, minRoom: 0.9 };
 
 /** Echo Cloak decoys run at this share of the user's speed. */
 export const ECHO_DECOY_SPEED = 0.86;

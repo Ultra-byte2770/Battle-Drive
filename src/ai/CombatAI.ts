@@ -1,5 +1,5 @@
 import { findTargets, isVulnerable } from "../combat/Targeting.js";
-import { isDeployable, needsLock, WeaponDef } from "../data/weapons.js";
+import { isDeployable, needsLock, THRUSTER, WeaponDef } from "../data/weapons.js";
 import { Track } from "../track/Track.js";
 import { Vehicle } from "../vehicle/Vehicle.js";
 import type { DifficultyDef, DriverStyle, RacingAI } from "./RacingAI.js";
@@ -52,6 +52,11 @@ export class CombatAI {
   hunting = false;
   private quarry: Vehicle | null = null;
   private quarryTimer = 0;
+  /** Break manoeuvre (thruster cars): seconds left, seconds until the next one. */
+  private breakTimer = 0;
+  private breakCooldown = 0;
+  /** Phase Mine discipline: seconds since this driver last laid one. */
+  private sinceMine = 99;
 
   constructor(
     readonly vehicle: Vehicle,
@@ -78,6 +83,7 @@ export class CombatAI {
     }
     if (this.hunting) this.hunt(track, vehicles, dt);
     this.sinceSwitch += dt;
+    this.sinceMine += dt;
     // Drivers below Master spend part of every couple of seconds not ready to shoot.
     this.dutyClock = (this.dutyClock + dt) % 2.2;
     const ready = this.dutyClock < 2.2 * diff.fireDuty;
@@ -174,6 +180,33 @@ export class CombatAI {
     const ideal = this.idealGap();
     const gap = forward(q) < 0 ? forward(q) + L : forward(q);
 
+    // Break manoeuvre (side thrusters): someone sits on our tail shooting, so brake hard and kick
+    // sideways at the same moment. They overshoot, and we are behind them with the guns bearing.
+    this.breakCooldown -= dt;
+    if (this.breakTimer > 0) {
+      this.breakTimer -= dt;
+      const tail = this.tailer(vehicles, backward, counts);
+      if (tail) {
+        driver.speedLimit = Math.max(8, tail.speed * 0.55);
+        return;
+      }
+      this.breakTimer = 0;
+    } else if (v.def.trait?.id === "thrusters" && this.breakCooldown <= 0 && !v.combat.status.has("echo")) {
+      const c = v.combat;
+      const tail = this.tailer(vehicles, backward, counts);
+      if (tail && c.thrusterCooldown <= 0 && c.energy >= THRUSTER.energy + 8) {
+        const lim = Math.max(0.5, track.halfWidthAt(v.s) - v.halfWidth);
+        // Kick away from the chaser's line, towards the side with more room.
+        const away = tail.d >= v.d ? -1 : 1;
+        const side = lim - away * v.d > 2.2 ? away : -away;
+        driver.forceThrust = side;
+        this.breakTimer = 1.3;
+        this.breakCooldown = 5 + this.rng01() * 3;
+        driver.speedLimit = Math.max(8, tail.speed * 0.55);
+        return;
+      }
+    }
+
     // Echo Cloak: while intangible, lift off so a car on our tail drives straight through us,
     // then come out of the cloak behind it with the guns pointing the right way.
     if (v.combat.status.has("echo")) {
@@ -230,6 +263,31 @@ export class CombatAI {
     }
     // Otherwise race flat out towards the quarry. (Holding station behind it was tried: it cost
     // the whole field its pace, and a player who simply drove fast left everyone behind.)
+  }
+
+  /** A car sitting close on our tail that has just been shooting at us, or null. */
+  private tailer(vehicles: Vehicle[], backward: (o: Vehicle) => number, counts: (o: Vehicle) => boolean): Vehicle | null {
+    const c = this.vehicle.combat;
+    if (c.sinceAttacked > 1.2 || !c.lastAttacker || !counts(c.lastAttacker)) return null;
+    const back = backward(c.lastAttacker);
+    return back > -1 && back < 30 ? c.lastAttacker : null;
+  }
+
+  private rngState = 0x9e37;
+  private rng01(): number {
+    this.rngState = (this.rngState * 1103515245 + 12345) & 0x7fffffff;
+    return this.rngState / 0x7fffffff;
+  }
+
+  /**
+   * Phase Mine discipline: one every 10 s at most, only on a chaser directly in line behind,
+   * and never on a car that is already phased or reversed (it would just pass through).
+   */
+  private phaseMineWorthIt(): boolean {
+    const ch = this.chaser();
+    if (!ch || this.sinceMine < 10) return false;
+    const st = ch.v.combat.status;
+    return Math.abs(ch.v.d - this.vehicle.d) < 2 && ch.gap < 26 && !st.has("phase") && !st.has("reversed") && !ch.v.intangible;
   }
 
   /** Has an aimed weapon (one that needs a target in front). */
@@ -300,6 +358,8 @@ export class CombatAI {
     if (isDeployable(def)) {
       const ch = this.chaser();
       if (!ch || !reserveLeft) return -Infinity;
+      // A Phase Mine is a trick, not a main weapon: used sparingly, on a chaser lined up behind.
+      if (def.phase) return this.phaseMineWorthIt() ? 9 : -Infinity;
       return 12 + (ch.gap < 18 ? 8 : 0);
     }
     if (def.kind === "radial") {
@@ -357,7 +417,8 @@ export class CombatAI {
       case "mine":
       case "strip":
       case "slick":
-        ctl.fire = this.chaser() !== null && !this.recharging;
+        ctl.fire = this.chaser() !== null && !this.recharging && (!def.phase || this.phaseMineWorthIt());
+        if (ctl.fire && def.phase && slot.cooldown <= 0) this.sinceMine = 0;
         break;
       case "charge": {
         const h = slot.charge;

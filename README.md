@@ -2,7 +2,7 @@
 
 Top-down 2D autonomous combat racing for the browser. Cars follow the circuit by themselves;
 you control a persistent throttle, your lane, two weapons and one piece of equipment.
-Version 1.5.0. History of every milestone: `CHANGELOG.md`.
+Version 1.5.1. History of every milestone: `CHANGELOG.md`.
 
 ## Play it
 
@@ -33,7 +33,7 @@ registry access. The sources are plain ES modules and move to Vite unchanged.
 | Right mouse (or K) | Switch weapon (0.2 s) |
 | Space | Equipment (hold for Tractor Beam and Grappling Hook) |
 | F | Next target |
-| Q / E | Side thruster left / right (Rev-9 only: a sudden sideways burst, 10 energy, 1.5 s recharge) |
+| Q / E | Side thruster left / right (Rev-9 only: a sudden sideways burst of about 3.5 m, 12 energy, 1.5 s recharge; a wall guard stops it short of the barriers) |
 | C | Following / full-track camera |
 | Mouse wheel, Home | Zoom, reset zoom |
 | Esc | Pause; back out of menus |

@@ -110,6 +110,8 @@ export class RacingAI {
   /** Lane requested by the combat controller to line up a shot (used only on straights with no traffic issue). */
   tacticalLane: number | null = null;
   private reversedFor = 0;
+  /** Set by the combat controller for one burst (break manoeuvre): -1 / +1. */
+  forceThrust = 0;
   /** Optional cap on the speed the driver aims for, m/s (tutorial drivers holding station). */
   speedLimit: number | null = null;
   /** A car to drive into on purpose (Street Race police): no avoiding, no following, aim straight at it. */
@@ -285,6 +287,13 @@ export class RacingAI {
     const v = this.vehicle;
     const c = v.combat;
     if (v.def.trait?.id !== "thrusters" || c.thrusterCooldown > 0 || c.disabled) return 0;
+    const forced = this.forceThrust;
+    this.forceThrust = 0;
+    if (forced) {
+      // Break manoeuvre: the combat controller asked for this burst (the wall guard keeps it off the barrier).
+      if (c.energy < THRUSTER.energy) return 0;
+      return c.status.has("reversed") && this.reversedFor > 0.6 + this.difficulty.reaction * 3 ? -forced : forced;
+    }
     if (c.energy < THRUSTER.energy + c.maxEnergy * this.difficulty.energyReserve) return 0;
     const room = (dir: number): boolean => Math.abs(v.d + dir * 2.4) < laneLimit;
     let dir = 0;
