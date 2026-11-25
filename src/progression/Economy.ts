@@ -43,6 +43,7 @@ export const PRICES: Record<string, number> = {
  * from the start. A bought car is kept for good and gets its own upgrades and presets.
  */
 export const CAR_PRICES: Record<string, number> = {
+  freewheel: 3600,
   valiant: 2400,
   nightglass: 2600,
   venomstrike: 2800,
@@ -112,6 +113,7 @@ export function itemUpgrade(item: ItemDef): ItemUpgrade {
   if (isWeapon(item)) {
     if (item.field) return { label: "Field pull", maxGain: 0.24, base: item.field.pull, unit: "" };
     if (item.phase) return { label: "Phase time", maxGain: 0.32, base: item.phase.seconds, unit: " s" };
+    if (item.kind === "ray") return { label: "Range", maxGain: 0.24, base: item.range, unit: " m" };
     if (item.damage > 0) return { label: item.continuous ? "Damage per second" : item.rays > 1 ? "Damage per ray" : "Damage", maxGain: 0.2, base: item.damage, unit: " HP" };
     return { label: "Effect duration", maxGain: 0.32, base: item.inflicts!.seconds, unit: " s" };
   }
@@ -153,6 +155,7 @@ export function weaponAtLevel(def: WeaponDef, level: number): WeaponDef {
     out = { ...def };
     if (def.field) out.field = { ...def.field, pull: v };
     else if (def.phase) out.phase = { seconds: v };
+    else if (def.kind === "ray") out.range = v;
     else if (def.damage > 0) out.damage = v;
     else out.inflicts = { ...def.inflicts!, seconds: v };
     weaponCache.set(key, out);

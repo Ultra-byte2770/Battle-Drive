@@ -85,6 +85,8 @@ export interface SaveData {
   lessons: string[];
   /** Street Race: encounters with ???, how many Street Races since the last one, and whether it has been beaten (unlocks the Extreme Wheelie and the Secret music). */
   street: { races: number; sinceBoss: number; encounters: number; defeated: boolean };
+  /** The Rho: earned by an explosive takedown while driving the Boson. */
+  rhoEarned: boolean;
   options: Options;
 }
 
@@ -117,6 +119,7 @@ export function newSave(): SaveData {
     records: {},
     lessons: [],
     street: { races: 0, sinceBoss: 0, encounters: 0, defeated: false },
+    rhoEarned: false,
     options: { volume: 0.7, engineVolume: 0.5, camera: "follow", minimap: true, shake: true, effects: "full", musicVolume: 0.6, secretMusic: false, showFps: false, bindings: {} },
   };
 }
@@ -137,6 +140,10 @@ export function sanitizeSave(raw: unknown): SaveData {
   s.credits = Math.max(0, Math.floor(r.credits));
   const known = new Set(ALL_ITEMS.map((i) => i.id));
   s.owned = [...new Set([...STARTER_ITEMS, ...r.owned.filter((id) => typeof id === "string" && known.has(id))])];
+  // The Ember Veil comes with the Rho.
+  s.rhoEarned = r.rhoEarned === true;
+  if (s.rhoEarned && !s.owned.includes("ember-veil")) s.owned.push("ember-veil");
+  if (!s.rhoEarned) s.owned = s.owned.filter((x) => x !== "ember-veil");
   // Items a Special Event unlocks are owned exactly when that event has been cleared.
   for (const e of SPECIAL_EVENTS) {
     const cleared = !!(r.campaign as Record<string, { cleared?: boolean }> | undefined)?.[e.id]?.cleared;
@@ -227,13 +234,25 @@ export function sanitizeSave(raw: unknown): SaveData {
     if (earned && !s.ownedCars.includes(carId)) s.ownedCars.push(carId);
     if (!earned) s.ownedCars = s.ownedCars.filter((id) => id !== carId);
   }
+  // Built-in supertruck systems are owned exactly when the truck is.
+  for (const def of CARS) {
+    const has = s.ownedCars.includes(def.id);
+    for (const id of builtInItems(def)) {
+      if (has && !s.owned.includes(id)) s.owned.push(id);
+      if (!has) s.owned = s.owned.filter((x) => x !== id);
+    }
+  }
   if (!s.ownedCars.includes(s.selectedCar)) s.selectedCar = CARS[0].id;
   return s;
 }
 
+/** The items built into a car (a supertruck's systems), or none. */
+export const builtInItems = (def: { fixedLoadout?: { weapons: string[]; equipment: string } }): string[] =>
+  def.fixedLoadout ? [...def.fixedLoadout.weapons, def.fixedLoadout.equipment] : [];
+
 /** Relic cars won outside the Street Race, and whether this save has earned each. */
 function relicConditions(s: SaveData): [string, boolean][] {
-  const out: [string, boolean][] = [["boson", allLessonsDone(s)]];
+  const out: [string, boolean][] = [["boson", allLessonsDone(s)], ["rho", s.rhoEarned]];
   for (const e of SPECIAL_EVENTS) if (e.unlocks?.car) out.push([e.unlocks.car, !!s.campaign[e.id]?.cleared]);
   return out;
 }
@@ -304,7 +323,8 @@ export class Progress {
   loadoutFor(carId: string): Loadout {
     const p = this.activePreset(carId);
     const levels: Record<string, number> = {};
-    for (const id of [...p.weapons, ...(p.equipment ? [p.equipment] : [])]) levels[id] = this.itemLevel(id);
+    const fixed = getCar(carId).fixedLoadout;
+    for (const id of [...p.weapons, ...(p.equipment ? [p.equipment] : []), ...(fixed ? [...fixed.weapons, fixed.equipment] : [])]) levels[id] = this.itemLevel(id);
     return { weapons: [...p.weapons] as [string, string], equipment: p.equipment, levels };
   }
 
@@ -370,6 +390,11 @@ export class Progress {
     this.data.credits -= price;
     this.data.ownedCars.push(carId);
     this.data.selectedCar = carId;
+    // A supertruck's built-in systems come with it (and upgrade like any item).
+    for (const id of builtInItems(def)) if (!this.owns(id)) {
+      this.data.owned.push(id);
+      this.data.itemLevels[id] = 1;
+    }
     this.persist();
     return null;
   }
@@ -505,6 +530,29 @@ export class Progress {
     if (unlocked && !this.data.ownedCars.includes("boson")) this.data.ownedCars.push("boson");
     this.persist();
     return unlocked;
+  }
+
+  /**
+   * The Rho: an explosive takedown while driving the Boson. Unlocks the car and the Ember Veil,
+   * and sets up its first preset (Proximity Mine, Rocket Launcher, Ember Veil) as far as the
+   * player owns those. Returns true the first time.
+   */
+  earnRho(): boolean {
+    const d = this.data;
+    if (d.rhoEarned) return false;
+    d.rhoEarned = true;
+    if (!d.ownedCars.includes("rho")) d.ownedCars.push("rho");
+    if (!this.owns("ember-veil")) {
+      d.owned.push("ember-veil");
+      d.itemLevels["ember-veil"] = 1;
+    }
+    const p = d.cars["rho"].presets[0];
+    const want = ["proximity-mine", "rocket-launcher"].filter((id) => this.owns(id));
+    const weapons = [...want, ...p.weapons.filter((w) => !want.includes(w))].slice(0, 2) as [string, string];
+    const candidate = { name: "Demolition", weapons, equipment: "ember-veil" };
+    if (presetProblem(d, "rho", candidate) === null) Object.assign(p, candidate);
+    this.persist();
+    return true;
   }
 
   /**

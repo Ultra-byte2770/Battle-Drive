@@ -1,5 +1,6 @@
 import type { PulseKind, ShotEvent } from "../combat/CombatSystem.js";
-import { lerp, lerpAngle } from "../core/math.js";
+import { clamp, lerp, lerpAngle } from "../core/math.js";
+import type { CarDef } from "../data/cars.js";
 import { Race } from "../race/Race.js";
 import { Vehicle } from "../vehicle/Vehicle.js";
 import { Assets } from "./Assets.js";
@@ -14,6 +15,8 @@ interface Pulse {
   kind: PulseKind;
   life: number;
   max: number;
+  heading?: number;
+  arc?: number;
 }
 
 /**
@@ -98,9 +101,9 @@ export class Renderer {
   }
 
   /** Area effect: explosion, shock pulse, jammer pulse and the rest. */
-  addPulse(x: number, y: number, radius: number, kind: PulseKind): void {
+  addPulse(x: number, y: number, radius: number, kind: PulseKind, heading?: number, arc?: number): void {
     const max = kind === "explosion" ? 0.45 : 0.35;
-    this.pulses.push({ x, y, radius, kind, life: max, max });
+    this.pulses.push({ x, y, radius, kind, life: max, max, heading, arc });
     if (this.pulses.length > 32) this.pulses.splice(0, this.pulses.length - 32);
     const fx = this.fx;
     switch (kind) {
@@ -130,6 +133,16 @@ export class Renderer {
         fx.ring(x, y, 1, radius, 0.3, "#ff8a9a", 0.35);
         fx.sparks(x, y, 26, "#ff5a6e", radius * 3.5, undefined, Math.PI, 0.32);
         break;
+      case "blast": {
+        // Neutron Blast: a green shockwave fanning out ahead of the cab.
+        const h = heading ?? 0, a = arc ?? 0.6;
+        fx.flash(x, y, 3.5, "#b6ff3a", 0.12, 0.9);
+        for (let i = 0; i < Math.round(40 * fx.density); i++) {
+          const ang = h + (Math.random() * 2 - 1) * a, sp = radius * (1.4 + Math.random() * 1.6);
+          fx.add(PK.Glow, x, y, Math.cos(ang) * sp, Math.sin(ang) * sp, 0.25 + Math.random() * 0.2, 0.5 + Math.random() * 0.4, 0.1, Math.random() < 0.4 ? "#ffffff" : "#7dff2a", 0.85, 0.5);
+        }
+        break;
+      }
       case "phase":
         // Phase Mine: a red tear in space that folds inward.
         fx.flash(x, y, radius * 0.8, "#ff2a3a", 0.2, 0.75);
@@ -163,6 +176,19 @@ export class Renderer {
         for (let d = 0; d < len; d += 1.2 / Math.max(0.4, fx.density)) {
           const u = d / len;
           fx.add(PK.Glow, s.x1 + (s.x2 - s.x1) * u, s.y1 + (s.y2 - s.y1) * u, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2, 0.5 + Math.random() * 0.5, 0.35, 0.9, col, 0.35, 0.3);
+        }
+        break;
+      case "neutron-ray":
+        // A thick column of green light, a blinding flash at both ends, and a shockwave.
+        fx.bolt({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, color: "#7dff2a", life: 0.6, width: 1.1, style: "beam" });
+        fx.bolt({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, color: "#f4ffe0", life: 0.4, width: 0.35, style: "rail" });
+        fx.flash(s.x1, s.y1, 5, "#b6ff3a", 0.22);
+        fx.flash(s.x2, s.y2, 6, "#ffffff", 0.2);
+        fx.ring(s.x2, s.y2, 0.5, 7, 0.4, "#7dff2a", 0.5, 0.8);
+        fx.chips(s.x2, s.y2, 30, "#b6ff3a", 14, 0.25, 0.5);
+        for (let d = 0; d < len; d += 1 / Math.max(0.4, fx.density)) {
+          const u = d / len;
+          fx.add(PK.Glow, s.x1 + (s.x2 - s.x1) * u, s.y1 + (s.y2 - s.y1) * u, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, 0.6 + Math.random() * 0.5, 0.5, 1.2, "#7dff2a", 0.3, 0.3);
         }
         break;
       case "null-lance":
@@ -440,6 +466,7 @@ export class Renderer {
       for (const d of race.combat.decoys) if (level < 0 || d.level === level) this.drawCar(ctx, d, alpha, z);
     }
     this.drawFlames(ctx, race, alpha);
+    this.drawNeutron(ctx, race, alpha);
     this.drawBeams(ctx, race, alpha);
     this.drawProjectiles(ctx, race, alpha, z);
 
@@ -454,6 +481,26 @@ export class Renderer {
     for (const p of this.pulses) {
       const t = 1 - p.life / p.max;
       const col = PULSE_COLORS[p.kind];
+      if (p.kind === "blast" && p.heading !== undefined) {
+        // A wedge that sweeps outwards: the Neutron Blast's reach.
+        const a = p.arc ?? 0.6, r = p.radius * (0.35 + 0.65 * t);
+        const g = ctx.createRadialGradient(p.x, p.y, 0.2, p.x, p.y, r);
+        g.addColorStop(0, `rgba(230,255,200,${0.5 * (1 - t)})`);
+        g.addColorStop(0.6, `rgba(${col},${0.3 * (1 - t)})`);
+        g.addColorStop(1, `rgba(${col},0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.arc(p.x, p.y, r, p.heading - a, p.heading + a);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = `rgba(${col},${0.7 * (1 - t)})`;
+        ctx.lineWidth = 0.16;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, p.heading - a, p.heading + a);
+        ctx.stroke();
+        continue;
+      }
       if (p.kind === "jam" || p.kind === "emp") ctx.setLineDash([0.9, 0.6]);
       ctx.strokeStyle = `rgba(${col},${0.35 * (1 - t)})`;
       ctx.lineWidth = 0.1;
@@ -534,6 +581,35 @@ export class Renderer {
       ctx.stroke();
     }
     const st = cs.status;
+    if (st.has("veil")) {
+      // Ember Veil: a shimmering heat haze out to the burn radius, a white-hot rim on the body,
+      // and embers lifting off it.
+      const r = cs.equip?.def.range ?? 8.5;
+      const flick = 0.85 + 0.15 * Math.sin(this.clock * 17) * Math.sin(this.clock * 7.3);
+      const g = ctx.createRadialGradient(0, 0, len * 0.3, 0, 0, r);
+      g.addColorStop(0, `rgba(255,210,120,${0.7 * flick})`);
+      g.addColorStop(0.4, `rgba(255,110,30,${0.42 * flick})`);
+      g.addColorStop(0.85, `rgba(230,40,10,${0.22 * flick})`);
+      g.addColorStop(1, "rgba(160,20,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255,140,50,${0.75 * flick})`;
+      ctx.lineWidth = 0.18;
+      ctx.setLineDash([0.9, 0.6]);
+      ctx.lineDashOffset = -this.clock * 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
+      if (Math.random() < 0.7 * this.fx.density) {
+        const a = Math.random() * Math.PI * 2, rr = len * (0.4 + Math.random() * 0.3);
+        this.fx.add(PK.Glow, car.x + Math.cos(a) * rr, car.y + Math.sin(a) * rr, Math.cos(a) * (2 + Math.random() * 4), Math.sin(a) * (2 + Math.random() * 4),
+          0.5 + Math.random() * 0.5, 0.22 + Math.random() * 0.18, 0.04, Math.random() < 0.5 ? "#ffb03a" : "#ff4a1a", 0.9, 0.25);
+      }
+    }
     // Intangible cars are drawn as ghosts: flickering while disabled, steady while phased.
     if (car.intangible) ctx.globalAlpha = cs.disabled ? 0.32 + 0.1 * Math.sin(this.clock * 30) : st.has("phase") ? 0.36 : 0.55;
     // A hologram looks almost like the real car: slightly translucent with a faint shimmer.
@@ -546,15 +622,30 @@ export class Renderer {
     // maps image +y onto the direction of travel.
     ctx.rotate(p.h + SPRITE_ROTATION[car.def.spriteFront]);
 
+    const truck = car.def.supertruck;
+    if (truck && sprite) {
+      this.drawTruck(ctx, car, p.h, zoom, truck, sprite);
+      if (echo) this.drawGlitch(ctx, len * zoom < 90 ? sprite.small : sprite.image, wid, len);
+    } else {
     // Drop shadow.
     ctx.fillStyle = "rgba(0,0,0,0.38)";
     roundRect(ctx, -wid * 0.42 + 0.25, -len * 0.46 + 0.3, wid * 0.84, len * 0.92, 0.5);
     ctx.fill();
+    }
 
-    if (sprite) {
+    if (truck && sprite) {
+      // Drawn above.
+    } else if (sprite) {
       const img = len * zoom < 90 ? sprite.small : sprite.image;
       ctx.drawImage(img, -wid / 2, -len / 2, wid, len);
       if (echo) this.drawGlitch(ctx, img, wid, len);
+      if (st.has("veil")) {
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = 0.28 + 0.12 * Math.sin(this.clock * 23);
+        ctx.drawImage(img, -wid / 2, -len / 2, wid, len);
+        ctx.globalCompositeOperation = "source-over";
+        ctx.globalAlpha = 1;
+      }
     } else {
       // Artwork failed to load: show an obvious placeholder outline, never a fake car.
       ctx.strokeStyle = car.def.color;
@@ -611,6 +702,55 @@ export class Renderer {
       ctx.globalCompositeOperation = "source-over";
     }
     ctx.restore();
+  }
+
+  /** Trailer heading per supertruck (drawn articulation), and when it was last updated. */
+  private trailers = new WeakMap<Vehicle, { h: number; t: number }>();
+
+  /**
+   * A supertruck: the trailer swings on its hitch behind the cab (a kinematic trailer: it
+   * turns towards the cab's heading at a rate set by speed and its length), then the cab.
+   * The frame here has +y pointing forward (the cab sprite's nose is down).
+   */
+  private drawTruck(ctx: CanvasRenderingContext2D, car: Vehicle, heading: number, zoom: number, t: NonNullable<CarDef["supertruck"]>, cab: { image: CanvasImageSource; small: CanvasImageSource }): void {
+    const L = car.def.visualLength;
+    const st = this.trailers.get(car) ?? { h: heading, t: this.clock };
+    const dt = clamp(this.clock - st.t, 0, 0.1);
+    const lever = Math.max(2, t.trailerLength - 1.6);
+    const rel = Math.atan2(Math.sin(heading - st.h), Math.cos(heading - st.h));
+    st.h += (car.speed / lever) * Math.sin(rel) * dt;
+    // Never jack-knife further than the body (and its hitbox) can sensibly allow.
+    const art = clamp(Math.atan2(Math.sin(st.h - heading), Math.cos(st.h - heading)), -0.45, 0.45);
+    st.h = heading + art;
+    st.t = this.clock;
+    this.trailers.set(car, st);
+
+    const hitchY = L / 2 - t.hitchFromFront;
+    const trailer = this.assets.cars.get(car.def.id + ":trailer");
+    const small = t.cabLength * zoom < 60;
+    // Trailer: from just ahead of the hitch backwards, rotated by the articulation angle.
+    ctx.save();
+    ctx.translate(0, hitchY);
+    ctx.rotate(art);
+    const tw = t.trailerLength * t.trailerAspect;
+    const tFront = 0.8, tCentre = tFront - t.trailerLength / 2;
+    ctx.fillStyle = "rgba(0,0,0,0.38)";
+    roundRect(ctx, -tw * 0.45 + 0.25, tCentre - t.trailerLength * 0.47 + 0.3, tw * 0.9, t.trailerLength * 0.94, 0.4);
+    ctx.fill();
+    if (trailer) {
+      // The trailer artwork has its hitch at the top: turn it so the hitch faces the cab.
+      ctx.translate(0, tCentre);
+      ctx.rotate(Math.PI);
+      ctx.drawImage(small ? trailer.small : trailer.image, -tw / 2, -t.trailerLength / 2, tw, t.trailerLength);
+    }
+    ctx.restore();
+    // Cab, over the front of the trailer.
+    const cw = t.cabLength * t.cabAspect;
+    const cy = L / 2 - t.cabLength / 2;
+    ctx.fillStyle = "rgba(0,0,0,0.38)";
+    roundRect(ctx, -cw * 0.42 + 0.25, cy - t.cabLength * 0.46 + 0.3, cw * 0.84, t.cabLength * 0.92, 0.5);
+    ctx.fill();
+    ctx.drawImage(small ? cab.small : cab.image, -cw / 2, cy - t.cabLength / 2, cw, t.cabLength);
   }
 
   /**
@@ -1057,6 +1197,99 @@ export class Renderer {
     }
   }
 
+  /**
+   * Freewheel systems: the Neutron Stream's green beam, the Neutron Ray charging at the nose,
+   * and the Grav-Tow field holding a car behind the trailer.
+   */
+  private drawNeutron(ctx: CanvasRenderingContext2D, race: Race, alpha: number): void {
+    for (const car of race.vehicles) {
+      const c = car.combat;
+      const p = this.carPos(car, alpha);
+      const ox = p.x + Math.cos(p.h) * car.halfLength, oy = p.y + Math.sin(p.h) * car.halfLength;
+      ctx.lineCap = "round";
+      if (c.stream && c.weapon.def.kind === "stream") {
+        const ex = c.stream.x + (p.x - car.x), ey = c.stream.y + (p.y - car.y);
+        const dx = ex - ox, dy = ey - oy, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+        ctx.globalCompositeOperation = "lighter";
+        for (const [w, col, amp] of [[1.1, "rgba(90,255,40,0.18)", 0], [0.45, "rgba(140,255,60,0.6)", 0.12], [0.14, "rgba(240,255,220,0.95)", 0]] as const) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = w * (0.9 + 0.1 * Math.sin(this.clock * 40));
+          ctx.beginPath();
+          const N = Math.max(4, Math.round(L / 1.5));
+          for (let i = 0; i <= N; i++) {
+            const t = i / N, wob = Math.sin(t * 18 - this.clock * 30) * amp;
+            const x = ox + dx * t + nx * wob, y = oy + dy * t + ny * wob;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, 1.6);
+        g.addColorStop(0, "rgba(220,255,180,0.8)");
+        g.addColorStop(1, "rgba(90,255,40,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalCompositeOperation = "source-over";
+        if (Math.random() < 0.6 * this.fx.density) this.fx.add(PK.Glow, ex, ey, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, 0.25, 0.3, 0.05, "#b6ff3a", 0.9, 0.3);
+      }
+      if (c.rayCharge > 0) {
+        // Neutron Ray charging: a ball of light growing at the nose, with sparks drawn inwards.
+        const def = c.weapon.def;
+        const f = clamp(c.rayCharge / (def.chargeTime ?? 1), 0, 1);
+        const r = 0.5 + 1.6 * f;
+        ctx.globalCompositeOperation = "lighter";
+        const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, r * 1.8);
+        g.addColorStop(0, `rgba(255,255,240,${0.6 + 0.4 * f})`);
+        g.addColorStop(0.4, `rgba(170,255,60,${0.5 * f + 0.2})`);
+        g.addColorStop(1, "rgba(90,255,40,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ox, oy, r * 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalCompositeOperation = "source-over";
+        if (Math.random() < 0.8 * this.fx.density) {
+          const a = Math.random() * Math.PI * 2, d = 3 + Math.random() * 2;
+          this.fx.add(PK.Glow, ox + Math.cos(a) * d, oy + Math.sin(a) * d, -Math.cos(a) * d * 3, -Math.sin(a) * d * 3, 0.3, 0.25, 0.05, "#d6ff7a", 0.9, 0);
+        }
+      }
+      const towed = c.towing;
+      if (towed) {
+        // Grav-Tow: a green field box around the captive and arcs back from the trailer.
+        const q = this.carPos(towed, alpha);
+        const rx = p.x - Math.cos(p.h) * car.halfLength, ry = p.y - Math.sin(p.h) * car.halfLength;
+        const pulse = 0.5 + 0.5 * Math.sin(this.clock * 9);
+        ctx.save();
+        ctx.translate(q.x, q.y);
+        ctx.rotate(q.h);
+        ctx.fillStyle = `rgba(125,255,42,${0.12 + 0.08 * pulse})`;
+        ctx.strokeStyle = `rgba(160,255,80,${0.7 + 0.3 * pulse})`;
+        ctx.lineWidth = 0.14;
+        ctx.setLineDash([0.6, 0.35]);
+        ctx.lineDashOffset = -this.clock * 3;
+        roundRect(ctx, -towed.halfLength - 0.5, -towed.halfWidth - 0.5, towed.halfLength * 2 + 1, towed.halfWidth * 2 + 1, 0.6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
+        ctx.restore();
+        ctx.globalCompositeOperation = "lighter";
+        for (const side of [-1, 1]) {
+          const sx = rx - Math.sin(p.h) * side * car.halfWidth * 0.7, sy = ry + Math.cos(p.h) * side * car.halfWidth * 0.7;
+          ctx.strokeStyle = `rgba(140,255,60,${0.5 + 0.3 * pulse})`;
+          ctx.lineWidth = 0.18;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          const mx = (sx + q.x) / 2 + Math.sin(this.clock * 21 + side) * 0.4, my = (sy + q.y) / 2 + Math.cos(this.clock * 17 + side) * 0.4;
+          ctx.quadraticCurveTo(mx, my, q.x - Math.sin(q.h) * side * towed.halfWidth, q.y + Math.cos(q.h) * side * towed.halfWidth);
+          ctx.stroke();
+        }
+        ctx.globalCompositeOperation = "source-over";
+      }
+    }
+  }
+
   /** Tractor Beams and Grappling Hooks: a sustained connection between the two cars. */
   private drawBeams(ctx: CanvasRenderingContext2D, race: Race, alpha: number): void {
     for (const car of race.vehicles) {
@@ -1232,6 +1465,7 @@ const PULSE_COLORS: Record<PulseKind, string> = {
   vector: "255,90,110",
   displace: "60,230,255",
   phase: "255,50,70",
+  blast: "125,255,42",
 };
 
 const SPRITE_ROTATION = { down: -Math.PI / 2, up: Math.PI / 2, right: 0, left: Math.PI } as const;

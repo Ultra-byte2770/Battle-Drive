@@ -1,7 +1,7 @@
 import type { Difficulty } from "../ai/RacingAI.js";
 import { EventDef } from "../data/campaign.js";
 import { CARS, getCar, STARTER_CAR_IDS } from "../data/cars.js";
-import { Loadout, MANUFACTURER_LOADOUTS } from "../data/equipment.js";
+import { carLoadouts, Loadout } from "../data/equipment.js";
 import { getRival, Personality, RIVALS, SPECIAL_RIVALS } from "../data/rivals.js";
 import { CarUpgrades, stockUpgrades } from "../progression/Economy.js";
 import type { GameMode, RaceConfig, RivalSpec } from "./Race.js";
@@ -48,15 +48,14 @@ export function freePlayRivals(c: FreePlayChoice): RivalSpec[] {
     const make = getCar(carId).manufacturer;
     const k = perMake.get(make) ?? 0;
     perMake.set(make, k + 1);
-    const list = MANUFACTURER_LOADOUTS[make];
+    const list = carLoadouts(getCar(carId));
     return { carId, name: GENERIC_NAMES[i % GENERIC_NAMES.length], loadout: list[k % list.length], personality: pers(i) };
   });
 }
 
 /** Default loadout for a car driven by a generic driver: its maker's k-th build (the Rev-9 brings its own systems). */
 function genericLoadout(carId: string, k: number): Loadout {
-  if (carId === "rev-9") return SPECIAL_RIVALS.find((r) => r.id === "rev9")!.loadout;
-  const list = MANUFACTURER_LOADOUTS[getCar(carId).manufacturer];
+  const list = carLoadouts(getCar(carId));
   return list[k % list.length];
 }
 

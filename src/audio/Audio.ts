@@ -190,6 +190,28 @@ export class Audio {
       this.tone(mine ? 440 : 660, 0.35, { type: "sawtooth", to: mine ? 110 : 330, gain: mine ? 0.16 : 0.09 });
       this.tone(mine ? 330 : 495, 0.4, { type: "sawtooth", to: mine ? 80 : 250, gain: mine ? 0.14 : 0.08, delay: 0.18 });
     }
+    // Freewheel: the Neutron Stream hums while it burns, the Ray whines as it charges, the Grav-Tow thrums.
+    for (const v of race.vehicles) {
+      if (!v.combat.stream || !this.allow("stream", 1)) continue;
+      const { g, pan } = this.place(me, v.x, v.y);
+      this.tone(140 + Math.random() * 20, 0.14, { type: "sawtooth", gain: 0.07 * g, pan });
+      this.tone(880 + Math.random() * 60, 0.12, { type: "sine", gain: 0.03 * g, pan });
+    }
+    for (const v of cev.rayCharges) {
+      const { g, pan } = this.place(me, v.x, v.y);
+      this.tone(200, 1.6, { type: "sawtooth", to: 1800, gain: 0.1 * g, pan, attack: 0.3 });
+      this.tone(400, 1.6, { type: "sine", to: 3200, gain: 0.05 * g, pan, attack: 0.3 });
+    }
+    for (const t of cev.tows) {
+      const { g, pan } = this.place(me, t.victim.x, t.victim.y);
+      if (t.what === "grab") {
+        this.tone(70, 0.7, { type: "sine", to: 140, gain: 0.35 * g, pan });
+        this.tone(520, 0.5, { type: "triangle", to: 260, gain: 0.08 * g, pan });
+      } else if (t.what === "throw") {
+        this.burst(0.5, { freq: 700, type: "lowpass", gain: 0.4 * g, pan, sweepTo: 120 });
+        this.tone(300, 0.4, { type: "sawtooth", to: 60, gain: 0.12 * g, pan });
+      } else this.tone(300, 0.3, { type: "sine", to: 120, gain: 0.08 * g, pan });
+    }
     for (const t of cev.thrusts) {
       const { g, pan } = this.place(me, t.vehicle.x, t.vehicle.y);
       if (this.allow("thrust", 3)) this.burst(0.22, { freq: 1800, q: 0.7, gain: 0.3 * g, pan, sweepTo: 500 });
@@ -206,6 +228,10 @@ export class Audio {
       if (id === "railgun") {
         this.tone(1800, 0.5, { type: "sawtooth", to: 90, gain: 0.25 * g, pan });
         this.burst(0.4, { freq: 6000, type: "highpass", gain: 0.15 * g, pan });
+      } else if (id === "neutron-ray") {
+        this.burst(1.1, { freq: 1500, q: 0.5, gain: 0.55 * g, pan, sweepTo: 90 });
+        this.tone(1600, 0.9, { type: "sawtooth", to: 50, gain: 0.22 * g, pan });
+        this.tone(60, 0.8, { type: "sine", to: 30, gain: 0.4 * g, pan });
       } else if (id === "null-lance") {
         // A falling hollow whine with a crackle: something tearing rather than firing.
         this.tone(1200, 0.45, { type: "sawtooth", to: 60, gain: 0.2 * g, pan });
@@ -231,6 +257,12 @@ export class Audio {
     for (const p of cev.pulses) {
       const { g, pan } = this.place(me, p.x, p.y);
       if (!this.allow("pulse", 3)) continue;
+      if (p.kind === "blast") {
+        // Neutron Blast: a hard, bright boom.
+        this.burst(0.5, { freq: 2200, q: 0.8, gain: 0.45 * g, pan, sweepTo: 200 });
+        this.tone(120, 0.45, { type: "square", to: 40, gain: 0.2 * g, pan });
+        continue;
+      }
       if (p.kind === "explosion") {
         this.burst(0.7, { freq: 900, type: "lowpass", gain: 0.6 * g, pan, sweepTo: 80 });
         this.tone(90, 0.5, { type: "sine", to: 35, gain: 0.35 * g, pan });
@@ -252,7 +284,11 @@ export class Audio {
       if (k === "shield") this.tone(300, 0.35, { type: "sine", to: 900, gain: 0.18 * g, pan, attack: 0.05 });
       else if (k === "boost") this.burst(0.6, { freq: 300, q: 0.8, gain: 0.3 * g, pan, sweepTo: 2400 });
       else if (k === "phase" || k === "decoy") this.tone(1200, 0.4, { type: "sine", to: 300, gain: 0.15 * g, pan });
-      else if (k === "cloak") {
+      else if (k === "veil") {
+        // Ember Veil: a roaring whoosh of heat.
+        this.burst(0.9, { freq: 600, q: 0.6, gain: 0.32 * g, pan, sweepTo: 1800 });
+        this.tone(90, 0.8, { type: "sawtooth", to: 140, gain: 0.12 * g, pan });
+      } else if (k === "cloak") {
         // Echo Cloak: a stuttering digital chirp.
         for (let i = 0; i < 4; i++) this.tone(1400 - i * 260, 0.06, { type: "square", gain: 0.07 * g, pan, delay: i * 0.05 });
         this.tone(1000, 0.4, { type: "sine", to: 200, gain: 0.12 * g, pan, delay: 0.1 });

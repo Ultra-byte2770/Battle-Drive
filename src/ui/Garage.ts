@@ -1,10 +1,10 @@
-import { CARS, PLAYER_CARS, getCar } from "../data/cars.js";
+import { CarDef, CARS, PLAYER_CARS, getCar } from "../data/cars.js";
 import { isCompatible, MANUFACTURER_NAMES } from "../data/equipment.js";
 import {
   ALL_ITEMS, CAR_PRICES, CAR_UPGRADES, carUpgradePrice, equipmentAtLevel, getItem, isWeapon, ItemDef, itemUpgrade, itemUpgradePrice, itemValueAt, MAX_LEVEL, PRICES, UpgradeCategory, upgradedStats,
   upgradeMultiplier, weaponAtLevel,
 } from "../progression/Economy.js";
-import { PRESETS_PER_CAR, Progress } from "../progression/Save.js";
+import { builtInItems, PRESETS_PER_CAR, Progress } from "../progression/Save.js";
 import { assetUrl } from "../render/Assets.js";
 import { carCardHtml, itemSummary, num } from "./CarCard.js";
 import { escapeHtml } from "./html.js";
@@ -27,7 +27,7 @@ type ShopFilter = "all" | "weapons" | "equipment" | "fits";
 const pips = (level: number): string =>
   `<span class="pips">${Array.from({ length: MAX_LEVEL }, (_, i) => `<i class="${i < level ? "on" : ""}"></i>`).join("")}</span>`;
 
-const RELIC_ITEM_HINT = "Relic · beat the Rev-9 Special Event";
+const RELIC_ITEM_HINT = "Relic · comes with a Relic car";
 
 const makeTag = (item: ItemDef): string =>
   item.manufacturer ? `<i class="excl">${MANUFACTURER_NAMES[item.manufacturer]}</i>` : `<i class="gen">Generic</i>`;
@@ -279,7 +279,9 @@ export class Garage {
       PLAYER_CARS().filter((c) => pr.ownsCar(c.id)).map((c) => {
         const stats = upgradedStats(c.stats, pr.car(c.id).upgrades);
         const p = pr.activePreset(c.id);
-        const note = `Preset: ${escapeHtml(p.name)} · ${getItem(p.weapons[0]).name}, ${getItem(p.weapons[1]).name}${p.equipment ? ", " + getItem(p.equipment).name : ""}`;
+        const note = c.fixedLoadout
+          ? `Built in · ${builtInItems(c).map((id) => getItem(id).name).join(", ")}`
+          : `Preset: ${escapeHtml(p.name)} · ${getItem(p.weapons[0]).name}, ${getItem(p.weapons[1]).name}${p.equipment ? ", " + getItem(p.equipment).name : ""}`;
         return carCardHtml(c, stats, { note }).replace('class="car-card"', `class="car-card${c.id === this.carId ? " sel" : ""}" data-act="pick-car" data-id="${c.id}"`);
       }).join("") +
       `</div>` +
@@ -298,6 +300,7 @@ export class Garage {
   private loadoutsHtml(): string {
     const pr = this.progress;
     const carDef = getCar(this.carId);
+    if (carDef.fixedLoadout) return this.fixedLoadoutHtml(carDef);
     const car = pr.car(this.carId);
     const preset = car.presets[car.activePreset];
     const slotIds: (string | null)[] = [preset.weapons[0], preset.weapons[1], preset.equipment];
@@ -316,7 +319,7 @@ export class Garage {
       .join("");
 
     const wantWeapon = this.slot < 2;
-    const pool = ALL_ITEMS.filter((i) => isWeapon(i) === wantWeapon);
+    const pool = ALL_ITEMS.filter((i) => isWeapon(i) === wantWeapon && i.manufacturer !== "supertruck");
     const rows = pool
       .map((base) => {
         const owned = pr.owns(base.id);
@@ -347,6 +350,27 @@ export class Garage {
     );
   }
 
+  /** A supertruck has no loadout to edit: show its built-in systems instead. */
+  private fixedLoadoutHtml(carDef: CarDef): string {
+    const pr = this.progress;
+    const fx = carDef.fixedLoadout!;
+    const labels = ["Cab weapon 1", "Cab weapon 2", "Cab weapon 3", "Trailer system"];
+    const cards = [...fx.weapons, fx.equipment]
+      .map((id, i) => {
+        const item = this.leveled(getItem(id));
+        return (
+          `<div class="g-slot fixed"><span class="tag">${labels[i]}</span><span class="nm">${item.name}</span>` +
+          `<span class="meta">${pips(pr.itemLevel(id))} <i class="excl">Built in</i></span><span class="sum">${itemSummary(item)}</span><span class="blurb">${item.blurb}</span></div>`
+        );
+      })
+      .join("");
+    return (
+      `<p class="hint">The <b>${carDef.name}</b> is a supertruck: its systems are built into the cab and trailer and cannot be swapped. ` +
+      `Choose a cab weapon with <b>1 / 2 / 3</b> (or cycle with the switch key); the Grav-Tow uses the equipment key. Upgrade them on the Upgrades tab.</p>` +
+      `<div class="g-fixed">${cards}</div>`
+    );
+  }
+
   private shopHtml(): string {
     const pr = this.progress;
     const make = getCar(this.carId).manufacturer;
@@ -356,7 +380,7 @@ export class Garage {
       { id: "equipment", label: "Equipment" },
       { id: "fits", label: `Fits ${getCar(this.carId).name}` },
     ];
-    const items = ALL_ITEMS.filter((i) =>
+    const items = ALL_ITEMS.filter((i) => i.manufacturer !== "supertruck").filter((i) =>
       this.shopFilter === "weapons" ? isWeapon(i) : this.shopFilter === "equipment" ? !isWeapon(i) : this.shopFilter === "fits" ? isCompatible(i, make) : true,
     );
     const cards = items

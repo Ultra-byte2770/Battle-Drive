@@ -9,6 +9,9 @@ export type Action =
   | "swapWeapon"
   | "equipment"
   | "cycleTarget"
+  | "weapon1"
+  | "weapon2"
+  | "weapon3"
   | "thrustLeft"
   | "thrustRight"
   | "camera"
@@ -27,6 +30,9 @@ export const DEFAULT_BINDINGS: Bindings = {
   swapWeapon: ["Mouse2", "KeyK"],
   equipment: ["Space"], // reserved: equipment arrives in Milestone 4
   cycleTarget: ["KeyF"],
+  weapon1: ["Digit1"],
+  weapon2: ["Digit2"],
+  weapon3: ["Digit3"],
   thrustLeft: ["KeyQ"],
   thrustRight: ["KeyE"],
   camera: ["KeyC"],
@@ -44,6 +50,9 @@ export const ACTION_LABELS: { action: Action; label: string }[] = [
   { action: "swapWeapon", label: "Switch weapon" },
   { action: "equipment", label: "Equipment" },
   { action: "cycleTarget", label: "Next target" },
+  { action: "weapon1", label: "Select weapon 1" },
+  { action: "weapon2", label: "Select weapon 2" },
+  { action: "weapon3", label: "Select weapon 3 (Freewheel)" },
   { action: "thrustLeft", label: "Side thruster left (Rev-9)" },
   { action: "thrustRight", label: "Side thruster right (Rev-9)" },
   { action: "camera", label: "Camera mode" },

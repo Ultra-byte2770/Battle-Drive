@@ -73,6 +73,7 @@ export class CombatAI {
     const diff = this.difficulty;
     ctl.fire = false;
     ctl.swap = false;
+    ctl.select = -1;
     ctl.cycleTarget = false;
     ctl.equipment = false;
     if (this.driver) this.driver.tacticalLane = null;
@@ -102,7 +103,7 @@ export class CombatAI {
       this.thinkTimer = diff.reaction;
       this.lookAround(track, vehicles);
       let best = c.active, bestScore = -Infinity;
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < c.slots.length; i++) {
         let score = this.scoreSlot(track, vehicles, i);
         if (i === c.active) score += 3; // hysteresis: switching costs time and a new lock
         else if (!diff.usesBothWeapons) score = -Infinity;
@@ -122,7 +123,8 @@ export class CombatAI {
     }
 
     if (this.wantSlot !== c.active && !c.switching && this.sinceSwitch > 0.9) {
-      ctl.swap = true;
+      // Straight to the wanted slot (the Freewheel has three).
+      ctl.select = this.wantSlot;
       this.sinceSwitch = 0;
       this.lockedFor = 0;
     } else if (ready || c.weapon.charge) {
@@ -334,6 +336,8 @@ export class CombatAI {
       const targets = findTargets(track, v, vehicles, def);
       if (!targets.length) return -Infinity;
       const t = targets[0];
+      // Neutron Ray: one shot takes any car out. Worth it on a healthy target (a weak one can be finished cheaper).
+      if (def.kind === "ray") return slot.cooldown > 0.5 ? -Infinity : t.combat.health > 35 || t.combat.shielded ? 150 : 25;
       const window = 2;
       const ready = Math.max(0, window - slot.cooldown - (i === c.active ? 0 : 0.2 + def.lockTime));
       const shots = ready <= 0 ? 0 : 1 + Math.floor(ready / def.interval);
@@ -349,6 +353,13 @@ export class CombatAI {
       return score;
     }
     if (slot.cooldown > 0.3) return -Infinity;
+    if (def.kind === "stream") {
+      // Neutron Stream: steady damage on whatever is in front.
+      if (c.status.has("jam") || this.recharging) return -Infinity;
+      const t = findTargets(track, v, vehicles, def);
+      if (!t.length) return -Infinity;
+      return Math.min(def.damage * 2, t[0].combat.health + 5) * (t[0].combat.shielded ? 0.7 : 1);
+    }
     if (def.kind === "flame") {
       // Anything inside the cone burns: worth two seconds of flame per car in it.
       const burning = findTargets(track, v, vehicles, { range: def.range + 1, cone: def.cone });
@@ -365,7 +376,8 @@ export class CombatAI {
     if (def.kind === "radial") {
       let n = 0, shields = 0;
       for (const o of vehicles) {
-        if (o === v || o.level !== v.level || !isVulnerable(o) || Math.hypot(o.x - v.x, o.y - v.y) > def.range * 0.85) continue;
+        if (o === v || o.level !== v.level || !isVulnerable(o) || Math.hypot(o.x - v.x, o.y - v.y) > def.range * 0.85 + (def.arc ? v.halfLength : 0)) continue;
+        if (def.arc && !this.inCone(o, def.arc * 0.85)) continue;
         n++;
         if (o.combat.shielded) shields++;
       }
@@ -397,6 +409,12 @@ export class CombatAI {
         this.lockedFor = 0;
         return;
       }
+      if (def.kind === "ray") {
+        // Neutron Ray: keep the trigger down while a target is held; it fires itself when charged.
+        if (c.target && this.knownDecoys.has(c.target)) return;
+        ctl.fire = !!c.target && slot.cooldown <= 0 && c.energy >= def.energy;
+        return;
+      }
       if (c.locked && c.target) {
         this.lockedFor += dt;
         const finishing = c.target.combat.health <= def.damage * Math.max(1, def.rays) * 3; // worth emptying the tank for
@@ -410,6 +428,9 @@ export class CombatAI {
     }
     this.lockedFor = 0;
     switch (def.kind) {
+      case "stream":
+        ctl.fire = !this.recharging && [this.ahead].some((n) => n !== null && n.dist < def.range && this.inCone(n.v, def.cone + 0.1));
+        break;
       case "flame":
         // Hold the trigger only while someone is actually in the flames.
         ctl.fire = !this.recharging && [this.ahead, this.behind].some((n) => n !== null && n.dist < def.range + 1 && this.inCone(n.v, def.cone));
@@ -433,7 +454,9 @@ export class CombatAI {
         break;
       }
       case "radial": {
-        const near = [this.ahead, this.behind].some((n) => n !== null && n.dist < def.range * 0.85);
+        const near = def.arc
+          ? this.ahead !== null && this.ahead.dist < def.range * 0.85 + v.halfLength && this.inCone(this.ahead.v, def.arc * 0.85)
+          : [this.ahead, this.behind].some((n) => n !== null && n.dist < def.range * 0.85);
         // One press per pulse: alternate so each activation is a fresh press.
         ctl.fire = near && slot.cooldown <= 0 && !this.pulseToggle;
         this.pulseToggle = ctl.fire;
@@ -466,6 +489,18 @@ export class CombatAI {
       case "decoy":
         // Throw a hologram when someone has just hit us and there is no decoy out yet.
         return c.decoy === null && c.sinceAttacked < 0.5 && frac > 0.25;
+      case "tow": {
+        // Grav-Tow: someone sitting right behind the trailer, in line with it.
+        const b = this.behind;
+        const bumper = b ? b.gap - (v.halfLength + b.v.halfLength) : Infinity; // neighbour gaps are centre to centre
+        return !!b && !c.towing && bumper < (def.range ?? 6) - 0.5 && bumper > -1 && Math.abs(b.v.d - v.d) < Math.max(1.2, v.halfWidth - 0.1) && !b.v.def.supertruck && !b.v.isDecoy;
+      }
+      case "veil": {
+        // Ember Veil: light it when rivals are close enough to burn (it is expensive).
+        const r = (def.range ?? 8.5) - 1;
+        const near = [this.ahead, this.behind].filter((n) => n !== null && n.dist < r).length;
+        return near >= 1 && (near >= 2 || frac > 0.55 || c.sinceAttacked < 0.5);
+      }
       case "cloak": {
         // Echo Cloak: slip out of phase when someone is on our tail and shooting, leave the double
         // in front of them, and let them drive through (see hunt()). Not when nobody is behind.

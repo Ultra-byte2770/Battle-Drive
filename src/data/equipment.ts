@@ -1,6 +1,6 @@
 /** Data-driven equipment definitions (generic items; manufacturer items arrive in Milestone 5). */
 
-export type EquipmentKind = "tractor" | "boost" | "shield" | "jammer" | "disruptor" | "grapple" | "decoy" | "phase" | "cloak";
+export type EquipmentKind = "tractor" | "boost" | "shield" | "jammer" | "disruptor" | "grapple" | "decoy" | "phase" | "cloak" | "veil" | "tow";
 
 export interface EquipmentDef {
   id: string;
@@ -111,6 +111,17 @@ export const EQUIPMENT: EquipmentDef[] = [
     energy: 26, cooldown: 12, duration: 3,
     blurb: "Intangible for 3 s; leaves a solid-looking, slightly slower decoy behind.",
   },
+  // ---- Supertruck (Freewheel trailer)
+  {
+    id: "grav-tow", name: "Grav-Tow", kind: "tow", manufacturer: "supertruck",
+    energy: 30, cooldown: 20, duration: 10, range: 6,
+    blurb: "Traps the car right behind the trailer for 10 s as a shield, then throws it into the wall.",
+  },
+  {
+    id: "ember-veil", name: "Ember Veil", kind: "veil", manufacturer: "relic",
+    energy: 45, cooldown: 16, duration: 4, range: 8.5,
+    blurb: "Heats the car's skin for 4 s: every car within 8.5 m burns, slows and is jammed. Costly.",
+  },
 ];
 
 export const getEquipment = (id: string): EquipmentDef => {
@@ -144,6 +155,11 @@ export const GENERIC_RIVAL_LOADOUTS: Loadout[] = [
  * around that manufacturer's exclusive technology; later entries mix in generic items
  * so several cars of one make do not all carry the same thing.
  */
+/** The builds an AI driver of this car chooses from: its own signature systems, or its maker's list. */
+export function carLoadouts(def: { manufacturer: string; ownLoadout?: Loadout }): Loadout[] {
+  return def.ownLoadout ? [def.ownLoadout] : MANUFACTURER_LOADOUTS[def.manufacturer];
+}
+
 export const MANUFACTURER_LOADOUTS: Record<string, Loadout[]> = {
   redline: [
     { weapons: ["razor-darts", "vector-field"], equipment: "boost-core" },
@@ -192,10 +208,13 @@ export const MANUFACTURER_NAMES: Record<string, string> = {
   parallax: "Parallax Labs",
   independent: "Independent",
   relic: "Relic",
+  supertruck: "Supertruck",
 };
 
 /** Generic and Relic items fit everything; exclusives fit their maker's cars; a Relic car takes any item. */
 export const isCompatible = (item: { manufacturer: string | null }, carManufacturer: string): boolean =>
-  carManufacturer === "relic" ||
+  // Supertruck systems are built into the rig: they fit nothing else, not even a Relic.
+  item.manufacturer !== "supertruck" &&
+  (carManufacturer === "relic" ||
   item.manufacturer === "relic" ||
-  item.manufacturer === null || item.manufacturer === carManufacturer;
+  item.manufacturer === null || item.manufacturer === carManufacturer);

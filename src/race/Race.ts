@@ -3,7 +3,7 @@ import { PoliceDispatch } from "../ai/Police.js";
 import { Difficulty, DifficultyDef, DIFFICULTIES, DRIVER_STYLES, DriverStyle, RacingAI } from "../ai/RacingAI.js";
 import { CombatSystem } from "../combat/CombatSystem.js";
 import { CarDef, CARS, getCar, STARTER_CAR_IDS } from "../data/cars.js";
-import { DEFAULT_LOADOUT, Loadout, MANUFACTURER_LOADOUTS } from "../data/equipment.js";
+import { carLoadouts, DEFAULT_LOADOUT, Loadout } from "../data/equipment.js";
 import { Personality, PERSONALITIES } from "../data/rivals.js";
 import type { CarUpgrades } from "../progression/Economy.js";
 import { getTrack } from "../data/tracks.js";
@@ -197,7 +197,7 @@ export class Race {
         // Several cars of one make each get a different build from that manufacturer's list.
         const nth = builtPerMake.get(def.manufacturer) ?? 0;
         builtPerMake.set(def.manufacturer, nth + 1);
-        const makeList = MANUFACTURER_LOADOUTS[def.manufacturer];
+        const makeList = carLoadouts(def);
         return { carId: def.id, name: names[i % names.length], loadout: config.rivalLoadouts ? config.rivalLoadouts[i % config.rivalLoadouts.length] : makeList[nth % makeList.length] };
       });
     }
@@ -205,7 +205,7 @@ export class Race {
     // Grid: rivals first, the player starts at the back.
     specs.forEach((spec, i) => {
       const def = getCar(spec.carId);
-      const loadout = spec.loadout ?? MANUFACTURER_LOADOUTS[def.manufacturer][0];
+      const loadout = spec.loadout ?? carLoadouts(def)[0];
       const lvl = config.rivalItemLevel ?? 1;
       const levels: Record<string, number> = {};
       for (const id of [...loadout.weapons, ...(loadout.equipment ? [loadout.equipment] : [])]) levels[id] = lvl;
@@ -418,6 +418,7 @@ export class Race {
             // Hand the car to the AI for the cool-down so it keeps following the road sensibly.
             this.drivers.set(car, new RacingAI(car, DRIVER_STYLES[2], DIFFICULTIES.standard));
             car.control.fire = car.control.swap = car.control.cycleTarget = car.control.equipment = false;
+            car.control.select = -1;
           }
           if (car.isPlayer || this.racers.every((v) => v.finished)) this.state = "finished";
           return;
@@ -477,6 +478,7 @@ export class Race {
       if (w.isPlayer && !this.drivers.has(w)) {
         this.drivers.set(w, new RacingAI(w, DRIVER_STYLES[2], DIFFICULTIES.standard));
         w.control.fire = w.control.swap = w.control.cycleTarget = w.control.equipment = false;
+        w.control.select = -1;
       }
       this.state = "finished";
     }

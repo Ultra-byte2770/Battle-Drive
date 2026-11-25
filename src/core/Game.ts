@@ -372,6 +372,7 @@ export class Game {
     this.playerControl.cycleTarget = inp.consume("cycleTarget");
     this.playerControl.equipment = inp.isDown("equipment");
     this.playerControl.thrust = (inp.consume("thrustRight") ? 1 : 0) - (inp.consume("thrustLeft") ? 1 : 0);
+    this.playerControl.select = inp.consume("weapon1") ? 0 : inp.consume("weapon2") ? 1 : inp.consume("weapon3") ? 2 : -1;
     const wasFinished = race.state === "finished";
     race.step(dt, this.playerControl);
 
@@ -399,7 +400,7 @@ export class Game {
     }
     for (const s of cev.shots) this.renderer.addShot(s);
     for (const p of cev.pulses) {
-      this.renderer.addPulse(p.x, p.y, p.radius, p.kind);
+      this.renderer.addPulse(p.x, p.y, p.radius, p.kind, p.heading, p.arc);
       const d = Math.hypot(p.x - me.x, p.y - me.y);
       if (p.kind === "explosion" && d < 16) this.renderer.addShake(9 * (1 - d / 16));
     }
@@ -421,6 +422,10 @@ export class Game {
       } else if (t.attacker?.isPlayer) {
         this.hud.flash(`TAKEDOWN  ·  ${victim} DISABLED`, 2.2, "good");
         this.renderer.addShake(5);
+        // The Rho: an explosive takedown while driving the Boson.
+        if (t.explosive && t.attacker.def.id === "boson" && this.progress.earnRho()) {
+          this.hud.flash("EXPLOSIVE TAKEDOWN IN THE BOSON  ·  RHO UNLOCKED (RELIC) + EMBER VEIL", 4, "good");
+        }
       } else this.hud.feed(who ? `${who} disabled ${victim}` : `${victim} crashed out`);
     }
     // Street Race: police and ??? arriving, units taken off the road, the boss beaten.

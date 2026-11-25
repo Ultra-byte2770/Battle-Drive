@@ -1,7 +1,7 @@
 import { clamp, makeRng } from "../core/math.js";
 import { EquipmentDef, isTargeted } from "../data/equipment.js";
 import { COMBAT, ECHO_DECOY_SPEED, needsLock, THRUSTER, WeaponDef } from "../data/weapons.js";
-import { MAX_EXTERNAL_LATERAL, Vehicle as VehicleClass } from "../vehicle/Vehicle.js";
+import { MAX_EXTERNAL_LATERAL, MAX_PUSH_LATERAL, Vehicle as VehicleClass } from "../vehicle/Vehicle.js";
 import { bodiesOverlap, CarHit } from "../physics/Collision.js";
 import { Track } from "../track/Track.js";
 import type { Vehicle } from "../vehicle/Vehicle.js";
@@ -21,16 +21,18 @@ export interface ShotEvent {
   blocked: boolean;
 }
 
-export type PulseKind = "shock" | "jam" | "explosion" | "emp" | "vector" | "displace" | "phase";
+export type PulseKind = "shock" | "jam" | "explosion" | "emp" | "vector" | "displace" | "phase" | "blast";
 
 export interface CombatEvents {
   shots: ShotEvent[];
   damage: { victim: Vehicle; amount: number; attacker: Vehicle | null }[];
-  takedowns: { attacker: Vehicle | null; victim: Vehicle }[];
+  /** `explosive`: the final blow was an explosion. */
+  takedowns: { attacker: Vehicle | null; victim: Vehicle; explosive: boolean }[];
   recoveries: Vehicle[];
   switches: Vehicle[];
   /** Area effects to draw: explosions, shock pulses, jammer pulses. */
-  pulses: { x: number; y: number; radius: number; kind: PulseKind }[];
+  /** `heading`/`arc`: a directional pulse (Neutron Blast). */
+  pulses: { x: number; y: number; radius: number; kind: PulseKind; heading?: number; arc?: number }[];
   deploys: Hazard[];
   launches: Projectile[];
   equipment: { vehicle: Vehicle; def: EquipmentDef; target: Vehicle | null }[];
@@ -40,6 +42,10 @@ export interface CombatEvents {
   thrusts: { vehicle: Vehicle; side: number }[];
   /** Cars caught by a Phase Mine. */
   phased: Vehicle[];
+  /** Grav-Tow: a car caught, released (disabled or truck gone) or thrown at the wall. */
+  tows: { truck: Vehicle; victim: Vehicle; what: "grab" | "release" | "throw" }[];
+  /** Neutron Ray: charge started (for sound / effects). */
+  rayCharges: Vehicle[];
 }
 
 export interface AttackOptions {
@@ -49,7 +55,20 @@ export interface AttackOptions {
   energyDrain?: number;
   /** Collision damage: not an "attack", so it does not reset the out-of-combat energy timer. */
   impact?: boolean;
+  /** Damage from an explosion (rockets, mines, grenades, charges). */
+  explosive?: boolean;
+  /** The explosion came from a mine. */
+  mine?: boolean;
 }
+
+/** Grav-Tow throw: sideways speed left at the wall (m/s), seconds the throw counts, wall damage multiplier. */
+export const TOW_THROW = { impact: 14, window: 2.5, damage: 3 };
+/** Must match PHYS.pushLatDecay (the throw is sized so it still reaches the wall). */
+const PHYS_PUSH_DECAY = 2.6;
+/** Ember Veil: damage per second, top-speed loss and jam refresh for every car in range. */
+export const EMBER_VEIL = { dps: 10, slow: 0.25, jam: 0.5 };
+/** Rho's Demolition trait: its mines hit this much harder; explosions hurt it this much. */
+export const DEMOLITION = { mineDamage: 1.5, blastTaken: 0.5 };
 
 /**
  * Health / energy / shields / weapons / equipment / projectiles / hazards.
@@ -58,7 +77,7 @@ export interface AttackOptions {
  */
 export class CombatSystem {
   readonly events: CombatEvents = {
-    shots: [], damage: [], takedowns: [], recoveries: [], switches: [], pulses: [], deploys: [], launches: [], equipment: [], shieldBreaks: [], shieldHits: [], thrusts: [], phased: [],
+    shots: [], damage: [], takedowns: [], recoveries: [], switches: [], pulses: [], deploys: [], launches: [], equipment: [], shieldBreaks: [], shieldHits: [], thrusts: [], phased: [], tows: [], rayCharges: [],
   };
   readonly projectiles: Projectile[] = [];
   readonly hazards: Hazard[] = [];
@@ -97,6 +116,8 @@ export class CombatSystem {
     this.updateProjectiles(dt);
     this.updateHazards(dt);
     this.updateFields(dt);
+    this.updateVeils(dt);
+    this.updateTows(dt);
     this.updateDecoys(dt);
     for (const v of this.vehicles) v.combat.status.apply(v.mods);
   }
@@ -183,12 +204,12 @@ export class CombatSystem {
     if (!eq) return;
     const def = eq.def;
     if (eq.cooldown > 0) eq.cooldown = Math.max(0, eq.cooldown - dt);
-    const held = v.control.equipment && !c.disabled && !v.finished;
+    const held = v.control.equipment && !c.disabled && !v.finished && !c.towedBy;
     const pressed = held && !eq.wasHeld;
     eq.wasHeld = held;
 
     // Phased (or not yet solid again) cars cannot use offensive targeting equipment.
-    const blocked = c.disabled || v.finished || (v.intangible && isTargeted(def));
+    const blocked = c.disabled || v.finished || !!c.towedBy || (v.intangible && isTargeted(def));
     if (blocked) {
       this.releaseTractor(eq);
       eq.hook = null;
@@ -292,6 +313,36 @@ export class CombatSystem {
         if (pressed && eq.cooldown <= 0 && c.energy >= def.energy) {
           this.spend(v, eq);
           this.spawnDecoy(v, def.duration!);
+          this.events.equipment.push({ vehicle: v, def, target: null });
+        }
+        break;
+      }
+      case "tow": {
+        // Grav-Tow: catch the car directly behind the trailer (never another supertruck).
+        if (pressed && eq.cooldown <= 0 && c.energy >= def.energy && !c.towing) {
+          const victim = this.towCandidate(v, def.range ?? 6);
+          if (victim) {
+            this.spend(v, eq);
+            c.towing = victim;
+            c.towTimer = def.duration!;
+            const vc = victim.combat;
+            vc.towedBy = v;
+            vc.target = null;
+            vc.lock = 0;
+            vc.rayCharge = 0;
+            if (vc.equip?.engaged) this.releaseTractor(vc.equip);
+            for (const sl of vc.slots) if (sl.charge) this.releaseCharge(sl);
+            this.events.tows.push({ truck: v, victim, what: "grab" });
+            this.events.equipment.push({ vehicle: v, def, target: victim });
+          }
+        }
+        break;
+      }
+      case "veil": {
+        // Ember Veil: the skin heats up for a few seconds (see updateVeils).
+        if (pressed && eq.cooldown <= 0 && c.energy >= def.energy) {
+          this.spend(v, eq);
+          c.status.add("veil", def.duration!);
           this.events.equipment.push({ vehicle: v, def, target: null });
         }
         break;
@@ -478,6 +529,87 @@ export class CombatSystem {
     }
   }
 
+  /** The car the Grav-Tow would catch: right behind the trailer, in line with it, and not a supertruck. */
+  towCandidate(truck: Vehicle, reach: number): Vehicle | null {
+    let best: Vehicle | null = null, bestGap = Infinity;
+    for (const o of this.vehicles) {
+      if (o === truck || o.level !== truck.level || o.isDecoy || o.def.supertruck || !isVulnerable(o) || o.combat.towedBy) continue;
+      const gap = this.track.delta(o.s, truck.s) - (truck.halfLength + o.halfLength);
+      if (gap < -1 || gap > reach) continue;
+      if (Math.abs(o.d - truck.d) > Math.max(1.4, truck.halfWidth)) continue;
+      if (gap < bestGap) {
+        bestGap = gap;
+        best = o;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Grav-Tow: the towed car rides in the field right behind the trailer, soaking up fire from
+   * behind. It cannot use weapons or equipment. If it is still running when time is up, it is
+   * flung at the nearer wall and that impact does triple damage.
+   */
+  private updateTows(dt: number): void {
+    for (const v of this.vehicles) {
+      const c = v.combat;
+      if (c.thrownTimer > 0) c.thrownTimer = Math.max(0, c.thrownTimer - dt);
+      const victim = c.towing;
+      if (!victim) continue;
+      const vc = victim.combat;
+      const release = (what: "release" | "throw"): void => {
+        c.towing = null;
+        c.towTimer = 0;
+        vc.towedBy = null;
+        this.events.tows.push({ truck: v, victim, what });
+      };
+      // The tow breaks if either car is knocked out or leaves the race.
+      if (vc.disabled || victim.finished || victim.eliminated || c.disabled || v.finished || v.eliminated) {
+        release("release");
+        continue;
+      }
+      c.towTimer -= dt;
+      // Hold the victim in the tow field behind the trailer, moving with the truck.
+      const s = this.track.wrap(v.s - (v.halfLength + victim.halfLength + 0.7));
+      const lim = victim.lateralLimit(this.track);
+      victim.totalDist += this.track.delta(victim.s, s);
+      victim.s = s;
+      victim.d = clamp(v.d, -lim, lim);
+      victim.speed = v.speed;
+      victim.throttle = v.throttle;
+      victim.latVel = victim.slipVel = victim.extLat = victim.pushLat = victim.thrustLat = 0;
+      victim.syncWorld(this.track);
+      vc.target = null;
+      vc.lock = 0;
+      if (c.towTimer <= 0) {
+        // Time is up: fling it at the nearer wall, hard enough to hit it.
+        release("throw");
+        vc.lastAttacker = v;
+        const side = victim.d !== 0 ? Math.sign(victim.d) : this.rng() < 0.5 ? -1 : 1;
+        const dist = Math.max(0, lim - side * victim.d);
+        victim.pushLat = side * Math.min(MAX_PUSH_LATERAL, PHYS_PUSH_DECAY * dist + TOW_THROW.impact);
+        vc.thrownTimer = TOW_THROW.window;
+      }
+    }
+  }
+
+  /** Ember Veil: every other car near a burning car takes heat damage, slows and stays jammed. */
+  private updateVeils(dt: number): void {
+    for (const v of this.vehicles) {
+      if (!v.combat.status.has("veil") || v.combat.disabled || v.finished) continue;
+      const r = v.combat.equip?.def.range ?? 8.5;
+      for (const o of this.vehicles) {
+        if (o === v || o.level !== v.level || !isVulnerable(o)) continue;
+        if (Math.hypot(o.x - v.x, o.y - v.y) - o.halfWidth > r) continue;
+        this.attack(o, EMBER_VEIL.dps * dt, v);
+        if (!isVulnerable(o)) continue;
+        o.combat.status.add("slow", 0.4, EMBER_VEIL.slow);
+        if (!o.combat.status.has("jam") || o.combat.status.remaining("jam") < 0.2) this.jam(o, EMBER_VEIL.jam, v);
+        else o.combat.status.add("jam", EMBER_VEIL.jam);
+      }
+    }
+  }
+
   /** Gravity Well fields drag nearby opponents toward their centre with a real force. */
   private updateFields(dt: number): void {
     for (const f of this.fields) {
@@ -489,7 +621,7 @@ export class CombatSystem {
         if (dist > f.radius || dist < 0.05) continue;
         // Full pull across the field, easing off right at the centre so cars settle instead of oscillating.
         const j = f.pull * clamp(dist / 2.5, 0, 1) * dt;
-        v.applyImpulse((dx / dist) * j, (dy / dist) * j);
+        v.applyPush((dx / dist) * j, (dy / dist) * j);
         v.combat.gravity = 0.15;
       }
     }
@@ -525,24 +657,26 @@ export class CombatSystem {
     // Cooldowns always run, including for the weapon that is not selected.
     for (const slot of c.slots) if (slot.cooldown > 0) slot.cooldown = Math.max(0, slot.cooldown - dt);
 
-    // Intangible cars (phased, or not yet solid again) cannot fire or hold a lock.
-    const fire = v.control.fire && !v.intangible && !v.finished;
+    // Intangible cars (phased, or not yet solid again) cannot fire or hold a lock; nor can a Grav-Towed car.
+    const fire = v.control.fire && !v.intangible && !v.finished && !c.towedBy;
     const firePressed = fire && !c.fireWasHeld;
     c.fireWasHeld = fire;
 
-    if (c.disabled || v.finished) {
+    if (!fire) c.stream = null;
+    if (c.disabled || v.finished || c.towedBy) {
       c.target = null;
       c.lock = 0;
       c.switchTimer = 0;
+      c.rayCharge = 0;
       // A held Timed Charge is lost when its owner is knocked out.
       for (const slot of c.slots) if (slot.charge) { slot.charge.dead = true; slot.charge = null; }
       return;
     }
 
-    if (v.control.swap && c.beginSwitch()) {
+    if ((v.control.swap ? c.beginSwitch() : v.control.select >= 0 && c.beginSwitch(v.control.select))) {
       this.events.switches.push(v);
       // The previous weapon stops firing: letting go of a Timed Charge detonates it.
-      const prev = c.slots[1 - c.active];
+      const prev = c.slots[c.previous];
       if (prev.charge) this.releaseCharge(prev);
     }
     if (c.switching) {
@@ -584,6 +718,21 @@ export class CombatSystem {
         }
       }
       if (c.target) c.lock += dt;
+      if (def.kind === "ray") {
+        // Neutron Ray: hold the trigger to charge it; once full it fires at the first locked target.
+        if (!fire || slot.cooldown > 0 || c.energy < def.energy) {
+          c.rayCharge = 0;
+          return;
+        }
+        if (c.rayCharge === 0) this.events.rayCharges.push(v);
+        c.rayCharge = Math.min(def.chargeTime ?? 1, c.rayCharge + dt);
+        if (c.rayCharge >= (def.chargeTime ?? 1) && c.locked) {
+          c.rayCharge = 0;
+          this.payForShot(v, slot);
+          this.fireHitscan(v, def, c.target!);
+        }
+        return;
+      }
       if (fire && c.locked && slot.cooldown <= 0 && c.energy >= def.energy) {
         this.payForShot(v, slot);
         if (def.kind === "projectile") this.launchRocket(v, def, c.target!);
@@ -611,6 +760,23 @@ export class CombatSystem {
         }
         break;
       }
+      case "stream": {
+        // Neutron Stream: a continuous beam at the best target in front. It stops at the first
+        // car on its line (or a barrier), which burns while the trigger is held.
+        c.stream = null;
+        const cost = def.energy * dt;
+        if (!fire || c.energy < cost || c.status.has("jam")) break;
+        const list = findTargets(this.track, v, this.targetables(v), def);
+        const { x: ox, y: oy } = this.muzzle(v);
+        if (firePressed) c.shotsFired++;
+        c.energy -= cost;
+        c.sinceCombat = 0;
+        const aim = list.length ? Math.atan2(list[0].y - oy, list[0].x - ox) : v.heading;
+        const res = castRay(this.track, v, this.vehicles, ox, oy, aim, def.range);
+        c.stream = { x: res.x, y: res.y };
+        if (res.hit) this.attack(res.hit, def.damage * dt, v);
+        break;
+      }
       case "mine":
       case "strip":
       case "slick":
@@ -631,11 +797,20 @@ export class CombatSystem {
         if (firePressed && slot.cooldown <= 0 && c.energy >= def.energy) {
           this.payForShot(v, slot);
           const variant = def.radial ?? "shock";
-          this.events.pulses.push({ x: v.x, y: v.y, radius: def.range, kind: variant });
+          // A directional blast starts at the nose and only reaches cars in front.
+          const origin = def.arc ? this.muzzle(v) : { x: v.x, y: v.y };
+          this.events.pulses.push({ x: origin.x, y: origin.y, radius: def.range, kind: variant, heading: def.arc ? v.heading : undefined, arc: def.arc });
           let any = false;
           for (const o of this.vehicles) {
             if (o === v || o.level !== v.level || !isVulnerable(o)) continue;
-            if (Math.hypot(o.x - v.x, o.y - v.y) > def.range) continue;
+            if (Math.hypot(o.x - origin.x, o.y - origin.y) - o.halfWidth > def.range) continue;
+            if (def.arc) {
+              const a = Math.atan2(o.y - origin.y, o.x - origin.x) - v.heading;
+              const off = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+              // Measured to the nearest part of the body, so a car right at the nose always counts.
+              const halfAngle = Math.atan2(o.halfWidth + o.halfLength * 0.5, Math.max(0.5, Math.hypot(o.x - origin.x, o.y - origin.y)));
+              if (off > def.arc + halfAngle) continue;
+            }
             // EMP: an energy attack, so it destroys conventional shields before its damage lands.
             this.attack(o, def.damage, v, { energyDrain: def.energyDrain });
             if (def.jam) this.jam(o, def.jam, v);
@@ -646,7 +821,13 @@ export class CombatSystem {
               const s = def.shoveSpeedScale ?? 0;
               const scale = 1 - s + s * 2 * clamp(v.speed / v.stats.topSpeed, 0, 1.2);
               const j = def.shove * scale * (o.combat.shielded ? o.combat.shieldKnockTaken : 1) * side;
-              o.applyImpulse(-o.ty * j, o.tx * j);
+              if (def.radial === "displace") o.applyPush(-o.ty * j, o.tx * j);
+              else if (def.radial === "blast") {
+                // Neutron Blast: thrown forward and out of the way, away from the cab.
+                const d = Math.hypot(o.x - origin.x, o.y - origin.y) || 1;
+                const k = def.shove * (o.combat.shielded ? o.combat.shieldKnockTaken : 1);
+                o.applyPush(((o.x - origin.x) / d) * k, ((o.y - origin.y) / d) * k);
+              } else o.applyImpulse(-o.ty * j, o.tx * j);
             }
             any = true;
           }
@@ -884,7 +1065,7 @@ export class CombatSystem {
       const dist = Math.max(0, Math.hypot(dx, dy) - v.halfWidth);
       if (dist > radius) continue;
       const falloff = 1 - (1 - COMBAT.blastEdgeFraction) * (dist / radius);
-      this.attack(v, def.damage * falloff, owner);
+      this.attack(v, def.damage * falloff, owner, { explosive: true, mine: def.kind === "mine" });
       this.inflict(v, def);
 
       const len = Math.hypot(dx, dy);
@@ -931,6 +1112,9 @@ export class CombatSystem {
     let dmg = amount;
     // Extreme Wheelie: built to fight the police, it hits them twice as hard.
     if (victim.police && attacker?.def.trait?.id === "copHunter") dmg *= 2;
+    // Rho (Demolition): its mines hit harder, and explosions hurt it less.
+    if (opts.mine && attacker?.def.trait?.id === "demolition") dmg *= DEMOLITION.mineDamage;
+    if (opts.explosive && victim.def.trait?.id === "demolition") dmg *= DEMOLITION.blastTaken;
     if (dmg > 0 && c.shield > 0 && !opts.ignoreShield) {
       const cost = dmg * COMBAT.shieldDamageFactor;
       if (c.shield > cost) {
@@ -943,7 +1127,7 @@ export class CombatSystem {
       }
     }
     if (dmg <= 0) return 0;
-    return this.damageHealth(victim, dmg, attacker);
+    return this.damageHealth(victim, dmg, attacker, !!opts.explosive);
   }
 
   private breakShield(v: Vehicle): void {
@@ -953,7 +1137,7 @@ export class CombatSystem {
   }
 
   /** Remove health directly. Handles disablement. */
-  damageHealth(victim: Vehicle, amount: number, attacker: Vehicle | null): number {
+  damageHealth(victim: Vehicle, amount: number, attacker: Vehicle | null, explosive = false): number {
     if (!this.enabled || amount <= 0 || !isVulnerable(victim)) return 0;
     const c = victim.combat;
     const dealt = Math.min(c.health, amount);
@@ -972,7 +1156,7 @@ export class CombatSystem {
       c.status.clear();
       if (c.equip) c.equip.hook = null;
       if (attacker && attacker !== victim) attacker.combat.takedowns++;
-      this.events.takedowns.push({ attacker, victim });
+      this.events.takedowns.push({ attacker, victim, explosive });
     }
     return dealt;
   }
@@ -991,7 +1175,11 @@ export class CombatSystem {
     }
     for (const h of wallHits) {
       const over = h.impact - COMBAT.wallImpactThreshold;
-      if (over > 0) this.attack(h.vehicle, over * COMBAT.wallImpactDamage * (h.vehicle.def.impactTaken ?? 1), null, { impact: true });
+      // Thrown by a Grav-Tow: that wall hit does triple damage (credited to the truck).
+      const thrown = h.vehicle.combat.thrownTimer > 0;
+      const by = thrown ? h.vehicle.combat.lastAttacker : null;
+      if (thrown && over > 0) h.vehicle.combat.thrownTimer = 0;
+      if (over > 0) this.attack(h.vehicle, over * COMBAT.wallImpactDamage * (h.vehicle.def.impactTaken ?? 1) * (thrown ? TOW_THROW.damage : 1), by, { impact: true });
     }
   }
 

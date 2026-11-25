@@ -55,7 +55,7 @@ console.log("\nNew vehicles and item rules");
 {
   const relic = getCar("extreme-wheelie"), white = getCar("whiteout"), gold = getCar("goldveil"), cop = getCar("heatshield");
   check(relic.special === "relic" && relic.manufacturer === "relic" && CAR_PRICES[relic.id] === undefined, "Extreme Wheelie is a Relic and cannot be bought");
-  check(ALL_ITEMS.every((i) => isCompatible(i, relic.manufacturer)), "a Relic fits every weapon and item, whoever made it");
+  check(ALL_ITEMS.every((i) => isCompatible(i, relic.manufacturer) === (i.manufacturer !== "supertruck")), "a Relic fits every weapon and item, whoever made it (supertruck systems excepted)");
   check(white.manufacturer === "independent" && gold.manufacturer === "independent", "Whiteout and Goldveil are independents");
   check(ALL_ITEMS.every((i) => isCompatible(i, "independent") === (i.manufacturer === null || i.manufacturer === "relic")), "independents fit generic (and Relic) items only");
   let threw = false;

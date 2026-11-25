@@ -2,6 +2,74 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.6.0 — Freewheel supertruck, the Rho, and a new main menu
+
+**Freewheel supertruck** (Independent, 3,600 credits at the dealership)
+- **The truck:** a cab and a trailer. The trailer swings on its hitch through corners, while
+  collisions use one long body.
+  - Stats: 190 health, 2,600 kg. The slowest car off the line and in lap pace (about 10%
+    behind the field).
+  - Hits hard: in Battle Race simulations it finished mid-field (9.0 on average, out of 15),
+    with more takedowns than most cars.
+- **Built-in systems:** four, instead of a loadout. They come with the truck, can be upgraded
+  like any item, can't be swapped out, and fit no other car (not even a Relic).
+  - **Choosing a weapon:** 1 / 2 / 3 pick a cab weapon directly; the switch key cycles all
+    three.
+  - **Neutron Blast** (cab): a green blast that hits every car within 15 m in front of the
+    cab for 30 damage and throws them forward. 22 energy, 3.5 s.
+  - **Neutron Stream** (cab): a continuous green beam at the car in front, 34 m. It deals
+    22 damage per second for 12 energy per second, and stops at the first car on its line.
+  - **Neutron Ray** (cab): hold the trigger for 1.6 s to charge it (letting go early loses the
+    charge). It then fires at the locked target and disables it outright, through any shield.
+    50 energy, 30 s cooldown. Upgrades add range.
+  - **Grav-Tow** (trailer): catches the car directly behind the trailer and holds it in a tow
+    field for 10 s.
+    - While towed, that car rides along as a shield (fire from behind hits it, not the truck)
+      and can't use weapons or equipment.
+    - If it hasn't been disabled when the time is up, it is thrown into the nearer wall, and
+      that impact does triple damage (credited to the truck).
+    - The tow breaks if either vehicle is knocked out. Other supertrucks can't be towed, and
+      with nothing in range the Grav-Tow doesn't fire or spend energy.
+- **AI:** uses all four. It holds the Ray for healthy or shielded targets, streams whatever is
+  in front, blasts cars at the nose, and tows anyone sitting on its tail.
+- **HUD:** shows a third weapon slot. The status chips show Ray charge, towing and towed.
+
+**Rho** (Relic, "Recovered Pursuit")
+- **Unlock:** take a rival out with an explosive weapon (rocket, mine, grenade or charge) while
+  driving the Boson. A HUD message announces it.
+- **Trait, Demolition:** its mines deal 50% more damage, and explosions do half damage to it.
+- **Own build:** Proximity Mine, Rocket Launcher and the new Ember Veil. AI drivers of the Rho
+  use it, and the unlock puts it in your first preset (as far as you own those two weapons).
+- **Ember Veil** (new Relic equipment, comes with the Rho): the car's skin turns white-hot for
+  4 s.
+  - Every car within 8.5 m burns (10 damage per second), loses 25% top speed and stays
+    jammed.
+  - 45 energy (double on non-Relic cars), 16 s cooldown.
+  - Shown as a heat haze with embers.
+
+**Gravity Well and Displacement Pulse push much harder**
+- Both now use a new strong-push channel, so they are no longer held back by the normal
+  knockback limit.
+- **Gravity Well:** pull 11 → 30, field radius 9 → 11 m. In testing it dragged a passing car
+  about 9 m into the field in 1.5 s.
+- **Displacement Pulse:** shove 7.5 → 17. It now moves a car about 6 m across the road (it was
+  about 2 m), often into the barrier.
+
+**Version and main menu**
+- The build stamps the version from package.json into the page title ("Battle Drive v1.6.0")
+  and the main menu, which shows it larger and brighter.
+- The single-file build is also written as `battle-drive-v1.6.0.html`.
+- The main menu has the new four-car background.
+
+**Balance**
+- The Rho's top speed and acceleration are 1 lower: in the 15-car Battle Race sweep it averaged
+  6.0 and won 13 of 75.
+
+**Tests**
+- New suite, `tools/rig-test.mjs`.
+- Updated checks for the new numbers, the third weapon slot and the supertruck items.
+- The UI smoke test passes on the versioned single file.
+
 ## 1.5.1 — Rev-9: fewer mines, stronger thrusters
 
 **The Rev-9 no longer leans on Phase Mines**

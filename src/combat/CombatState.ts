@@ -66,10 +66,24 @@ export class CombatState {
 
   readonly status = new StatusSet();
 
-  slots: [WeaponSlot, WeaponSlot];
+  /** Weapon slots: two on a car, three on the Freewheel's cab. */
+  slots: WeaponSlot[];
   equip: EquipmentSlot | null;
-  /** Index of the selected weapon slot (0 or 1). Only this weapon can fire. */
+  /** Index of the selected weapon slot. Only this weapon can fire. */
   active = 0;
+  /** The slot selected before the current switch (a held Timed Charge in it is released). */
+  previous = 0;
+  /** Neutron Ray: seconds the trigger has been held towards a full charge (0 = not charging). */
+  rayCharge = 0;
+  /** Grav-Tow: the car this truck is towing, and (on the towed car) the truck holding it. */
+  towing: Vehicle | null = null;
+  towedBy: Vehicle | null = null;
+  /** Seconds left of the current tow. */
+  towTimer = 0;
+  /** After a Grav-Tow throw: wall impacts do triple damage while this is running. */
+  thrownTimer = 0;
+  /** Neutron Stream: where the beam ended this step (effects), or null when not firing. */
+  stream: { x: number; y: number } | null = null;
   /** > 0 while a weapon switch is in progress: neither weapon can fire. */
   switchTimer = 0;
   /** Current offensive target of the selected weapon. */
@@ -91,12 +105,12 @@ export class CombatState {
     /** Not readonly: Street Race bosses come with twice the usual health. */
     public maxHealth: number,
     readonly maxEnergy: number,
-    weapons: [WeaponDef, WeaponDef],
+    weapons: WeaponDef[],
     equipment: EquipmentDef | null,
   ) {
     this.health = maxHealth;
     this.energy = maxEnergy;
-    this.slots = [new WeaponSlot(weapons[0]), new WeaponSlot(weapons[1])];
+    this.slots = weapons.map((w) => new WeaponSlot(w));
     this.equip = equipment ? new EquipmentSlot(equipment) : null;
   }
 
@@ -119,10 +133,14 @@ export class CombatState {
     return this.shield > 0;
   }
 
-  /** Begin switching to the other weapon. Returns false if a switch is already under way. */
-  beginSwitch(): boolean {
+  /** Begin switching to the next weapon (or to slot `to`). Returns false if a switch is already under way. */
+  beginSwitch(to?: number): boolean {
     if (this.switchTimer > 0 || this.disabled) return false;
-    this.active = 1 - this.active;
+    const next = to ?? (this.active + 1) % this.slots.length;
+    if (next === this.active || next < 0 || next >= this.slots.length) return false;
+    this.previous = this.active;
+    this.active = next;
+    this.rayCharge = 0;
     this.switchTimer = COMBAT.weaponSwitchTime;
     this.target = null; // the new weapon must acquire its target again
     this.lock = 0;

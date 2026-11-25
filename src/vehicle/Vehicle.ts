@@ -24,9 +24,11 @@ export interface ControlInput {
   equipment: boolean;
   /** Pressed this step: fire a side thruster, -1 left / +1 right (cars with thrusters only). */
   thrust: number;
+  /** Pressed this step: switch straight to this weapon slot (-1 = none). */
+  select: number;
 }
 
-export const newControl = (): ControlInput => ({ throttle: 0, steer: 0, fire: false, swap: false, cycleTarget: false, equipment: false, thrust: 0 });
+export const newControl = (): ControlInput => ({ throttle: 0, steer: 0, fire: false, swap: false, cycleTarget: false, equipment: false, thrust: 0, select: -1 });
 
 /** Stats converted to simulation units. Upgrades / status effects will rebuild or scale these. */
 export interface DerivedStats {
@@ -85,6 +87,8 @@ export function energyFor<T extends { manufacturer: string | null; energy: numbe
 
 /** Hard cap on temporary external lateral velocity (design doc, section 16). */
 export const MAX_EXTERNAL_LATERAL = 7;
+/** Cap on the strong-push channel (m/s across the road). */
+export const MAX_PUSH_LATERAL = 30;
 
 export class Vehicle {
   readonly id: number;
@@ -116,6 +120,8 @@ export class Vehicle {
   extLat = 0;
   /** Rev-9 side-thruster burst (m/s across the road). Separate from knockback, with its own wall guard. */
   thrustLat = 0;
+  /** Strong sideways pushes (Gravity Well, Displacement Pulse, Grav-Tow throw): their own, higher cap. */
+  pushLat = 0;
   extLong = 0;
   /** Persistent throttle setting, 0..1. Target speed = throttle * top speed. */
   throttle = 0;
@@ -182,17 +188,20 @@ export class Vehicle {
     this.driverName = driverName;
     this.isPlayer = isPlayer;
     const lv = (id: string): number => loadout.levels?.[id] ?? 1;
-    const weapons: [WeaponDef, WeaponDef] = [
-      weaponAtLevel(getWeapon(loadout.weapons[0]), lv(loadout.weapons[0])),
-      weaponAtLevel(getWeapon(loadout.weapons[1]), lv(loadout.weapons[1])),
-    ];
-    const equipment = loadout.equipment ? equipmentAtLevel(getEquipment(loadout.equipment), lv(loadout.equipment)) : null;
+    // A supertruck's systems are built in: they replace whatever loadout was passed.
+    const fixed = def.fixedLoadout;
+    const weaponIds = fixed ? fixed.weapons : loadout.weapons;
+    const equipId = fixed ? fixed.equipment : loadout.equipment;
+    const weapons = weaponIds.map((id) => weaponAtLevel(getWeapon(id), lv(id)));
+    const equipment = equipId ? equipmentAtLevel(getEquipment(equipId), lv(equipId)) : null;
     // Manufacturer-exclusive hardware only fits cars built by that manufacturer (any model of theirs).
-    for (const item of [...weapons, equipment]) {
-      if (item && !isCompatible(item, def.manufacturer)) throw new Error(`${item.name} cannot be installed on ${def.name} (${def.manufacturerName})`);
+    if (!fixed) {
+      for (const item of [...weapons, equipment]) {
+        if (item && !isCompatible(item, def.manufacturer)) throw new Error(`${item.name} cannot be installed on ${def.name} (${def.manufacturerName})`);
+      }
     }
-    if (weapons[0].id === weapons[1].id) throw new Error("The two weapon slots must hold different weapons");
-    this.combat = new CombatState(this.stats.maxHealth, this.stats.maxEnergy, [energyFor(weapons[0], def, true), energyFor(weapons[1], def, true)], equipment ? energyFor(equipment, def, false) : null);
+    if (new Set(weaponIds).size !== weaponIds.length) throw new Error("The weapon slots must hold different weapons");
+    this.combat = new CombatState(this.stats.maxHealth, this.stats.maxEnergy, weapons.map((w) => energyFor(w, def, true)), equipment ? energyFor(equipment, def, false) : null);
   }
 
   /**
@@ -205,7 +214,7 @@ export class Vehicle {
   }
 
   get lateralVelocity(): number {
-    return this.latVel + this.slipVel + this.extLat + this.thrustLat;
+    return this.latVel + this.slipVel + this.extLat + this.thrustLat + this.pushLat;
   }
 
   /** Largest |d| the body may reach at the car's current position. */
@@ -259,6 +268,16 @@ export class Vehicle {
     const side = -dvx * this.ty + dvy * this.tx;
     this.speed = Math.max(0, this.speed + along);
     this.extLat = clamp(this.extLat + side, -MAX_EXTERNAL_LATERAL, MAX_EXTERNAL_LATERAL);
+  }
+
+  /**
+   * A strong push (Gravity Well, Displacement Pulse, Grav-Tow throw). Same as an impulse, but the
+   * sideways part goes into its own channel with a higher cap than ordinary knockback.
+   */
+  applyPush(jx: number, jy: number): void {
+    const dvx = jx / this.stats.inertia, dvy = jy / this.stats.inertia;
+    this.speed = Math.max(0, this.speed + dvx * this.tx + dvy * this.ty);
+    this.pushLat = clamp(this.pushLat + (-dvx * this.ty + dvy * this.tx), -MAX_PUSH_LATERAL, MAX_PUSH_LATERAL);
   }
 
   /** World-space impulse (e.g. explosion, tractor force * dt). Resisted by mass and stability. */

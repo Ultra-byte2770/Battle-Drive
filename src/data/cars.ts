@@ -50,7 +50,13 @@ export interface CarDef {
    * Relic traits. "copHunter": double damage to police units. "thrusters": side thrusters (an
    * energy-costing burst of sideways speed). "efficient": generic weapons cost less energy.
    */
-  trait?: { id: "copHunter" | "thrusters" | "efficient"; name: string; text: string };
+  /** Supertruck: a cab and trailer (drawn as two parts, one long body). Cannot be Grav-Towed. */
+  supertruck?: { cabSprite: string; cabAspect: number; cabLength: number; trailerSprite: string; trailerAspect: number; trailerLength: number; hitchFromFront: number };
+  /** Built-in systems that replace the preset (any number of weapons, plus equipment). */
+  fixedLoadout?: { weapons: string[]; equipment: string };
+  /** A car with its own signature systems: AI drivers of this car use this build. */
+  ownLoadout?: { weapons: [string, string]; equipment: string };
+  trait?: { id: "copHunter" | "thrusters" | "efficient" | "demolition"; name: string; text: string };
   /** Share of collision (impact) damage this car takes. Default 1. */
   impactTaken?: number;
   /** How the car is obtained when it is not a starter and has no price (shown in menus). */
@@ -231,6 +237,26 @@ export const CARS: CarDef[] = [
     hitbox: { length: 4.5, width: 2.15 },
     stats: { topSpeed: 164, acceleration: 37, braking: 68, handling: 46, stability: 78, mass: 1000, health: 100, energy: 120 },
   },
+  // ---- Supertruck: a cab and trailer with built-in systems.
+  {
+    id: "freewheel",
+    name: "Freewheel",
+    manufacturer: "independent",
+    manufacturerName: "Independent",
+    tagline: "Cargo Platform · Supertruck",
+    role: "A supertruck: cab and trailer, huge health and mass, slow to get going. Four built-in systems instead of a loadout: three Neutron weapons on the cab (cycle with Q-swap or 1 / 2 / 3) and the Grav-Tow on the trailer.",
+    color: "#8cff1a",
+    accent: "#c9ced8",
+    sprite: "assets/cars/freewheel-cab.png",
+    spriteFront: "down",
+    spriteAspect: 0.6621,
+    cardArt: "assets/ui/card-freewheel.jpg",
+    visualLength: 10.2,
+    hitbox: { length: 10.2, width: 2.7 },
+    stats: { topSpeed: 152, acceleration: 31, braking: 50, handling: 28, stability: 95, mass: 2600, health: 190, energy: 150 },
+    supertruck: { cabSprite: "assets/cars/freewheel-cab.png", cabAspect: 0.6621, cabLength: 4.6, trailerSprite: "assets/cars/freewheel-trailer.png", trailerAspect: 0.425, trailerLength: 7.6, hitchFromFront: 3.4 },
+    fixedLoadout: { weapons: ["neutron-blast", "neutron-stream", "neutron-ray"], equipment: "grav-tow" },
+  },
   // ---- Relic: won, not bought. Fits any item from any maker.
   {
     id: "extreme-wheelie",
@@ -253,6 +279,27 @@ export const CARS: CarDef[] = [
     trait: { id: "copHunter", name: "Cop Hunter", text: "Deals double damage to police units." },
   },
   {
+    id: "rho",
+    name: "Rho",
+    manufacturer: "relic",
+    manufacturerName: "Relic",
+    tagline: "Recovered Pursuit",
+    role: "A recovered pursuit relic built around explosives: harder-hitting mines, a hide that shrugs off blasts, and the Ember Veil. Fits every weapon and item, whoever made it.",
+    color: "#d0142a",
+    accent: "#1c1012",
+    sprite: "assets/cars/rho.png",
+    spriteFront: "down",
+    spriteAspect: 0.5996,
+    cardArt: "assets/ui/card-rho.jpg",
+    visualLength: 5.0,
+    hitbox: { length: 4.6, width: 2.4 },
+    stats: { topSpeed: 165, acceleration: 39, braking: 62, handling: 39, stability: 72, mass: 1080, health: 100, energy: 125 },
+    special: "relic",
+    unlockHint: "Relic · take a rival out with an explosive weapon while driving the Boson",
+    ownLoadout: { weapons: ["proximity-mine", "rocket-launcher"], equipment: "ember-veil" },
+    trait: { id: "demolition", name: "Demolition", text: "Its mines deal 50% more damage, and it takes half damage from explosions." },
+  },
+  {
     id: "rev-9",
     name: "Rev-9",
     manufacturer: "relic",
@@ -270,6 +317,7 @@ export const CARS: CarDef[] = [
     stats: { topSpeed: 166, acceleration: 40, braking: 64, handling: 40, stability: 72, mass: 1000, health: 95, energy: 115 },
     special: "relic",
     unlockHint: "Relic · beat the Rev-9 in its Special Event",
+    ownLoadout: { weapons: ["null-lance", "phase-mine"], equipment: "echo-cloak" },
     trait: { id: "thrusters", name: "Side Thrusters", text: "Q / E fire a strong sideways burst (12 energy, 1.5 s recharge). A wall guard stops it short of the barriers." },
   },
   {

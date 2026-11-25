@@ -10,8 +10,10 @@ export type WeaponCategory = "short" | "medium" | "long" | "deployable" | "aoe" 
  * flame      continuous cone: everything inside it burns while the trigger is held
  * strip      spike strip laid across part of the road behind the car
  * slick      oil patch dropped behind the car
+ * stream     continuous beam at the nearest target in front; the first car on the line burns
+ * ray        locked shot that must be charged first (hold the trigger), then fires on its own
  */
-export type WeaponKind = "hitscan" | "projectile" | "mine" | "charge" | "radial" | "flame" | "strip" | "slick";
+export type WeaponKind = "hitscan" | "projectile" | "mine" | "charge" | "radial" | "flame" | "strip" | "slick" | "stream" | "ray";
 
 export interface WeaponDef {
   id: string;
@@ -57,7 +59,11 @@ export interface WeaponDef {
   /** Projectile payload. Default "rocket" (explodes). */
   payload?: "rocket" | "snare" | "gravity";
   /** Radial variant. Default "shock" (plain damage). */
-  radial?: "shock" | "emp" | "vector" | "displace";
+  radial?: "shock" | "emp" | "vector" | "displace" | "blast";
+  /** Radial "blast": only cars inside this half-angle in front of the user are hit (radians). */
+  arc?: number;
+  /** Ray: seconds the trigger must be held to charge the shot. */
+  chargeTime?: number;
   /** Energy removed from each target (EMP). Energy attacks destroy conventional shields. */
   energyDrain?: number;
   /** Seconds of jam applied to each target (EMP). */
@@ -85,7 +91,7 @@ export interface WeaponDef {
 }
 
 /** True for weapons that need a target lock before firing. */
-export const needsLock = (w: WeaponDef): boolean => w.kind === "hitscan" || w.kind === "projectile";
+export const needsLock = (w: WeaponDef): boolean => w.kind === "hitscan" || w.kind === "projectile" || w.kind === "ray";
 
 /** Weapons that leave something on the road behind the car. */
 export const isDeployable = (w: WeaponDef): boolean => w.kind === "mine" || w.kind === "charge" || w.kind === "strip" || w.kind === "slick";
@@ -229,17 +235,39 @@ export const WEAPONS: WeaponDef[] = [
   {
     id: "gravity-well", name: "Gravity Well", category: "projectile", kind: "projectile", payload: "gravity", manufacturer: "parallax",
     damage: 0, rays: 0, range: 35, energy: 24, interval: 8, cone: 16 * DEG, lockTime: 0.3, spread: 0.5 * DEG, projectileSpeed: 48,
-    field: { radius: 9, seconds: 4, pull: 11 },
+    field: { radius: 11, seconds: 4, pull: 30 },
     tracer: { color: "#a23bff", width: 0, life: 0 },
     blurb: "Opens a field that drags nearby rivals in.",
   },
   {
     id: "displacement-pulse", name: "Displacement Pulse", category: "aoe", kind: "radial", radial: "displace", manufacturer: "parallax",
-    damage: 4, rays: 0, range: 9, energy: 16, interval: 5, cone: 0, lockTime: 0, spread: 0, shove: 7.5,
+    damage: 4, rays: 0, range: 9, energy: 16, interval: 5, cone: 0, lockTime: 0, spread: 0, shove: 17,
     tracer: { color: "#22e6ff", width: 0, life: 0 },
     blurb: "Shifts everyone nearby sideways. Little damage.",
   },
 ];
+
+// ============================ Supertruck systems (Freewheel): fixed fit, never sold separately
+WEAPONS.push(
+  {
+    id: "neutron-blast", name: "Neutron Blast", category: "short", kind: "radial", radial: "blast", manufacturer: "supertruck",
+    damage: 30, rays: 0, range: 15, energy: 22, interval: 3.5, cone: 0, lockTime: 0, spread: 0, arc: 38 * DEG, shove: 11,
+    tracer: { color: "#7dff2a", width: 0, life: 0 },
+    blurb: "Short-range blast that hits every car in front of the cab.",
+  },
+  {
+    id: "neutron-stream", name: "Neutron Stream", category: "medium", kind: "stream", manufacturer: "supertruck",
+    damage: 22, rays: 1, range: 34, energy: 12, interval: 0, cone: 9 * DEG, lockTime: 0, spread: 0, continuous: true,
+    tracer: { color: "#7dff2a", width: 0.3, life: 0.05 },
+    blurb: "Continuous green beam at the car in front. Damage and energy per second.",
+  },
+  {
+    id: "neutron-ray", name: "Neutron Ray", category: "long", kind: "ray", manufacturer: "supertruck",
+    damage: 9999, rays: 1, range: 55, energy: 50, interval: 30, cone: 7 * DEG, lockTime: 0.3, spread: 0, ignoresShield: true, chargeTime: 1.6,
+    tracer: { color: "#b6ff3a", width: 0.7, life: 0.45 },
+    blurb: "Hold to charge (1.6 s), then it fires: disables any car outright, shields or not. 30 s cooldown.",
+  },
+);
 
 export const getWeapon = (id: string): WeaponDef => {
   const w = WEAPONS.find((w) => w.id === id);

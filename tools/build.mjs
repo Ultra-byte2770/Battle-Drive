@@ -18,6 +18,11 @@ if (!fs.existsSync(path.join(jsDir, "main.js"))) {
 
 // ---- 1. static copy -----------------------------------------------------------
 fs.cpSync(pub, dist, { recursive: true });
+// The version from package.json goes into the page title and the main-menu label, so the
+// file always says which build it is.
+const version = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
+const stamp = (h) => h.replace(/<title>[^<]*<\/title>/, `<title>Battle Drive v${version}</title>`).replace(/Battle Drive v\d+\.\d+\.\d+/g, `Battle Drive v${version}`);
+fs.writeFileSync(path.join(dist, "index.html"), stamp(fs.readFileSync(path.join(pub, "index.html"), "utf8")));
 
 // ---- 2. bundle the ES modules into one script ------------------------------------
 // The sources only use `import { a, b } from "./x.js"` and `export class|function|const`,
@@ -96,7 +101,7 @@ for (const file of walkAll(assetDir)) {
   if (!type) continue;
   assets[rel] = `data:${type};base64,${fs.readFileSync(file).toString("base64")}`;
 }
-let html = fs.readFileSync(path.join(pub, "index.html"), "utf8");
+let html = stamp(fs.readFileSync(path.join(pub, "index.html"), "utf8"));
 const css = fs.readFileSync(path.join(pub, "styles.css"), "utf8");
 html = html.replace(/<!--BD:STYLES-->[\s\S]*?<!--\/BD:STYLES-->/, () => `<style>\n${css}\n</style>`);
 html = html.replace(
@@ -105,4 +110,7 @@ html = html.replace(
 );
 const out = path.join(dist, "battle-drive-standalone.html");
 fs.writeFileSync(out, html);
+// The same file named with its version, for handing out.
+for (const f of fs.readdirSync(dist)) if (/^battle-drive-v[\d.]+\.html$/.test(f)) fs.rmSync(path.join(dist, f));
+fs.copyFileSync(out, path.join(dist, `battle-drive-v${version}.html`));
 console.log(`dist/ ready. Standalone build: ${path.relative(root, out)} (${(fs.statSync(out).size / 1024).toFixed(0)} kB, ${modules.length} modules)`);

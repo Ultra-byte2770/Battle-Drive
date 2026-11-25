@@ -27,6 +27,8 @@ export const PHYS = {
   maxSlipVel: 16,
   /** External velocity decay rates (1/s). */
   extLatDecay: 3.2,
+  /** Strong pushes fade a little slower, so they carry the car further. */
+  pushLatDecay: 2.6,
   extLongDecay: 2.5,
   /** Barrier contact. */
   wallRestitution: 0.25,
@@ -97,7 +99,7 @@ export function stepVehicle(v: Vehicle, track: Track, dt: number, canDrive: bool
 
   if (!canDrive) {
     v.speed = 0;
-    v.latVel = v.slipVel = v.extLat = v.extLong = v.thrustLat = 0;
+    v.latVel = v.slipVel = v.extLat = v.extLong = v.thrustLat = v.pushLat = 0;
     v.sliding = 0;
     v.wallSide = 0;
     v.stagger = 0;
@@ -159,6 +161,8 @@ export function stepVehicle(v: Vehicle, track: Track, dt: number, canDrive: bool
   // --- external impulses decay naturally ---------------------------------------
   v.extLat = clamp(v.extLat, -MAX_EXTERNAL_LATERAL, MAX_EXTERNAL_LATERAL) * Math.exp(-PHYS.extLatDecay * dt);
   v.extLong *= Math.exp(-PHYS.extLongDecay * dt);
+  v.pushLat *= Math.exp(-PHYS.pushLatDecay * dt);
+  if (Math.abs(v.pushLat) < 0.05) v.pushLat = 0;
 
   // --- side thrusters: a fast-fading burst, with a wall guard -------------------------
   // The burst may carry the car at most to a safety margin short of the barrier: as the
@@ -207,6 +211,7 @@ export function stepVehicle(v: Vehicle, track: Track, dt: number, canDrive: bool
       if (v.slipVel * side > 0) v.slipVel *= 0.5;
       if (v.extLat * side > 0) v.extLat = 0;
       if (v.thrustLat * side > 0) v.thrustLat = 0;
+      if (v.pushLat * side > 0) v.pushLat = 0;
       if (into > 1.2) v.extLat -= side * into * PHYS.wallRestitution;
     }
   }

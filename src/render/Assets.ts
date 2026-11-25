@@ -23,18 +23,22 @@ export class Assets {
 
   async load(): Promise<void> {
     await Promise.all(
-      CARS.map(async (def) => {
+      CARS.flatMap((def) => [
+        [def.id, def.sprite],
+        // A supertruck's trailer is a sprite of its own ("<id>:trailer").
+        ...(def.supertruck ? [[def.id + ":trailer", def.supertruck.trailerSprite]] : []),
+      ]).map(async ([key, src]) => {
         try {
-          const image = await loadImage(assetUrl(def.sprite));
+          const image = await loadImage(assetUrl(src));
           const small = document.createElement("canvas");
           small.height = 128;
           small.width = Math.max(1, Math.round((128 * image.width) / image.height));
           const c = small.getContext("2d")!;
           c.imageSmoothingQuality = "high";
           c.drawImage(image, 0, 0, small.width, small.height);
-          this.cars.set(def.id, { image, small });
+          this.cars.set(key, { image, small });
         } catch {
-          this.failed.push(def.id);
+          this.failed.push(key);
         }
       }),
     );

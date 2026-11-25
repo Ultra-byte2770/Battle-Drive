@@ -47,7 +47,7 @@ const press = (a, d) => { d.control.equipment = true; a.step({}, 1); d.control.e
 
 console.log("\nManufacturer compatibility");
 {
-  const excl = [...WEAPONS, ...EQUIPMENT].filter((i) => i.manufacturer && i.manufacturer !== "relic");
+  const excl = [...WEAPONS, ...EQUIPMENT].filter((i) => i.manufacturer && i.manufacturer !== "relic" && i.manufacturer !== "supertruck");
   const byMake = {};
   for (const i of excl) (byMake[i.manufacturer] ||= []).push(i.name);
   for (const [m, names] of Object.entries(byMake)) console.log(`       ${m}: ${names.join(", ")}`);
@@ -302,7 +302,7 @@ console.log("\nParallax: Gravity Well");
   check(a.race.combat.projectiles.length === 1, "fires a projectile");
   while (a.race.combat.projectiles.length) a.step({});
   const f = a.race.combat.fields[0];
-  check(!!f && f.radius === 9, "which opens a persistent field where it lands");
+  check(!!f && f.radius === 11, "which opens a persistent field where it lands (11 m since 1.6)");
   const d0 = a.dummies.map((d) => Math.hypot(d.x - f.x, d.y - f.y));
   const pd = Math.hypot(a.p.x - f.x, a.p.y - f.y);
   a.step({}, secs(1.5));
@@ -402,7 +402,7 @@ console.log("\nParallax: Displacement Pulse");
   const a = scene("quantumis", L("displacement-pulse", "pulse-carbine"), [[5, 2.5], [-4, -2.5], [13, 0]]);
   a.step({ fire: true }, 1);
   check(a.lost(a.dummies[0]) === 4 && a.lost(a.dummies[1]) === 4, "low damage (4 HP)");
-  check(a.dummies[0].extLat > 3 && a.dummies[1].extLat < -3, `shifts opponents sideways (${a.dummies[0].extLat.toFixed(1)} and ${a.dummies[1].extLat.toFixed(1)} m/s)`);
+  check(a.dummies[0].pushLat > 10 && a.dummies[1].pushLat < -10, `shoves opponents hard sideways (${a.dummies[0].pushLat.toFixed(1)} and ${a.dummies[1].pushLat.toFixed(1)} m/s)`);
   check(a.lost(a.dummies[2]) === 0 && a.dummies[2].extLat === 0, "nine-metre radius");
   const d0 = a.dummies[0].d;
   a.step({}, secs(1));
@@ -450,7 +450,8 @@ for (const difficulty of ["rookie", "standard", "expert", "master"]) {
   }
 }
 console.log("  uses across all races: " + [...used.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", "));
-for (const item of [...WEAPONS, ...EQUIPMENT].filter((i) => i.manufacturer)) {
+// Supertruck systems and the Ember Veil are covered by tools/rig-test.mjs.
+for (const item of [...WEAPONS, ...EQUIPMENT].filter((i) => i.manufacturer && i.manufacturer !== "supertruck" && i.id !== "ember-veil")) {
   if (!used.get(item.name)) check(false, `AI never used ${item.name}`);
 }
 

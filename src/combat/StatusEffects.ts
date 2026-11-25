@@ -12,7 +12,8 @@ export type StatusType =
   | "jam" // no target locks, no targeted equipment
   | "phase" // intangible (Phase Shield, Phase Mine, Echo Cloak)
   | "reversed" // steering and throttle work backwards (Phase Mine)
-  | "echo"; // cloaked by an Echo Cloak (only changes how the car is drawn)
+  | "echo" // cloaked by an Echo Cloak (only changes how the car is drawn)
+  | "veil"; // Ember Veil active: the car's skin is burning hot
 
 interface Effect {
   type: StatusType;

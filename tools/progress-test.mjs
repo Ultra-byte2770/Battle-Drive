@@ -25,7 +25,7 @@ console.log("\nNew game");
   check(p.data.credits === STARTING_CREDITS && CARS.every((c) => p.car(c.id)), `starts with ${STARTING_CREDITS} credits; every vehicle has a save slot`);
   check(p.owns("pulse-carbine") && p.owns("precision-rifle") && p.owns("tractor-beam") && p.data.owned.length === 3, "starter items: Pulse Carbine, Precision Rifle, Tractor Beam");
   check(CARS.every((c) => p.car(c.id).presets.length === PRESETS_PER_CAR), "five presets per car");
-  check(ALL_ITEMS.every((i) => (typeof PRICES[i.id] === "number") === (i.manufacturer !== "relic")), "every item has a price, except Relic items (never sold)");
+  check(ALL_ITEMS.every((i) => (typeof PRICES[i.id] === "number") === (i.manufacturer !== "relic" && i.manufacturer !== "supertruck")), "every item has a price, except Relic items and supertruck systems (never sold)");
   check(p.buy("null-lance") !== null && !p.owns("null-lance"), "a Relic item cannot be bought");
 }
 
@@ -199,7 +199,7 @@ console.log("\nVehicles for sale");
   const p = new Progress(memory());
   check(STARTER_CAR_IDS.every((id) => p.ownsCar(id)) && p.data.ownedCars.length === 4, "the original four are owned from the start");
   const forSale = CARS.filter((c) => !STARTER_CAR_IDS.includes(c.id) && !c.special);
-  check(forSale.length === 6 && forSale.every((c) => CAR_PRICES[c.id] > 0), "six vehicles for sale (four makers' models, two independents), each with a price");
+  check(forSale.length === 7 && forSale.every((c) => CAR_PRICES[c.id] > 0), "seven vehicles for sale (four makers' models, two independents, the Freewheel), each with a price");
   check(CAR_PRICES["extreme-wheelie"] === undefined && CAR_PRICES.heatshield === undefined, "the relic and the police unit are never sold");
   check(STARTER_CAR_IDS.every((id) => CAR_PRICES[id] === undefined), "starter vehicles are not sold");
   p.selectCar("infernova");

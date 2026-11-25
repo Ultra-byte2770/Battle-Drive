@@ -19,9 +19,12 @@ export function weaponSummary(source: WeaponDef): string {
     case "charge":
       return `${def.damage} dmg · ${def.blastRadius} m blast · ${def.energy} en`;
     case "radial":
-      return `${def.damage} dmg · ${def.range} m radius · ${def.energy} en`;
+      return `${def.damage} dmg · ${def.range} m ${def.arc ? "ahead" : "radius"} · ${def.energy} en`;
     case "flame":
+    case "stream":
       return `${def.damage} dmg/s · ${def.range} m · ${def.energy} en/s`;
+    case "ray":
+      return `disables outright · ${def.range} m · ${def.chargeTime} s charge · ${def.energy} en`;
     case "strip":
       return `${def.damage} dmg · ${def.size! * 2} m wide · ${def.energy} en`;
     case "slick":
@@ -65,7 +68,7 @@ export class Hud {
   private energyFill = $("hud-energy-fill");
   private energyText = $("hud-energy");
   private status = $("hud-status");
-  private slotEls = [$("hud-slot-0"), $("hud-slot-1")];
+  private slotEls = [$("hud-slot-0"), $("hud-slot-1"), $("hud-slot-2")];
   private feedEl = $("hud-feed");
   private feedItems: { text: string; life: number }[] = [];
   private lastSlotHtml = ["", ""];
@@ -154,6 +157,9 @@ export class Hud {
       if (st.has("slow")) parts.push(`<span class="chip bad">SLOWED ${st.remaining("slow").toFixed(1)}s</span>`);
       if (st.has("snare")) parts.push(`<span class="chip bad">SNARED ${st.remaining("snare").toFixed(1)}s</span>`);
       if (st.has("tractionLoss")) parts.push('<span class="chip bad">NO GRIP</span>');
+      if (c.towedBy) parts.push(`<span class="chip bad">GRAV-TOWED ${c.towedBy.combat.towTimer.toFixed(1)}s · NO WEAPONS</span>`);
+      if (c.towing) parts.push(`<span class="chip good">TOWING ${c.towing.driverName.toUpperCase()} ${c.towTimer.toFixed(1)}s</span>`);
+      if (st.has("veil")) parts.push(`<span class="chip good">EMBER VEIL ${st.remaining("veil").toFixed(1)}s</span>`);
       if (st.has("reversed")) parts.push(`<span class="chip bad">CONTROLS REVERSED ${st.remaining("reversed").toFixed(1)}s</span>`);
       if (st.has("echo")) parts.push(`<span class="chip good">CLOAKED ${st.remaining("echo").toFixed(1)}s</span>`);
       else if (st.has("phase")) parts.push(`<span class="chip good">PHASED ${st.remaining("phase").toFixed(1)}s</span>`);
@@ -174,6 +180,8 @@ export class Hud {
     }
 
     const jammed = c.status.has("jam");
+    // The third slot only exists on the Freewheel's cab.
+    this.slotEls[2].classList.toggle("hidden", c.slots.length < 3);
     c.slots.forEach((slot, i) => {
       const def = slot.def;
       const selected = c.active === i;
@@ -181,7 +189,10 @@ export class Hud {
       let state = "", cls = "";
       if (c.disabled) state = "OFFLINE";
       else if (selected && c.switching) { state = "SWITCHING"; cls = "warn"; }
+      else if (c.towedBy) { state = "TOWED"; cls = "bad"; }
       else if (slot.charge) { state = selected ? "RELEASE TO DETONATE" : "ARMED"; cls = "lock"; }
+      else if (selected && c.rayCharge > 0) { state = `CHARGING ${Math.round((100 * c.rayCharge) / (def.chargeTime ?? 1))}%`; cls = "warn"; }
+      else if (selected && c.stream) { state = "BURNING"; cls = "lock"; }
       else if (c.energy < def.energy) { state = "LOW ENERGY"; cls = "bad"; }
       else if (slot.cooldown > 0.05 && def.interval > 0.5) state = slot.cooldown.toFixed(1) + "s";
       else if (selected && c.flame > 0) { state = "BURNING"; cls = "lock"; }
@@ -211,7 +222,7 @@ export class Hud {
     } else {
       const def = eq.def;
       let state = "", scls = "";
-      const active = eq.engaged || (def.kind === "boost" && c.status.has(def.boosts![0].stat)) || (def.kind === "decoy" && c.decoy !== null) || (def.kind === "phase" && c.status.has("phase")) || eq.hook !== null || (def.kind === "shield" && c.shield > 0);
+      const active = c.towing !== null || (def.kind === "veil" && c.status.has("veil")) || (def.kind === "cloak" && c.status.has("echo")) || eq.engaged || (def.kind === "boost" && c.status.has(def.boosts![0].stat)) || (def.kind === "decoy" && c.decoy !== null) || (def.kind === "phase" && c.status.has("phase")) || eq.hook !== null || (def.kind === "shield" && c.shield > 0);
       if (c.disabled) state = "OFFLINE";
       else if (eq.engaged) { state = "ENGAGED"; scls = "eq"; }
       else if (eq.hook) { state = "HOOK AWAY"; scls = "eq"; }

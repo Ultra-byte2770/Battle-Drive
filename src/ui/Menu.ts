@@ -249,8 +249,16 @@ export class Menu {
       const tag = item.manufacturer ? ` <i class="excl">${MANUFACTURER_NAMES[item.manufacturer]}</i>` : "";
       return `<b>${key} ${item.name}</b> <i class="lvl">L${lvl}</i>${tag} ${itemSummary(item)}. ${item.blurb}`;
     };
-    $("loadout-info").innerHTML = [line("1.", lo.weapons[0]), line("2.", lo.weapons[1]), line("Space.", lo.equipment)].join("<br>");
-    $("loadout-note").textContent = `${getCar(carId).name} has ${PRESETS_PER_CAR} presets. Change what is installed, buy and upgrade in the garage.`;
+    const fixed = getCar(carId).fixedLoadout;
+    sel.disabled = !!fixed;
+    if (fixed) {
+      // A supertruck's systems are built in: no presets to choose.
+      $("loadout-info").innerHTML = [...fixed.weapons.map((id, i) => line(`${i + 1}.`, id)), line("Space.", fixed.equipment)].join("<br>");
+      $("loadout-note").textContent = `${getCar(carId).name}: built-in systems (no presets). Select a cab weapon with 1 / 2 / 3. Upgrade them in the garage.`;
+    } else {
+      $("loadout-info").innerHTML = [line("1.", lo.weapons[0]), line("2.", lo.weapons[1]), line("Space.", lo.equipment)].join("<br>");
+      $("loadout-note").textContent = `${getCar(carId).name} has ${PRESETS_PER_CAR} presets. Change what is installed, buy and upgrade in the garage.`;
+    }
     // Event briefing replaces the Free Play settings.
     const ev = this.eventId ? getEvent(this.eventId) : null;
     const special = ev?.division === "special";

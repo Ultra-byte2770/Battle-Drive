@@ -56,6 +56,8 @@ function obbOverlap(a: Vehicle, b: Vehicle, out: Mtv): boolean {
 
 /** True when two vehicles are able to touch at all: same elevation and neither is intangible. */
 function canCollide(a: Vehicle, b: Vehicle): boolean {
+  // A Grav-Towed car rides in the tow field behind its truck: the two never touch.
+  if (a.combat.towedBy === b || b.combat.towedBy === a) return false;
   return a.level === b.level && !a.intangible && !b.intangible;
 }
 

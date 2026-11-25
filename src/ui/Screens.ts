@@ -43,7 +43,7 @@ export class MainMenu {
       const go = b.dataset.go as keyof typeof nav;
       nav[go]();
     });
-    $("main-art").style.backgroundImage = `url('${assetUrl("assets/ui/concept-sheet.jpg")}')`;
+    $("main-art").style.backgroundImage = `url('${assetUrl("assets/ui/main-bg.jpg")}')`;
   }
 
   refresh(): void {
