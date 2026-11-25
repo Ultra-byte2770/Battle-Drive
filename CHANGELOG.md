@@ -2,6 +2,18 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.6.1 — Freewheel trailer fix
+
+- **Trailer position:** the trailer now sits right behind the cab instead of sliding under it.
+  It pivots 0.2 m inside the cab's tail, and its front edge starts 0.6 m behind that pivot.
+- **Length:** the truck's body is now 12.6 m (was 10.2 m), so collisions, the Grav-Tow
+  catch distance and where a towed car rides all match what you see.
+- **Swing limit:** the trailer swings through corners as before, but at most 0.35 rad (was
+  0.45), so its front corners don't swing into the cab.
+- **Tail lights:** they're on the trailer now, at the two red lamps in its artwork, and they
+  follow the trailer as it swings (they used to sit at the end of a straight body). The
+  headlights start at the cab's nose.
+
 ## 1.6.0 — Freewheel supertruck, the Rho, and a new main menu
 
 **Freewheel supertruck** (Independent, 3,600 credits at the dealership)

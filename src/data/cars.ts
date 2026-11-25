@@ -51,7 +51,12 @@ export interface CarDef {
    * energy-costing burst of sideways speed). "efficient": generic weapons cost less energy.
    */
   /** Supertruck: a cab and trailer (drawn as two parts, one long body). Cannot be Grav-Towed. */
-  supertruck?: { cabSprite: string; cabAspect: number; cabLength: number; trailerSprite: string; trailerAspect: number; trailerLength: number; hitchFromFront: number };
+  supertruck?: {
+    cabSprite: string; cabAspect: number; cabLength: number;
+    trailerSprite: string; trailerAspect: number; trailerLength: number;
+    /** Pivot (fifth wheel) distance from the cab's nose, and the gap from it back to the trailer's front. */
+    hitchFromFront: number; trailerGap: number;
+  };
   /** Built-in systems that replace the preset (any number of weapons, plus equipment). */
   fixedLoadout?: { weapons: string[]; equipment: string };
   /** A car with its own signature systems: AI drivers of this car use this build. */
@@ -251,10 +256,11 @@ export const CARS: CarDef[] = [
     spriteFront: "down",
     spriteAspect: 0.6621,
     cardArt: "assets/ui/card-freewheel.jpg",
-    visualLength: 10.2,
-    hitbox: { length: 10.2, width: 2.7 },
+    // Cab 4.6 m, pivot 0.2 m inside its tail, trailer front 0.6 m behind the pivot, trailer 7.6 m.
+    visualLength: 12.6,
+    hitbox: { length: 12.6, width: 2.7 },
     stats: { topSpeed: 152, acceleration: 31, braking: 50, handling: 28, stability: 95, mass: 2600, health: 190, energy: 150 },
-    supertruck: { cabSprite: "assets/cars/freewheel-cab.png", cabAspect: 0.6621, cabLength: 4.6, trailerSprite: "assets/cars/freewheel-trailer.png", trailerAspect: 0.425, trailerLength: 7.6, hitchFromFront: 3.4 },
+    supertruck: { cabSprite: "assets/cars/freewheel-cab.png", cabAspect: 0.6621, cabLength: 4.6, trailerSprite: "assets/cars/freewheel-trailer.png", trailerAspect: 0.425, trailerLength: 7.6, hitchFromFront: 4.4, trailerGap: 0.6 },
     fixedLoadout: { weapons: ["neutron-blast", "neutron-stream", "neutron-ray"], equipment: "grav-tow" },
   },
   // ---- Relic: won, not bought. Fits any item from any maker.

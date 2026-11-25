@@ -2,7 +2,7 @@
 
 Top-down 2D autonomous combat racing for the browser. Cars follow the circuit by themselves;
 you control a persistent throttle, your lane, two weapons and one piece of equipment.
-Version 1.6.0. History of every milestone: `CHANGELOG.md`.
+Version 1.6.1. History of every milestone: `CHANGELOG.md`.
 
 ## Play it
 
@@ -148,7 +148,7 @@ and the stronger Gravity Well and Displacement Pulse.
   rule that rewards durability in lap races, so it is left for you to decide.
 - Barriers block shots and projectiles, so long-range weapons mostly work on straights.
 - The Freewheel's trailer is drawn articulated, but for collisions and line of fire the truck
-  is one straight 10.2 m body, so on tight corners the trailer can look slightly off its hitbox.
+  is one straight 12.6 m body, so on tight corners the trailer can look slightly off its hitbox.
 - The Rev-9 duel was tuned against a Master-level simulated driver in a stock car, who won about
   half the time. How hard it is for a person has not been measured.
 - Saving and resuming an unfinished race, touch and gamepad input, Aero Blades

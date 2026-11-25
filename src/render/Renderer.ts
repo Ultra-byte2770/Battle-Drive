@@ -704,6 +704,13 @@ export class Renderer {
     ctx.restore();
   }
 
+  /** The trailer's drawn angle relative to the cab (radians, + = towards +y in the car's frame). */
+  private trailerAngle(car: Vehicle, heading: number): number {
+    const st = this.trailers.get(car);
+    if (!st) return 0;
+    return clamp(Math.atan2(Math.sin(st.h - heading), Math.cos(st.h - heading)), -TRAILER_MAX_ANGLE, TRAILER_MAX_ANGLE);
+  }
+
   /** Trailer heading per supertruck (drawn articulation), and when it was last updated. */
   private trailers = new WeakMap<Vehicle, { h: number; t: number }>();
 
@@ -719,8 +726,9 @@ export class Renderer {
     const lever = Math.max(2, t.trailerLength - 1.6);
     const rel = Math.atan2(Math.sin(heading - st.h), Math.cos(heading - st.h));
     st.h += (car.speed / lever) * Math.sin(rel) * dt;
-    // Never jack-knife further than the body (and its hitbox) can sensibly allow.
-    const art = clamp(Math.atan2(Math.sin(st.h - heading), Math.cos(st.h - heading)), -0.45, 0.45);
+    // Never jack-knife further than the body (and its hitbox) can sensibly allow, and never so far
+    // that the trailer's front corners swing into the cab.
+    const art = clamp(Math.atan2(Math.sin(st.h - heading), Math.cos(st.h - heading)), -TRAILER_MAX_ANGLE, TRAILER_MAX_ANGLE);
     st.h = heading + art;
     st.t = this.clock;
     this.trailers.set(car, st);
@@ -733,7 +741,8 @@ export class Renderer {
     ctx.translate(0, hitchY);
     ctx.rotate(art);
     const tw = t.trailerLength * t.trailerAspect;
-    const tFront = 0.8, tCentre = tFront - t.trailerLength / 2;
+    // The trailer starts just behind the cab: its front edge is trailerGap behind the pivot.
+    const tFront = -t.trailerGap, tCentre = tFront - t.trailerLength / 2;
     ctx.fillStyle = "rgba(0,0,0,0.38)";
     roundRect(ctx, -tw * 0.45 + 0.25, tCentre - t.trailerLength * 0.47 + 0.3, tw * 0.9, t.trailerLength * 0.94, 0.4);
     ctx.fill();
@@ -843,13 +852,25 @@ export class Renderer {
       ctx.translate(p.x, p.y);
       ctx.rotate(p.h);
       ctx.globalAlpha = 0.2 * dim;
-      if (!lite) ctx.drawImage(this.headlight, len * 0.42, -3.2, 10, 6.4);
+      const truck = car.def.supertruck;
+      if (!lite) ctx.drawImage(this.headlight, truck ? len * 0.5 - 0.5 : len * 0.42, -3.2, 10, 6.4);
       const st = this.carFx.get(car);
       const braking = st ? st.prevSpeed - car.speed > 0.15 : false;
       ctx.globalAlpha = (braking ? 0.9 : 0.45) * dim;
       const tail = this.fx.glow("#ff2a3a");
       const tr = braking ? 1.1 : 0.7;
-      for (const side of [-0.45, 0.45]) ctx.drawImage(tail, -len * 0.5 - tr, side * car.halfWidth * 1.6 - tr, tr * 2, tr * 2);
+      if (truck) {
+        // The tail lights are on the trailer: follow it round its hitch, at the lamps in its artwork.
+        const art = this.trailerAngle(car, p.h);
+        const hx = len / 2 - truck.hitchFromFront;
+        const back = truck.trailerGap + truck.trailerLength * 0.965;
+        const ux = Math.cos(art), uy = Math.sin(art);
+        const rx = hx - ux * back, ry = -uy * back;
+        const half = truck.trailerLength * truck.trailerAspect * 0.27;
+        for (const side of [-1, 1]) ctx.drawImage(tail, rx - uy * side * half - tr, ry + ux * side * half - tr, tr * 2, tr * 2);
+      } else {
+        for (const side of [-0.45, 0.45]) ctx.drawImage(tail, -len * 0.5 - tr, side * car.halfWidth * 1.6 - tr, tr * 2, tr * 2);
+      }
       if (car.police && !car.intangible) {
         // Light bar: red and blue strobes on the roof, washing the road around the car.
         const phase = Math.floor(this.clock * 8) % 4;
@@ -1467,6 +1488,9 @@ const PULSE_COLORS: Record<PulseKind, string> = {
   phase: "255,50,70",
   blast: "125,255,42",
 };
+
+/** Largest drawn trailer swing (radians). */
+const TRAILER_MAX_ANGLE = 0.35;
 
 const SPRITE_ROTATION = { down: -Math.PI / 2, up: Math.PI / 2, right: 0, left: Math.PI } as const;
 
