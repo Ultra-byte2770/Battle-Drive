@@ -21,7 +21,7 @@ export interface ShotEvent {
   blocked: boolean;
 }
 
-export type PulseKind = "shock" | "jam" | "explosion" | "emp" | "vector" | "displace" | "phase" | "blast";
+export type PulseKind = "shock" | "jam" | "explosion" | "emp" | "vector" | "displace" | "phase" | "blast" | "ram";
 
 export interface CombatEvents {
   shots: ShotEvent[];
@@ -46,6 +46,10 @@ export interface CombatEvents {
   tows: { truck: Vehicle; victim: Vehicle; what: "grab" | "release" | "throw" }[];
   /** Neutron Ray: charge started (for sound / effects). */
   rayCharges: Vehicle[];
+  /** Cars scrambled by a Smasher or Boomer (controls reversed). */
+  scrambles: Vehicle[];
+  /** Nuke Phantom: cars burned by passing through it while phased, or by touching its decoy. */
+  radiant: { vehicle: Vehicle; x: number; y: number }[];
 }
 
 export interface AttackOptions {
@@ -61,6 +65,8 @@ export interface AttackOptions {
   mine?: boolean;
 }
 
+/** Nuke Phantom's Radiant trait: damage to a car it passes through while phased, or that touches its decoy. */
+export const RADIANT_DAMAGE = 18;
 /** Grav-Tow throw: sideways speed left at the wall (m/s), seconds the throw counts, wall damage multiplier. */
 export const TOW_THROW = { impact: 14, window: 2.5, damage: 3 };
 /** Must match PHYS.pushLatDecay (the throw is sized so it still reaches the wall). */
@@ -77,7 +83,7 @@ export const DEMOLITION = { mineDamage: 1.5, blastTaken: 0.5 };
  */
 export class CombatSystem {
   readonly events: CombatEvents = {
-    shots: [], damage: [], takedowns: [], recoveries: [], switches: [], pulses: [], deploys: [], launches: [], equipment: [], shieldBreaks: [], shieldHits: [], thrusts: [], phased: [], tows: [], rayCharges: [],
+    shots: [], damage: [], takedowns: [], recoveries: [], switches: [], pulses: [], deploys: [], launches: [], equipment: [], shieldBreaks: [], shieldHits: [], thrusts: [], phased: [], tows: [], rayCharges: [], scrambles: [], radiant: [],
   };
   readonly projectiles: Projectile[] = [];
   readonly hazards: Hazard[] = [];
@@ -118,6 +124,7 @@ export class CombatSystem {
     this.updateFields(dt);
     this.updateVeils(dt);
     this.updateTows(dt);
+    this.updateRadiant(dt);
     this.updateDecoys(dt);
     for (const v of this.vehicles) v.combat.status.apply(v.mods);
   }
@@ -178,6 +185,8 @@ export class CombatSystem {
   private updateThrusters(v: Vehicle, dt: number): void {
     const c = v.combat;
     if (c.thrusterCooldown > 0) c.thrusterCooldown = Math.max(0, c.thrusterCooldown - dt);
+    // Decimator streak lapses after a pause.
+    if (c.stackTimer > 0 && (c.stackTimer -= dt) <= 0) c.stacks = 0;
     if (c.thrustFx !== 0) c.thrustFx = Math.sign(c.thrustFx) * Math.max(0, Math.abs(c.thrustFx) - dt * 3);
     if (!this.enabled && c.energy < c.maxEnergy) c.energy = Math.min(c.maxEnergy, c.energy + COMBAT.energyRegenIdle * dt);
     const side = Math.sign(v.control.thrust);
@@ -230,13 +239,15 @@ export class CombatSystem {
         this.releaseTractor(eq); // beam breaks when the target becomes invalid or leaves range
       }
       // While idle, follow the weapon's target when the equipment can reach it too, so beam and gun work on the same car.
-      if (eq.target && !eq.engaged && c.target && c.target !== eq.target && isValidTarget(this.track, v, c.target, geo)) {
+      // Tractor Beams and Grappling Hooks cannot move a supertruck, so they never take one as a target.
+      const movable = (o: Vehicle): boolean => !(o.def.supertruck && (def.kind === "tractor" || def.kind === "grapple"));
+      if (eq.target && !eq.engaged && c.target && c.target !== eq.target && movable(c.target) && isValidTarget(this.track, v, c.target, geo)) {
         eq.target = c.target;
         eq.lock = 0;
       }
       if (!eq.target && !jammed) {
         // Prefer the car the weapon is already aimed at, so beam and gun work together.
-        const list = findTargets(this.track, v, this.targetables(v), geo);
+        const list = findTargets(this.track, v, this.targetables(v), geo).filter(movable);
         eq.target = c.target && list.includes(c.target) ? c.target : (list[0] ?? null);
         eq.lock = 0;
       }
@@ -450,8 +461,9 @@ export class CombatSystem {
       h.travelled += reach;
       if (struck) {
         eq.hook = null;
-        if (struck.combat.shielded || !isVulnerable(struck)) {
-          // Completely blocked by a conventional shield (or recovery protection).
+        if (struck.combat.shielded || !isVulnerable(struck) || struck.def.supertruck) {
+          // Completely blocked by a conventional shield (or recovery protection), and a hook
+          // cannot hold a supertruck: it glances off.
           eq.cooldown = def.cooldown;
           this.events.shieldHits.push(struck);
         } else {
@@ -585,11 +597,46 @@ export class CombatSystem {
       if (c.towTimer <= 0) {
         // Time is up: fling it at the nearer wall, hard enough to hit it.
         release("throw");
-        vc.lastAttacker = v;
-        const side = victim.d !== 0 ? Math.sign(victim.d) : this.rng() < 0.5 ? -1 : 1;
-        const dist = Math.max(0, lim - side * victim.d);
-        victim.pushLat = side * Math.min(MAX_PUSH_LATERAL, PHYS_PUSH_DECAY * dist + TOW_THROW.impact);
-        vc.thrownTimer = TOW_THROW.window;
+        this.throwAtWall(victim, v);
+      }
+    }
+  }
+
+  /** Nuke Phantom (Radiant): which car each source last burned, and when (no repeat burn for a moment). */
+  private radiantHits = new Map<Vehicle, Map<Vehicle, number>>();
+
+  /**
+   * Nuke Phantom: while phased, any car it passes through is burned; so is any car that
+   * touches one of its decoys. Each car can be burned by the same source once a second.
+   */
+  private updateRadiant(dt: number): void {
+    const overlaps = (a: Vehicle, b: Vehicle): boolean => {
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const along = dx * Math.cos(a.heading) + dy * Math.sin(a.heading);
+      const across = -dx * Math.sin(a.heading) + dy * Math.cos(a.heading);
+      return Math.abs(along) < a.halfLength + b.halfWidth && Math.abs(across) < a.halfWidth + b.halfWidth * 0.9;
+    };
+    const sources = [...this.vehicles, ...this.decoys];
+    for (const [src, m] of this.radiantHits) {
+      if (!sources.includes(src)) {
+        this.radiantHits.delete(src);
+        continue;
+      }
+      for (const [o, t] of m) if (t - dt <= 0) m.delete(o); else m.set(o, t - dt);
+    }
+    for (const src of sources) {
+      const owner = src.isDecoy ? src.decoyOf : src;
+      if (!owner || owner.def.trait?.id !== "radiant" || owner.combat.disabled) continue;
+      // The car itself burns only while phased; its decoys burn whatever they touch.
+      if (!src.isDecoy && !src.combat.status.has("phase")) continue;
+      let m = this.radiantHits.get(src);
+      if (!m) this.radiantHits.set(src, (m = new Map()));
+      for (const o of this.vehicles) {
+        if (o === src || o === owner || o.isDecoy || o.level !== src.level || !isVulnerable(o) || owner.isTeammate(o) || m.has(o)) continue;
+        if (!overlaps(src, o)) continue;
+        m.set(o, 1);
+        this.attack(o, RADIANT_DAMAGE, owner);
+        this.events.radiant.push({ vehicle: o, x: o.x, y: o.y });
       }
     }
   }
@@ -711,6 +758,12 @@ export class CombatSystem {
             c.lock = 0;
           }
         }
+        // Takeover: the AI switches to the car it is meant to be after as soon as it can be locked.
+        const want = c.preferTarget;
+        if (want && c.target !== want && isValidTarget(this.track, v, want, def)) {
+          c.target = want;
+          c.lock = 0;
+        }
         if (!c.target) {
           const list = findTargets(this.track, v, this.targetables(v), def);
           if (list.length) {
@@ -816,7 +869,11 @@ export class CombatSystem {
             // EMP: an energy attack, so it destroys conventional shields before its damage lands.
             this.attack(o, def.damage, v, { energyDrain: def.energyDrain });
             if (def.jam) this.jam(o, def.jam, v);
-            if (def.shove) {
+            if (def.radial === "ram") {
+              // Pulse Ram: knocked sideways, away from the truck's line, into the nearer wall.
+              const side = Math.abs(o.d - v.d) > 0.4 ? Math.sign(o.d - v.d) : undefined;
+              this.throwAtWall(o, v, side);
+            } else if (def.shove) {
               // Sideways shove away from the user (toward the middle of the road if exactly in line).
               const rel = -(o.x - v.x) * v.ty + (o.y - v.y) * v.tx;
               const side = Math.abs(rel) > 0.3 ? Math.sign(rel) : o.d >= 0 ? -1 : 1;
@@ -847,12 +904,27 @@ export class CombatSystem {
     c.shotsFired++;
   }
 
-  private muzzle(v: Vehicle): { x: number; y: number } {
-    return { x: v.x + Math.cos(v.heading) * v.halfLength, y: v.y + Math.sin(v.heading) * v.halfLength };
+  private muzzle(v: Vehicle, def?: WeaponDef): { x: number; y: number } {
+    // Trailer-mounted weapons (X-52) fire from the trailer roof, a little behind the middle of the rig.
+    const along = def?.mount === "trailer" ? -v.halfLength * 0.25 : v.halfLength;
+    return { x: v.x + Math.cos(v.heading) * along, y: v.y + Math.sin(v.heading) * along };
+  }
+
+  /**
+   * Throw a car sideways at the nearer wall, hard enough to reach it; the wall hit then does
+   * triple damage (credited to `by`). Grav-Tow release and the Pulse Ram.
+   */
+  private throwAtWall(victim: Vehicle, by: Vehicle, side?: number): void {
+    const lim = victim.lateralLimit(this.track);
+    const dir = side ?? (victim.d !== 0 ? Math.sign(victim.d) : this.rng() < 0.5 ? -1 : 1);
+    const dist = Math.max(0, lim - dir * victim.d);
+    victim.pushLat = dir * Math.min(MAX_PUSH_LATERAL, PHYS_PUSH_DECAY * dist + TOW_THROW.impact);
+    victim.combat.thrownTimer = TOW_THROW.window;
+    victim.combat.lastAttacker = by;
   }
 
   private fireHitscan(v: Vehicle, def: WeaponDef, target: Vehicle): void {
-    const { x: ox, y: oy } = this.muzzle(v);
+    const { x: ox, y: oy } = this.muzzle(v, def);
     const aim = Math.atan2(target.y - oy, target.x - ox);
     let connected = false;
     for (let r = 0; r < def.rays; r++) {
@@ -873,8 +945,18 @@ export class CombatSystem {
         this.events.shots.push({ shooter: v, weapon: def, x1: ox, y1: oy, x2: res.x, y2: res.y, hit: res.hit, blocked: res.blocked });
         if (res.hit) {
           connected = true;
-          this.attack(res.hit, def.damage, v, { ignoreShield: def.ignoresShield });
-        }
+          let dmg = def.damage;
+          if (def.stack) {
+            // Decimator: hits in a row on the same car keep stacking up.
+            const c = v.combat;
+            if (c.stackTarget !== res.hit) c.stacks = 0;
+            dmg += def.stack.perHit * Math.min(c.stacks, def.stack.max);
+            c.stackTarget = res.hit;
+            c.stacks = Math.min(def.stack.max, c.stacks + 1);
+            c.stackTimer = def.stack.window;
+          }
+          this.attack(res.hit, dmg, v, { ignoreShield: def.ignoresShield });
+        } else if (def.stack) v.combat.stacks = 0; // a miss breaks the streak
       }
     }
     if (connected) v.combat.shotsHit++;
@@ -882,7 +964,7 @@ export class CombatSystem {
 
   // ============================================================== projectiles
   private launchRocket(v: Vehicle, def: WeaponDef, target: Vehicle): void {
-    const { x: ox, y: oy } = this.muzzle(v);
+    const { x: ox, y: oy } = this.muzzle(v, def);
     const speed = def.projectileSpeed!;
     // Lead the target using its current velocity. The projectile then flies straight: it does not home.
     const angle = this.leadAngle(ox, oy, target, speed) + (this.rng() * 2 - 1) * def.spread;
@@ -1069,6 +1151,11 @@ export class CombatSystem {
       const falloff = 1 - (1 - COMBAT.blastEdgeFraction) * (dist / radius);
       this.attack(v, def.damage * falloff, owner, { explosive: true, mine: def.kind === "mine" });
       this.inflict(v, def);
+      // Smasher / Boomer: a chance to scramble the car (steering and throttle reversed).
+      if (def.scramble && isVulnerable(v) && this.rng() < def.scramble.chance) {
+        v.combat.status.add("reversed", def.scramble.seconds);
+        this.events.scrambles.push(v);
+      }
 
       const len = Math.hypot(dx, dy);
       let nx = len > 0.01 ? dx / len : -v.ty, ny = len > 0.01 ? dy / len : v.tx;

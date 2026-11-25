@@ -215,8 +215,13 @@ export class Vehicle {
    * not trigger hazards. They still follow the road and stay inside the barriers.
    * True while disabled or phased, and afterwards until the car is clear of other cars.
    */
+  /** Takeover: this car's driver is in the supertruck; the empty car idles along the roadside. */
+  parked = false;
+  /** Takeover: points scored (cars disabled while driving the supertruck). */
+  points = 0;
+
   get intangible(): boolean {
-    return this.eliminated || this.combat.disabledTimer > 0 || this.combat.ghost || this.combat.status.has("phase");
+    return this.eliminated || this.parked || this.combat.disabledTimer > 0 || this.combat.ghost || this.combat.status.has("phase");
   }
 
   get lateralVelocity(): number {

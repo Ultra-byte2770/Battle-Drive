@@ -77,6 +77,25 @@ export class Renderer {
   }
 
   /** Kick the camera (takedowns, nearby explosions, hard impacts). Purely visual. */
+  /** Takeover: the supertruck's tag names whoever is driving it. */
+  private truckLabel(race: Race): string {
+    const d = race.truckDriver;
+    return !d ? "SUPERTRUCK · NEUTRAL" : d.isPlayer ? "TRUCK · YOU" : `TRUCK · ${d.driverName.toUpperCase()}`;
+  }
+
+  /** Small one-off effects: a Smasher / Boomer scramble, or a Nuke Phantom radiant burn. */
+  addSpark(x: number, y: number, kind: "scramble" | "radiant"): void {
+    const fx = this.fx;
+    if (kind === "scramble") {
+      fx.ring(x, y, 0.5, 3.5, 0.35, "#ff4a8a", 0.25, 0.8);
+      fx.chips(x, y, 14, "#ff4a8a", 7, 0.15, 0.35);
+    } else {
+      fx.flash(x, y, 3, "#ff3a3a", 0.16, 0.8);
+      fx.chips(x, y, 18, "#ff6a3a", 8, 0.2, 0.4);
+      fx.ring(x, y, 0.4, 3, 0.3, "#ffffff", 0.18, 0.7);
+    }
+  }
+
   addShake(px: number): void {
     if (this.shakeEnabled) this.shake = Math.min(14, Math.max(this.shake, px));
   }
@@ -133,13 +152,15 @@ export class Renderer {
         fx.ring(x, y, 1, radius, 0.3, "#ff8a9a", 0.35);
         fx.sparks(x, y, 26, "#ff5a6e", radius * 3.5, undefined, Math.PI, 0.32);
         break;
+      case "ram":
       case "blast": {
-        // Neutron Blast: a green shockwave fanning out ahead of the cab.
+        // Neutron Blast: a green shockwave fanning out ahead of the cab. Pulse Ram: the same in red.
         const h = heading ?? 0, a = arc ?? 0.6;
-        fx.flash(x, y, 3.5, "#b6ff3a", 0.12, 0.9);
+        const ram = kind === "ram";
+        fx.flash(x, y, 3.5, ram ? "#ff5a3a" : "#b6ff3a", 0.12, 0.9);
         for (let i = 0; i < Math.round(40 * fx.density); i++) {
           const ang = h + (Math.random() * 2 - 1) * a, sp = radius * (1.4 + Math.random() * 1.6);
-          fx.add(PK.Glow, x, y, Math.cos(ang) * sp, Math.sin(ang) * sp, 0.25 + Math.random() * 0.2, 0.5 + Math.random() * 0.4, 0.1, Math.random() < 0.4 ? "#ffffff" : "#7dff2a", 0.85, 0.5);
+          fx.add(PK.Glow, x, y, Math.cos(ang) * sp, Math.sin(ang) * sp, 0.25 + Math.random() * 0.2, 0.5 + Math.random() * 0.4, 0.1, Math.random() < 0.4 ? "#ffffff" : ram ? "#ff3a3a" : "#7dff2a", 0.85, 0.5);
         }
         break;
       }
@@ -394,7 +415,12 @@ export class Renderer {
         [0.3, 0.36],
       ];
       const wid = len * car.def.spriteAspect;
-      wheelPts.forEach(([al, ac], k) => {
+      if (car.def.supertruck) {
+        // Supertrucks: marks under the cab's wheels and the trailer's, wherever the trailer has swung.
+        const pts = this.truckWheels(car, p.x, p.y, p.h);
+        while (st.wheels.length < pts.length) st.wheels.push({});
+        pts.forEach(([wx, wy], k) => fx.skid(st!.wheels[k], wx, wy, car.level, marking && (k >= 2 || car.sliding > 3)));
+      } else wheelPts.forEach(([al, ac], k) => {
         const front = k >= 2;
         const on = marking && (!front || car.sliding > 3);
         fx.skid(st!.wheels[k], p.x + ch * al * len - sh * ac * wid, p.y + sh * al * len + ch * ac * wid, car.level, on);
@@ -481,7 +507,7 @@ export class Renderer {
     for (const p of this.pulses) {
       const t = 1 - p.life / p.max;
       const col = PULSE_COLORS[p.kind];
-      if (p.kind === "blast" && p.heading !== undefined) {
+      if ((p.kind === "blast" || p.kind === "ram") && p.heading !== undefined) {
         // A wedge that sweeps outwards: the Neutron Blast's reach.
         const a = p.arc ?? 0.6, r = p.radius * (0.35 + 0.65 * t);
         const g = ctx.createRadialGradient(p.x, p.y, 0.2, p.x, p.y, r);
@@ -741,25 +767,61 @@ export class Renderer {
     ctx.translate(0, hitchY);
     ctx.rotate(art);
     const tw = t.trailerLength * t.trailerAspect;
-    // The trailer starts just behind the cab: its front edge is trailerGap behind the pivot.
+    // The trailer starts at the hitch: its front edge is trailerGap behind the pivot.
     const tFront = -t.trailerGap, tCentre = tFront - t.trailerLength / 2;
     ctx.fillStyle = "rgba(0,0,0,0.38)";
     roundRect(ctx, -tw * 0.45 + 0.25, tCentre - t.trailerLength * 0.47 + 0.3, tw * 0.9, t.trailerLength * 0.94, 0.4);
     ctx.fill();
-    if (trailer) {
-      // The trailer artwork has its hitch at the top: turn it so the hitch faces the cab.
-      ctx.translate(0, tCentre);
-      ctx.rotate(Math.PI);
-      ctx.drawImage(small ? trailer.small : trailer.image, -tw / 2, -t.trailerLength / 2, tw, t.trailerLength);
-    }
     ctx.restore();
-    // Cab, over the front of the trailer.
     const cw = t.cabLength * t.cabAspect;
     const cy = L / 2 - t.cabLength / 2;
-    ctx.fillStyle = "rgba(0,0,0,0.38)";
-    roundRect(ctx, -cw * 0.42 + 0.25, cy - t.cabLength * 0.46 + 0.3, cw * 0.84, t.cabLength * 0.92, 0.5);
-    ctx.fill();
-    ctx.drawImage(small ? cab.small : cab.image, -cw / 2, cy - t.cabLength / 2, cw, t.cabLength);
+    const drawTrailer = (): void => {
+      if (!trailer) return;
+      ctx.save();
+      ctx.translate(0, hitchY);
+      ctx.rotate(art);
+      ctx.translate(0, tCentre);
+      // Artwork with its hitch at the top is turned so the hitch faces the cab; "down" artwork already does.
+      if (t.trailerFront !== "down") ctx.rotate(Math.PI);
+      ctx.drawImage(small ? trailer.small : trailer.image, -tw / 2, -t.trailerLength / 2, tw, t.trailerLength);
+      ctx.restore();
+    };
+    const drawCab = (): void => {
+      ctx.fillStyle = "rgba(0,0,0,0.38)";
+      roundRect(ctx, -cw * 0.42 + 0.25, cy - t.cabLength * 0.46 + 0.3, cw * 0.84, t.cabLength * 0.92, 0.5);
+      ctx.fill();
+      ctx.drawImage(small ? cab.small : cab.image, -cw / 2, cy - t.cabLength / 2, cw, t.cabLength);
+    };
+    // Usually the cab sits over the trailer's nose; the X-52's trailer coupling sits on top of the cab's hitch.
+    if (t.trailerOver) {
+      drawCab();
+      drawTrailer();
+    } else {
+      drawTrailer();
+      drawCab();
+    }
+  }
+
+  /**
+   * Supertruck wheel positions in world space (for skid marks): the cab's axles, then the
+   * trailer's, following the trailer round its hitch. The first cab axle steers.
+   */
+  private truckWheels(car: Vehicle, x: number, y: number, h: number): [number, number][] {
+    const t = car.def.supertruck!;
+    const L = car.def.visualLength;
+    const ch = Math.cos(h), sh = Math.sin(h);
+    const local: [number, number][] = [];
+    const cw = t.cabLength * t.cabAspect * 0.4;
+    for (const a of t.cabAxles) for (const side of [-1, 1]) local.push([L / 2 - a, side * cw]);
+    const art = this.trailerAngle(car, h);
+    const ux = Math.cos(art), uy = Math.sin(art);
+    const hx = L / 2 - t.hitchFromFront;
+    const tw = t.trailerLength * t.trailerAspect * 0.42;
+    for (const a of t.trailerAxles) {
+      const back = t.trailerGap + a;
+      for (const side of [-1, 1]) local.push([hx - ux * back - uy * side * tw, -uy * back + ux * side * tw]);
+    }
+    return local.map(([lx, ly]) => [x + ch * lx - sh * ly, y + sh * lx + ch * ly]);
   }
 
   /**
@@ -863,10 +925,11 @@ export class Renderer {
         // The tail lights are on the trailer: follow it round its hitch, at the lamps in its artwork.
         const art = this.trailerAngle(car, p.h);
         const hx = len / 2 - truck.hitchFromFront;
-        const back = truck.trailerGap + truck.trailerLength * 0.965;
+        const lamps = truck.tailLamps ?? { back: 0.965, half: 0.27 };
+        const back = truck.trailerGap + truck.trailerLength * lamps.back;
         const ux = Math.cos(art), uy = Math.sin(art);
         const rx = hx - ux * back, ry = -uy * back;
-        const half = truck.trailerLength * truck.trailerAspect * 0.27;
+        const half = truck.trailerLength * truck.trailerAspect * lamps.half;
         for (const side of [-1, 1]) ctx.drawImage(tail, rx - uy * side * half - tr, ry + ux * side * half - tr, tr * 2, tr * 2);
       } else {
         for (const side of [-0.45, 0.45]) ctx.drawImage(tail, -len * 0.5 - tr, side * car.halfWidth * 1.6 - tr, tr * 2, tr * 2);
@@ -1403,18 +1466,18 @@ export class Renderer {
         ctx.globalAlpha = car.isPlayer ? 1 : 0.8;
         ctx.stroke();
         ctx.globalAlpha = 1;
-        const label = car.police ? "POLICE" : car.boss ? "???" : car.isPlayer || car.decoyOf?.isPlayer ? `P${car.place} YOU` : `P${car.place}`;
+        const label = car === race.truck ? this.truckLabel(race) : car.parked ? "PARKED" : car.police ? "POLICE" : car.boss ? "???" : car.isPlayer || car.decoyOf?.isPlayer ? `P${car.place} YOU` : `P${car.place}`;
         ctx.font = "italic 700 11px 'Segoe UI', system-ui, sans-serif";
         const tw = ctx.measureText(label).width + 10;
         const ly = sy - r - 11;
         ctx.fillStyle = "rgba(6,8,16,0.85)";
         roundRect(ctx, sx - tw / 2, ly - 8, tw, 16, 3);
         ctx.fill();
-        ctx.fillStyle = car.isPlayer ? "#ffffff" : car.boss ? "#ff3a2a" : car.police ? this.policeColor() : car.def.color;
+        ctx.fillStyle = car.isPlayer || (car === race.truck && race.truckDriver?.isPlayer) ? "#ffffff" : car.boss ? "#ff3a2a" : car.police ? this.policeColor() : car.def.color;
         ctx.fillText(label, sx, ly + 0.5);
-      } else if (!car.isPlayer && !car.decoyOf?.isPlayer) {
+      } else if (!car.isPlayer && !car.decoyOf?.isPlayer && !(car === race.truck && race.truckDriver?.isPlayer)) {
         const ly = sy - carPx * 0.62 - 10;
-        const label = car.police ? `POLICE  ${car.driverName.toUpperCase()}` : car.boss ? `P${car.place}  ???` : `P${car.place}  ${car.driverName.toUpperCase()}`;
+        const label = car === race.truck ? this.truckLabel(race) : car.parked ? `PARKED  ${car.driverName.toUpperCase()}` : car.police ? `POLICE  ${car.driverName.toUpperCase()}` : car.boss ? `P${car.place}  ???` : `P${car.place}  ${car.driverName.toUpperCase()}`;
         ctx.font = "italic 700 11px 'Segoe UI', system-ui, sans-serif";
         const tw = ctx.measureText(label).width + 12;
         ctx.fillStyle = "rgba(6,8,16,0.7)";
@@ -1432,7 +1495,7 @@ export class Renderer {
     }
 
     // Target marker for the player's selected weapon: yellow while acquiring, red once locked.
-    const pc = race.player.combat;
+    const pc = race.driven.combat;
     if (combat && pc.target && !pc.switching) {
       const t = pc.target;
       const p = this.carPos(t, alpha);
@@ -1493,6 +1556,7 @@ const PULSE_COLORS: Record<PulseKind, string> = {
   displace: "60,230,255",
   phase: "255,50,70",
   blast: "125,255,42",
+  ram: "255,58,58",
 };
 
 /** Largest drawn trailer swing (radians). */

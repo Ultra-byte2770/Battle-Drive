@@ -1,4 +1,5 @@
 import { CarDef, CARS, PLAYER_CARS, getCar } from "../data/cars.js";
+import type { WeaponDef } from "../data/weapons.js";
 import { isCompatible, MANUFACTURER_NAMES } from "../data/equipment.js";
 import {
   ALL_ITEMS, CAR_PRICES, CAR_UPGRADES, carUpgradePrice, equipmentAtLevel, getItem, isWeapon, ItemDef, itemUpgrade, itemUpgradePrice, itemValueAt, MAX_LEVEL, PRICES, UpgradeCategory, upgradedStats,
@@ -354,19 +355,25 @@ export class Garage {
   private fixedLoadoutHtml(carDef: CarDef): string {
     const pr = this.progress;
     const fx = carDef.fixedLoadout!;
-    const labels = ["Cab weapon 1", "Cab weapon 2", "Cab weapon 3", "Trailer system"];
-    const cards = [...fx.weapons, fx.equipment]
+    // Where each system sits: the trailer carries mounted weapons, mines and the equipment.
+    const where = (id: string, i: number): string => {
+      const it = getItem(id);
+      if (i >= fx.weapons.length) return "Trailer system · Space";
+      const w = it as WeaponDef;
+      return `${w.mount === "trailer" || w.kind === "mine" ? "Trailer" : "Cab"} weapon · key ${i + 1}`;
+    };
+    const cards = builtInItems(carDef)
       .map((id, i) => {
         const item = this.leveled(getItem(id));
         return (
-          `<div class="g-slot fixed"><span class="tag">${labels[i]}</span><span class="nm">${item.name}</span>` +
+          `<div class="g-slot fixed"><span class="tag">${where(id, i)}</span><span class="nm">${item.name}</span>` +
           `<span class="meta">${pips(pr.itemLevel(id))} <i class="excl">Built in</i></span><span class="sum">${itemSummary(item)}</span><span class="blurb">${item.blurb}</span></div>`
         );
       })
       .join("");
     return (
       `<p class="hint">The <b>${carDef.name}</b> is a supertruck: its systems are built into the cab and trailer and cannot be swapped. ` +
-      `Choose a cab weapon with <b>1 / 2 / 3</b> (or cycle with the switch key); the Grav-Tow uses the equipment key. Upgrade them on the Upgrades tab.</p>` +
+      `Choose a weapon with the number keys (or cycle with the switch key)${fx.equipment ? "; the trailer system uses the equipment key" : ""}. Upgrade them on the Upgrades tab.</p>` +
       `<div class="g-fixed">${cards}</div>`
     );
   }

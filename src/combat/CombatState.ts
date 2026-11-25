@@ -73,6 +73,10 @@ export class CombatState {
   active = 0;
   /** The slot selected before the current switch (a held Timed Charge in it is released). */
   previous = 0;
+  /** Decimator: the car hit last, how many hits in a row, and seconds until the streak lapses. */
+  stackTarget: Vehicle | null = null;
+  stacks = 0;
+  stackTimer = 0;
   /** Neutron Ray: seconds the trigger has been held towards a full charge (0 = not charging). */
   rayCharge = 0;
   /** Grav-Tow: the car this truck is towing, and (on the towed car) the truck holding it. */
@@ -88,6 +92,8 @@ export class CombatState {
   switchTimer = 0;
   /** Current offensive target of the selected weapon. */
   target: Vehicle | null = null;
+  /** AI only (Takeover): lock on to this car whenever the selected weapon can reach it. */
+  preferTarget: Vehicle | null = null;
   /** Seconds the current target has been continuously valid. */
   lock = 0;
   fireWasHeld = false;

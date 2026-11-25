@@ -121,7 +121,7 @@ console.log("\nFree Play team choices");
   check(teamAssignment({ opponents: 3, teamOf: [0, 0, 0] }).includes(1), "at least one opponent is always on the other team");
   check(teamAssignment({ opponents: 3, teamOf: [0, 1, 0] }).join() === "0,1,0", "uneven teams are allowed when the player chooses them");
   for (const mode of ["street", "timeTrial"]) check(!freePlayConfig({ ...base, mode, teamOf: [0, 1, 1, 0] }, GEN, stockUpgrades()).teams, `no teams in ${mode}`);
-  check(TEAM_MODES.join() === "race,battleRace,battle,elimination", "teams are for Race, Battle Race, Battle and Elimination");
+  check(TEAM_MODES.join() === "race,battleRace,battle,elimination,takeover", "teams are for Race, Battle Race, Battle, Elimination and Takeover (Free Play)");
   for (const mode of TEAM_MODES) {
     const race = new Race({ ...freePlayConfig({ ...base, mode, opponents: 5, teamOf: [0, 1, 0, 1, 1] }, GEN, stockUpgrades()), autopilot: true, ...(mode === "battle" ? { battle: { takedowns: 15, seconds: 120 } } : {}) });
     let n = 0;

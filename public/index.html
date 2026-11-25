@@ -50,6 +50,7 @@
       <div class="slot" id="hud-slot-0"><div class="tag">WEAPON 1</div><div class="body"></div></div>
       <div class="slot" id="hud-slot-1"><div class="tag">WEAPON 2</div><div class="body"></div></div>
       <div class="slot hidden" id="hud-slot-2"><div class="tag">WEAPON 3</div><div class="body"></div></div>
+      <div class="slot hidden" id="hud-slot-3"><div class="tag">WEAPON 4</div><div class="body"></div></div>
       <div class="slot equip" id="hud-equip"><div class="tag">EQUIPMENT</div><div class="body"></div></div>
     </div>
     <div id="hud-feed"></div>
@@ -76,7 +77,7 @@
       <div class="strap">NEXT-GEN AUTONOMOUS COMBAT SUPERCARS · RACE · DISRUPT · ELIMINATE</div>
       <nav id="main-buttons">
         <button data-go="campaign" class="mm"><b>Campaign</b><small id="main-campaign-note"></small></button>
-        <button data-go="special" class="mm"><b>Special Events</b><small id="main-special-note"></small></button>
+        <button data-go="special" class="mm"><b>Contracts</b><small id="main-special-note"></small></button>
         <button data-go="freePlay" class="mm"><b>Free Play</b><small>Any track, mode and field</small></button>
         <button data-go="garage" class="mm"><b>Garage</b><small><span id="main-credits">0</span> credits</small></button>
         <button data-go="tutorial" class="mm"><b>Tutorial</b><small id="main-tutorial-note"></small></button>
@@ -98,13 +99,13 @@
     <div id="campaign-body"></div>
   </div>
 
-  <!-- ===== Special Events ===== -->
+  <!-- ===== Contracts (internally: special events) ===== -->
   <div id="special" class="screen page hidden">
     <header><div class="hrow">
-      <div class="logo"><span class="mark"></span>BATTLE DRIVE <em>//</em> <span class="sub">SPECIAL EVENTS</span></div>
+      <div class="logo"><span class="mark"></span>BATTLE DRIVE <em>//</em> <span class="sub">CONTRACTS</span></div>
       <div class="wallet"><span class="cr"><b id="special-credits">0</b> credits</span><button class="ghost" data-back>MAIN MENU</button></div>
     </div></header>
-    <p class="hint">One-off challenges outside the divisions. They are always open, they are hard, and winning one unlocks something you cannot buy.</p>
+    <p class="hint">Contracts are one-off jobs outside the divisions. They are always open, they are hard, and completing one unlocks something you cannot buy.</p>
     <div id="special-body"></div>
   </div>
 
@@ -149,7 +150,7 @@
     <div id="prep-settings">
       <div class="laps wide"><span>TRACK</span><div id="track-options" class="seg"></div></div>
       <div class="laps"><span>MODE</span>
-        <div id="mode-options" class="seg"><button data-v="battleRace" class="on" title="First to finish the laps; weapons on">Battle Race</button><button data-v="race" title="No weapons, no health damage">Race</button><button data-v="battle" title="First to 10 takedowns, or the best score after 5 minutes">Battle</button><button data-v="elimination" title="Last car across the line each lap is out, and so is any car disabled 3 times. Last car running wins">Elimination</button><button data-v="street" title="One run through a new procedurally generated city. Police units join part-way and hunt the racers, and something else may be out there">Street Race</button><button data-v="timeTrial" title="Solo against the clock">Time Trial</button></div>
+        <div id="mode-options" class="seg"><button data-v="battleRace" class="on" title="First to finish the laps; weapons on">Battle Race</button><button data-v="race" title="No weapons, no health damage">Race</button><button data-v="battle" title="First to 10 takedowns, or the best score after 5 minutes">Battle</button><button data-v="elimination" title="Last car across the line each lap is out, and so is any car disabled 3 times. Last car running wins">Elimination</button><button data-v="takeover" title="Disable the neutral supertruck to take it over, then score by disabling cars with it. Lose it and whoever disabled you takes it. First to 4 points (6 for a team), or the best score after 6 minutes">Takeover</button><button data-v="street" title="One run through a new procedurally generated city. Police units join part-way and hunt the racers, and something else may be out there">Street Race</button><button data-v="timeTrial" title="Solo against the clock">Time Trial</button></div>
       </div>
       <div class="laps"><span>LAPS</span>
         <div id="lap-options" class="seg"><button data-v="1">1</button><button data-v="3">3</button><button data-v="5" class="on">5</button><button data-v="7">7</button><button data-v="10">10</button></div>

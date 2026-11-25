@@ -13,7 +13,7 @@ import { TEAMS } from "../race/Race.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-const MODE_LABEL: Record<string, string> = { battleRace: "Battle Race", race: "Race", battle: "Battle", timeTrial: "Time Trial", elimination: "Elimination", street: "Street Race" };
+const MODE_LABEL: Record<string, string> = { battleRace: "Battle Race", race: "Race", battle: "Battle", timeTrial: "Time Trial", elimination: "Elimination", street: "Street Race", takeover: "Takeover" };
 
 export function eventGoal(e: EventDef): string {
   if (e.teams) {
@@ -61,7 +61,7 @@ export class MainMenu {
     const total = DIVISIONS.reduce((a, div) => a + eventsIn(div.id).length, 0);
     $("main-campaign-note").textContent = `${cleared} / ${total} events cleared`;
     const sp = SPECIAL_EVENTS.filter((e) => d.campaign[e.id]?.cleared).length;
-    $("main-special-note").textContent = sp < SPECIAL_EVENTS.length ? "Win one to unlock a Relic" : `${sp} / ${SPECIAL_EVENTS.length} won`;
+    $("main-special-note").textContent = sp < SPECIAL_EVENTS.length ? "Complete one to unlock a Relic" : `${sp} / ${SPECIAL_EVENTS.length} complete`;
     $("main-tutorial-note").textContent = `${d.lessons.length} / ${LESSONS.length} lessons done`;
     $("main-stats").textContent = d.stats.races ? `${d.stats.races} races · ${d.stats.wins} wins · ${d.stats.takedowns} takedowns` : "Welcome. New to Battle Drive? Start with the tutorial.";
   }
@@ -129,10 +129,10 @@ export class SpecialScreen {
       const foe = getCar(getRival(e.rivals[0]).car);
       const prizes = [...(e.unlocks?.car ? [getCar(e.unlocks.car).name] : []), ...(e.unlocks?.items ?? []).map((id) => getItem(id).name)];
       const status = rec?.cleared
-        ? `<span class="ok">Won · unlocked</span>`
+        ? `<span class="ok">Complete · unlocked</span>`
         : rec
           ? `<span class="tried">${rec.attempts} attempt${rec.attempts > 1 ? "s" : ""}</span>`
-          : `<span class="new">+${e.firstClear} credits on the first win</span>`;
+          : `<span class="new">+${e.firstClear} credits on completion</span>`;
       return (
         `<button class="sp-ev${rec?.cleared ? " cleared" : ""}" data-event="${e.id}" style="--c:${foe.color}">` +
         `<span class="art" style="background-image:url('${assetUrl(foe.cardArt)}')"></span>` +

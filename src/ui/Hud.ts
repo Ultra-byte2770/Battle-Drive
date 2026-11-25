@@ -10,6 +10,13 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getEl
 
 /** One-line description of a weapon's numbers, by kind. */
 export function weaponSummary(source: WeaponDef): string {
+  const base = baseSummary(source);
+  if (source.stack) return base.replace(" dmg", ` dmg (+${source.stack.perHit} per hit in a row, up to +${source.stack.perHit * source.stack.max})`);
+  if (source.scramble) return `${base} · ${Math.round(source.scramble.chance * 100)}% scramble`;
+  return base;
+}
+
+function baseSummary(source: WeaponDef): string {
   // Upgraded items have fractional numbers: show at most one decimal.
   const r = (n: number): number => Math.round(n * 10) / 10;
   const def = { ...source, damage: r(source.damage) };
@@ -68,7 +75,7 @@ export class Hud {
   private energyFill = $("hud-energy-fill");
   private energyText = $("hud-energy");
   private status = $("hud-status");
-  private slotEls = [$("hud-slot-0"), $("hud-slot-1"), $("hud-slot-2")];
+  private slotEls = [$("hud-slot-0"), $("hud-slot-1"), $("hud-slot-2"), $("hud-slot-3")];
   private feedEl = $("hud-feed");
   private feedItems: { text: string; life: number }[] = [];
   private lastSlotHtml = ["", ""];
@@ -132,7 +139,7 @@ export class Hud {
   }
 
   private updateCombat(race: Race): void {
-    const c = race.player.combat;
+    const c = race.driven.combat;
     this.healthFill.style.width = ((c.health / c.maxHealth) * 100).toFixed(1) + "%";
     this.healthText.textContent = `${Math.ceil(c.health)} / ${c.maxHealth}`;
     this.energyFill.style.width = ((c.energy / c.maxEnergy) * 100).toFixed(1) + "%";
@@ -167,7 +174,7 @@ export class Hud {
       if (st.has("boostSpeed")) parts.push(`<span class="chip good">SPEED +${Math.round(st.strongest("boostSpeed") * 100)}%</span>`);
       if (st.has("boostAccel")) parts.push(`<span class="chip good">ACCEL +${Math.round(st.strongest("boostAccel") * 100)}%</span>`);
       if (st.has("boostHandling")) parts.push(`<span class="chip good">HANDLING +${Math.round(st.strongest("boostHandling") * 100)}%</span>`);
-      if (race.player.def.trait?.id === "thrusters") {
+      if (race.driven.def.trait?.id === "thrusters") {
         parts.push(c.thrusterCooldown > 0 ? `<span class="chip">THRUSTERS ${c.thrusterCooldown.toFixed(1)}s</span>` : c.energy < THRUSTER.energy ? '<span class="chip bad">THRUSTERS · LOW ENERGY</span>' : '<span class="chip good">THRUSTERS READY</span>');
       }
       if (c.health < c.maxHealth) parts.push(c.sinceHealthDamage >= 5 ? '<span class="good">REPAIRING +2/s</span>' : `<span>repair in ${(5 - c.sinceHealthDamage).toFixed(0)}s</span>`);
@@ -182,6 +189,8 @@ export class Hud {
     const jammed = c.status.has("jam");
     // The third slot only exists on the Freewheel's cab.
     this.slotEls[2].classList.toggle("hidden", c.slots.length < 3);
+    this.slotEls[3].classList.toggle("hidden", c.slots.length < 4);
+    // A truck with no equipment (X-52) has no equipment panel.
     c.slots.forEach((slot, i) => {
       const def = slot.def;
       const selected = c.active === i;
@@ -240,7 +249,7 @@ export class Hud {
     }
     if (cls + html !== this.lastEquipHtml) {
       this.lastEquipHtml = cls + html;
-      this.equipEl.className = cls;
+      this.equipEl.className = cls + (c.equip ? "" : " hidden"); // the X-52 has no equipment
       this.equipEl.querySelector(".body")!.innerHTML = html;
     }
   }
@@ -269,6 +278,18 @@ export class Hud {
         ? `${p.eliminated ? "OUT" : `${strikes} / ${race.strikes}`} · ${race.alive.filter((v) => v.team === 0).length} v ${race.alive.filter((v) => v.team === 1).length}`
         : `${strikes} / ${race.strikes} · ${alive} left`;
       this.goalValue.classList.toggle("warn", strikes >= race.strikes - 1);
+    } else if (race.mode === "takeover") {
+      // Takeover: points come only from cars disabled while driving the truck.
+      const goal = race.battleTarget.takedowns;
+      const sc = race.teamTakedowns();
+      this.lapLabel.textContent = race.teamMode ? "TEAM POINTS" : "POINTS";
+      this.lap.textContent = `${race.teamMode ? sc[p.team] : p.points} / ${goal}`;
+      this.goalRow.classList.remove("hidden");
+      this.goalLabel.textContent = "TRUCK · TIME";
+      const d = race.truckDriver;
+      const who = !d ? "NEUTRAL" : d.isPlayer ? "YOU" : race.teamMode && d.team === p.team ? `${d.driverName} (ALLY)` : d.driverName;
+      this.goalValue.textContent = `${who} · ${formatTime(Math.max(0, race.battleTarget.seconds - race.time)).replace(/\.\d+$/, "")}`;
+      this.goalValue.classList.toggle("warn", !!d && !d.isPlayer && !(race.teamMode && d.team === p.team));
     } else if (race.mode === "battle" && race.teamMode) {
       // Team Battle: the race is to the team goal.
       const sc = race.teamTakedowns();
@@ -297,10 +318,11 @@ export class Hud {
     this.last.textContent = formatTime(p.lastLapTime);
     this.best.textContent = formatTime(p.bestLapTime);
 
-    this.speed.textContent = String(Math.round(msToKmh(p.speed)));
-    this.throttle.textContent = Math.round(p.throttle * 100) + "%";
-    this.speedFill.style.width = Math.min(100, (p.speed / p.stats.topSpeed) * 100).toFixed(1) + "%";
-    this.throttleMark.style.left = (p.throttle * 100).toFixed(1) + "%";
+    const dv = race.driven; // the supertruck while the player has taken it over
+    this.speed.textContent = String(Math.round(msToKmh(dv.speed)));
+    this.throttle.textContent = Math.round(dv.throttle * 100) + "%";
+    this.speedFill.style.width = Math.min(100, (dv.speed / dv.stats.topSpeed) * 100).toFixed(1) + "%";
+    this.throttleMark.style.left = (dv.throttle * 100).toFixed(1) + "%";
 
     // Standings with live time gaps to the leader (refreshed a few times per second).
     this.standingsTimer -= frameDt;
@@ -325,7 +347,8 @@ export class Hud {
               `<span class="name">${v.boss ? "???" : v.def.name}<small>${v.isPlayer ? "YOU" : v.boss ? "" : v.driverName}</small></span><span class="gap">DANGER</span></div>`
             );
           }
-          if (i === 0) gap = v.finished ? (race.mode === "elimination" ? "WINNER" : "FIN") : "LEADER";
+          if (race.mode === "takeover") gap = `${v.points} PT${race.truckDriver === v ? " · TRUCK" : ""}`;
+          else if (i === 0) gap = v.finished ? (race.mode === "elimination" ? "WINNER" : "FIN") : "LEADER";
           else if (race.state !== "countdown") {
             const laps = v.finished ? 0 : race.lapsBehind(leader, v);
             const g = race.gapBetween(leader, v);

@@ -59,7 +59,13 @@ export interface WeaponDef {
   /** Projectile payload. Default "rocket" (explodes). */
   payload?: "rocket" | "snare" | "gravity";
   /** Radial variant. Default "shock" (plain damage). */
-  radial?: "shock" | "emp" | "vector" | "displace" | "blast";
+  radial?: "shock" | "emp" | "vector" | "displace" | "blast" | "ram";
+  /** Smasher / Boomer: chance that a car caught in the blast is scrambled (controls reversed) for some seconds. */
+  scramble?: { chance: number; seconds: number };
+  /** Fired from the trailer roof rather than the nose (X-52 trailer weapons). */
+  mount?: "trailer";
+  /** Decimator: each hit in a row on the same car adds `perHit` damage, up to `max` stacks; a gap of `window` s resets it. */
+  stack?: { perHit: number; max: number; window: number };
   /** Radial "blast": only cars inside this half-angle in front of the user are hit (radians). */
   arc?: number;
   /** Ray: seconds the trigger must be held to charge the shot. */
@@ -175,6 +181,15 @@ export const WEAPONS: WeaponDef[] = [
     blurb: "Ignores decoys. Victim goes intangible with reversed controls.",
   },
 
+  // ============================ Vantage Industries: the Nuke's signature weapon (bought separately)
+  {
+    id: "decimator", name: "Decimator", category: "short", kind: "hitscan", manufacturer: "vantage",
+    damage: 9, rays: 1, range: 16, energy: 7, interval: 0.75, cone: 14 * DEG, lockTime: 0.15, spread: 1 * DEG,
+    stack: { perHit: 4, max: 5, window: 2.5 },
+    tracer: { color: "#b6ff3a", width: 0.22, life: 0.12 },
+    blurb: "Fuel-rod slugs at short range. Each hit in a row on the same car does 4 more damage (up to +20).",
+  },
+
   // ============================ Redline Dynamics: speed, acceleration, kinetic attacks
   {
     id: "razor-darts", name: "Razor Darts", category: "medium", kind: "hitscan", manufacturer: "redline",
@@ -247,7 +262,36 @@ export const WEAPONS: WeaponDef[] = [
   },
 ];
 
-// ============================ Supertruck systems (Freewheel): fixed fit, never sold separately
+// ============================ Supertruck systems: fixed fit, never sold separately
+WEAPONS.push(
+  // X-52 (Relic supertruck): one weapon on the cab, three on the trailer.
+  {
+    id: "pulse-ram", name: "Pulse Ram", category: "short", kind: "radial", radial: "ram", manufacturer: "supertruck",
+    damage: 14, rays: 0, range: 11, energy: 26, interval: 6, cone: 0, lockTime: 0, spread: 0, arc: 24 * DEG,
+    tracer: { color: "#ff3a3a", width: 0, life: 0 },
+    blurb: "Short-range ram pulse from the cab: throws every car it hits sideways into the wall for triple impact damage.",
+  },
+  {
+    id: "shredder", name: "Shredder", category: "medium", kind: "hitscan", manufacturer: "supertruck", mount: "trailer",
+    damage: 4, rays: 7, range: 28, energy: 14, interval: 1.8, cone: 18 * DEG, lockTime: 0.15, spread: 1.5 * DEG, fan: 5 * DEG,
+    tracer: { color: "#ff5a3a", width: 0.14, life: 0.1 },
+    blurb: "Medium-range shotgun on the trailer: seven heavy pellets.",
+  },
+  {
+    id: "smasher", name: "Smasher", category: "explosive", kind: "projectile", manufacturer: "supertruck", mount: "trailer",
+    damage: 38, rays: 0, range: 50, energy: 24, interval: 5.5, cone: 16 * DEG, lockTime: 0.3, spread: 0.6 * DEG,
+    projectileSpeed: 60, blastRadius: 6, knockback: 7, scramble: { chance: 0.5, seconds: 3 },
+    tracer: { color: "#ff3a3a", width: 0, life: 0 },
+    blurb: "Trailer rocket. 50% chance to scramble whatever it hits: controls reversed for 3 s.",
+  },
+  {
+    id: "boomer", name: "Boomer", category: "deployable", kind: "mine", manufacturer: "supertruck",
+    damage: 42, rays: 0, range: 3.2, energy: 22, interval: 9, cone: 0, lockTime: 0, spread: 0,
+    triggerRadius: 3.2, blastRadius: 7, knockback: 8, armTime: 0.6, lifetime: 40, scramble: { chance: 0.5, seconds: 3 },
+    tracer: { color: "#ff3a3a", width: 0, life: 0 },
+    blurb: "A huge mine dropped from the trailer. 50% chance to scramble: controls reversed for 3 s.",
+  },
+);
 WEAPONS.push(
   {
     id: "neutron-blast", name: "Neutron Blast", category: "short", kind: "radial", radial: "blast", manufacturer: "supertruck",

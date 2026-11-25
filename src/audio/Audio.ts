@@ -257,7 +257,7 @@ export class Audio {
     for (const p of cev.pulses) {
       const { g, pan } = this.place(me, p.x, p.y);
       if (!this.allow("pulse", 3)) continue;
-      if (p.kind === "blast") {
+      if (p.kind === "blast" || p.kind === "ram") {
         // Neutron Blast: a hard, bright boom.
         this.burst(0.5, { freq: 2200, q: 0.8, gain: 0.45 * g, pan, sweepTo: 200 });
         this.tone(120, 0.45, { type: "square", to: 40, gain: 0.2 * g, pan });

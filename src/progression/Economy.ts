@@ -33,7 +33,7 @@ export const PRICES: Record<string, number> = {
   // Bastion
   "emp-pulse": 850, "sensor-mine": 600, "barrier-grid": 900,
   // Vantage
-  flamethrower: 850, "snare-lance": 650, "spike-strip": 550, "oil-slick": 500, "grappling-hook": 900,
+  flamethrower: 850, decimator: 1100, "snare-lance": 650, "spike-strip": 550, "oil-slick": 500, "grappling-hook": 900,
   // Parallax
   "gravity-well": 950, "displacement-pulse": 700, "holo-decoy": 800, "phase-shield": 950,
 };
@@ -44,6 +44,7 @@ export const PRICES: Record<string, number> = {
  */
 export const CAR_PRICES: Record<string, number> = {
   freewheel: 3600,
+  nuke: 3000,
   valiant: 2400,
   nightglass: 2600,
   venomstrike: 2800,

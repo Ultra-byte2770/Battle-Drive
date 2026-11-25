@@ -17,6 +17,8 @@ export type RaceState = "countdown" | "racing" | "finished";
 /**
  * battleRace  first to complete the laps wins; weapons and damage on (default)
  * race        the same without weapons or health damage
+ * takeover    (Free Play) disable the neutral supertruck to take it over; points for cars disabled
+ *             while driving it; the first to the point goal, or the most points when time runs out
  * battle      no lap target: first to the takedown target, or most takedowns when time runs out
  * timeTrial   solo against the clock, no weapons
  * street      one run through a procedurally generated city; police units join part-way and hunt the
@@ -24,7 +26,7 @@ export type RaceState = "countdown" | "racing" | "finished";
  * elimination weapons on; the last car across the line at the end of each lap is out, and so is
  *             any car disabled too many times. The last car running wins.
  */
-export type GameMode = "battleRace" | "race" | "battle" | "timeTrial" | "elimination" | "street";
+export type GameMode = "battleRace" | "race" | "battle" | "timeTrial" | "elimination" | "street" | "takeover";
 
 /**
  * How ??? was beaten. "takedown": knocked out (the player is credited for the last hit or at least
@@ -71,6 +73,10 @@ export interface RaceConfig {
   strikes?: number;
   /** Battle mode targets. Default: first to 10 takedowns, or the best score after 300 s. */
   battle?: { takedowns: number; seconds: number };
+  /** Takeover targets: points to win and the time limit. Default 6 points / 300 s (Free Play sets 4 / 6 and 360 s). */
+  takeover?: { points: number; seconds: number };
+  /** Takeover: which supertruck is on the road (never one a racer starts in). Default the Freewheel. */
+  takeoverTruck?: string;
   /** Explicit AI entrants (campaign, tutorials). Overrides opponentCarIds / rivalNames / rivalLoadouts. */
   rivals?: RivalSpec[];
   /** Personality for AI cars that do not name their own. Default "tactical". */
@@ -131,6 +137,8 @@ export interface RaceEvents {
   retired: Vehicle[];
   /** Street Race: the boss was beaten this step. */
   bossDefeated: BossResult | null;
+  /** Takeover: the supertruck changed hands (`by` null: it went back to neutral). */
+  takeovers: { by: Vehicle | null; from: Vehicle | null }[];
   go: boolean;
 }
 
@@ -195,12 +203,21 @@ export class Race {
   private bossDamage = new Map<Vehicle, number>();
   /** Street Race: police units taken out, per attacker. */
   readonly policeTakedowns = new Map<Vehicle, number>();
+  /** Takeover: the supertruck, and the racer driving it (null while it is neutral). */
+  truck: Vehicle | null = null;
+  truckDriver: Vehicle | null = null;
+  private truckAI: RacingAI | null = null;
+  private truckGunner: CombatAI | null = null;
+  /** Takeover: the player's empty car is steered along the roadside by this while they drive the truck. */
+  private parkAI: RacingAI | null = null;
+  /** Takeover: which side of the road each parked car keeps to. */
+  private parkSide = new Map<Vehicle, number>();
   /** Set once the player's reward for this race has been paid, so it can never be paid twice. */
   rewarded = false;
   /** Per car: race time at which it passed each timing mark (index = mark number). */
   private marks = new Map<Vehicle, number[]>();
   /** Events produced by the most recent step; consumed by effects / audio / HUD. */
-  events: RaceEvents = { carHits: [], wallHits: [], lapsCompleted: [], finishers: [], overtakes: [], eliminations: [], spawns: [], retired: [], bossDefeated: null, go: false };
+  events: RaceEvents = { carHits: [], wallHits: [], lapsCompleted: [], finishers: [], overtakes: [], eliminations: [], spawns: [], retired: [], bossDefeated: null, takeovers: [], go: false };
 
   constructor(config: RaceConfig) {
     this.config = config;
@@ -260,7 +277,7 @@ export class Race {
     this.player = new Vehicle(specs.length, playerDef, "You", true, config.playerLoadout ?? DEFAULT_LOADOUT, config.playerUpgrades);
     this.vehicles.push(this.player);
     // Teams: only in the four modes that have them.
-    this.teamMode = !!config.teams && (this.mode === "race" || this.mode === "battleRace" || this.mode === "battle" || this.mode === "elimination");
+    this.teamMode = !!config.teams && (this.mode === "race" || this.mode === "battleRace" || this.mode === "battle" || this.mode === "elimination" || this.mode === "takeover");
     if (this.teamMode) {
       specs.forEach((spec, i) => (this.vehicles[i].team = spec.team === 0 || spec.team === 1 ? spec.team : i % 2 === 0 ? 1 : 0));
       this.player.team = 0;
@@ -271,11 +288,11 @@ export class Race {
       this.gunners.set(this.player, new CombatAI(this.player, diff, DRIVER_STYLES[3], driver));
     }
     if (this.mode === "street" && config.street?.boss) this.addBoss();
-    if (this.mode === "battle") {
+    if (this.mode === "battle" || this.mode === "takeover") {
       // Takedowns win a battle, not laps: unscripted drivers hunt instead of racing away.
       for (const [car, gunner] of this.gunners) if (!this.scripted.has(car)) gunner.hunting = true;
     }
-    this.combat = new CombatSystem(this.track, this.vehicles, this.mode === "battleRace" || this.mode === "battle" || this.mode === "elimination" || this.mode === "street");
+    this.combat = new CombatSystem(this.track, this.vehicles, this.mode === "battleRace" || this.mode === "battle" || this.mode === "elimination" || this.mode === "street" || this.mode === "takeover");
     if (this.mode === "street") {
       // One run through the city; the police are dispatched as the race unfolds.
       this.config.laps = 1;
@@ -284,7 +301,9 @@ export class Race {
     this.strikes = Math.max(1, config.strikes ?? 3);
     // One car leaves per lap, so the lap count shown is the most an Elimination race can last.
     if (this.mode === "elimination") this.config.laps = Math.max(1, this.vehicles.length - 1);
-    this.battleTarget = config.battle ?? { takedowns: 10, seconds: 300 };
+    this.battleTarget = this.mode === "takeover"
+      ? { takedowns: config.takeover?.points ?? 6, seconds: config.takeover?.seconds ?? 300 }
+      : config.battle ?? { takedowns: 10, seconds: 300 };
 
     this.vehicles.forEach((car, slot) => {
       const back = GRID_FIRST_ROW + slot * GRID_ROW_SPACING;
@@ -292,7 +311,181 @@ export class Race {
       car.place_on(this.track, this.track.length - back, slot % 2 === 0 ? -GRID_LANE : GRID_LANE);
       this.marks.set(car, []);
     });
+    if (this.mode === "takeover") this.addTruck(config.takeoverTruck ?? "freewheel", diff);
     this.updateStandings(false);
+  }
+
+  // ---------------------------------------------------------------- Takeover
+
+  /** The neutral supertruck starts a little way up the road from the grid, driving on its own. */
+  private addTruck(carId: string, mind: DifficultyDef): void {
+    const def = getCar(carId);
+    const fx = def.fixedLoadout!;
+    const lvl = this.config.rivalItemLevel ?? 1;
+    const levels: Record<string, number> = {};
+    for (const id of [...fx.weapons, ...(fx.equipment ? [fx.equipment] : [])]) levels[id] = lvl;
+    const truck = new Vehicle(this.vehicles.length, def, "Supertruck", false, { weapons: fx.weapons, equipment: fx.equipment ?? null, levels } as Loadout);
+    truck.place_on(this.track, 40, 0);
+    truck.totalDist = 40;
+    const style = { ...DRIVER_STYLES[1], aggression: 0.6 };
+    this.truckAI = new RacingAI(truck, style, mind);
+    this.truckGunner = new CombatAI(truck, mind, style, this.truckAI);
+    this.drivers.set(truck, this.truckAI);
+    this.marks.set(truck, []);
+    this.vehicles.push(truck);
+    this.truck = truck;
+  }
+
+  /** The vehicle the player is driving right now: their own car, or the supertruck in Takeover. */
+  get driven(): Vehicle {
+    return this.truck && this.truckDriver === this.player ? this.truck : this.player;
+  }
+
+  /** Takeover: points per team (each racer's truck takedowns). */
+  private teamPoints(): number[] {
+    const out = [0, 0];
+    for (const v of this.racers) if (v.team === 0 || v.team === 1) out[v.team] += v.points;
+    return out;
+  }
+
+  /** The player drives the truck themselves (not on autopilot). */
+  private playerDrivesTruck(): boolean {
+    return this.truckDriver === this.player && !this.config.autopilot;
+  }
+
+  /**
+   * The truck was disabled: its driver goes back to their own car and whoever disabled it takes
+   * it over, repaired. Disabled by nobody (a wall on its own), it goes back to neutral.
+   */
+  private seizeTruck(by: Vehicle | null): void {
+    const truck = this.truck!;
+    const from = this.truckDriver;
+    if (from) this.unpark(from);
+    const c = truck.combat;
+    c.disabledTimer = 0;
+    c.health = c.maxHealth;
+    c.energy = c.maxEnergy;
+    c.protectTimer = 2;
+    c.ghost = true;
+    c.target = null;
+    c.lock = 0;
+    const ctl = truck.control;
+    ctl.fire = ctl.swap = ctl.cycleTarget = ctl.equipment = false;
+    ctl.select = -1;
+    const valid = by && by !== truck && !by.parked && !by.police && this.racers.includes(by);
+    this.truckDriver = valid ? by : null;
+    truck.team = valid ? by!.team : -1;
+    truck.driverName = valid ? by!.driverName : "Supertruck";
+    if (valid) this.park(by!);
+    // Who steers it: the player's own hands, or the AI (hunting for its driver, idling when neutral).
+    if (this.playerDrivesTruck()) {
+      this.drivers.delete(truck);
+      this.gunners.delete(truck);
+    } else {
+      this.drivers.set(truck, this.truckAI!);
+      this.truckAI!.speedLimit = null;
+      if (valid) {
+        this.gunners.set(truck, this.truckGunner!);
+        this.truckGunner!.hunting = true;
+      } else this.gunners.delete(truck);
+    }
+    this.events.takeovers.push({ by: valid ? by : null, from });
+  }
+
+  private park(car: Vehicle): void {
+    car.parked = true;
+    const ctl = car.control;
+    ctl.fire = ctl.swap = ctl.cycleTarget = ctl.equipment = false;
+    ctl.select = -1;
+    car.combat.target = null;
+    car.combat.lock = 0;
+    this.parkSide.set(car, car.d >= 0 ? 1 : -1);
+    if (car.isPlayer && !this.drivers.has(car)) {
+      this.parkAI = new RacingAI(car, DRIVER_STYLES[2], DIFFICULTIES.standard);
+      this.drivers.set(car, this.parkAI);
+    }
+  }
+
+  private unpark(car: Vehicle): void {
+    car.parked = false;
+    car.combat.ghost = true; // solid again once it is clear of everyone
+    car.combat.protectTimer = Math.max(car.combat.protectTimer, 1.5);
+    const ai = this.drivers.get(car);
+    if (ai) {
+      ai.speedLimit = null;
+      ai.tacticalLane = null;
+    }
+    if (car.isPlayer && this.parkAI && ai === this.parkAI) {
+      this.drivers.delete(car);
+      this.parkAI = null;
+    }
+  }
+
+  /**
+   * Before the drivers run: parked cars idle along the roadside, and every AI car's job depends on
+   * who has the truck. Neutral, or driven by a rival: go after the truck (hunt it and lock on to it
+   * first). Driven by a teammate: escort it, going after the opponent that threatens it most.
+   */
+  private takeoverDrive(): void {
+    const truck = this.truck!;
+    const driver = this.truckDriver;
+    if (!driver) this.truckAI!.speedLimit = truck.stats.topSpeed * 0.62; // neutral: a steady cruise
+    const threat = driver && this.teamMode ? this.truckThreat(driver.team) : null;
+    for (const car of this.racers) {
+      const g = this.gunners.get(car);
+      if (car.parked) {
+        const ai = this.drivers.get(car);
+        if (ai) {
+          ai.speedLimit = car.stats.topSpeed * 0.3;
+          ai.tacticalLane = (this.parkSide.get(car) ?? 1) * car.lateralLimit(this.track) * 0.85;
+        }
+        car.combat.preferTarget = null;
+        if (g) {
+          g.forceQuarry = null;
+          g.escort = null;
+        }
+        continue;
+      }
+      if (!g) continue; // the player's own car
+      const ours = !!driver && car.isTeammate(driver);
+      // Escorts stay with their team's truck and go after whoever threatens it.
+      g.forceQuarry = ours ? threat : truck;
+      g.escort = ours ? truck : null;
+      car.combat.preferTarget = ours ? threat : truck;
+    }
+    // An AI driving the truck shoots first at whoever is on its tail threatening it.
+    truck.combat.preferTarget = driver && this.gunners.has(truck) ? this.truckThreat(truck.team, driver) : null;
+  }
+
+  /**
+   * The opponent that most threatens the truck of team `team` (or, solo, of `driver`): the nearest
+   * one still in the fight, and especially one that has the truck locked up.
+   */
+  private truckThreat(team: number, driver?: Vehicle): Vehicle | null {
+    const truck = this.truck!;
+    let best: Vehicle | null = null, bestScore = Infinity;
+    for (const o of this.racers) {
+      if (o.parked || o.eliminated || o.combat.disabled || o === driver) continue;
+      if (team >= 0 && o.team === team) continue;
+      const dist = Math.hypot(o.x - truck.x, o.y - truck.y);
+      if (dist > 120) continue;
+      const score = dist - (o.combat.target === truck ? 40 : 0);
+      if (score < bestScore) {
+        bestScore = score;
+        best = o;
+      }
+    }
+    return best;
+  }
+
+  /** After combat: score the truck's takedowns, and hand the truck over when it is disabled. */
+  private takeoverResolve(): void {
+    const truck = this.truck!;
+    for (const t of this.combat.events.takedowns) {
+      if (t.attacker === truck && t.victim !== truck && this.truckDriver) this.truckDriver.points++;
+    }
+    const lost = this.combat.events.takedowns.find((t) => t.victim === truck);
+    if (lost) this.seizeTruck(lost.attacker && lost.attacker.isDecoy ? lost.attacker.decoyOf : lost.attacker);
   }
 
   get gridSlots(): { back: number; d: number }[] {
@@ -332,6 +525,7 @@ export class Race {
     ev.spawns.length = 0;
     ev.retired.length = 0;
     ev.bossDefeated = null;
+    ev.takeovers.length = 0;
     if (this.pendingSpawns.length) {
       ev.spawns.push(...this.pendingSpawns);
       this.pendingSpawns.length = 0;
@@ -355,6 +549,7 @@ export class Race {
     // Drivers. Eliminated (or retired) cars are gone: no driving, no shooting, no physics.
     const active = this.vehicles.some((v) => v.eliminated) ? this.vehicles.filter((v) => !v.eliminated) : this.vehicles;
     if (this.dispatch && canDrive) this.dispatch.update(this.track, this.vehicles, this.drivers, dt);
+    if (this.truck && canDrive) this.takeoverDrive();
     for (const car of active) {
       const ai = this.drivers.get(car);
       if (ai) {
@@ -368,9 +563,11 @@ export class Race {
         }
       } else if (car.isPlayer && playerControl) {
         Object.assign(car.control, playerControl);
+      } else if (car === this.truck && playerControl && this.playerDrivesTruck()) {
+        Object.assign(car.control, playerControl);
       }
       const gunner = this.gunners.get(car);
-      if (gunner && canDrive && this.combat.enabled) gunner.update(this.track, active, dt);
+      if (gunner && canDrive && this.combat.enabled && !car.parked) gunner.update(this.track, active, dt);
       if (car.finished && ai) {
         // Cool-down: ease off after the flag.
         if (car.throttle > 0.5) car.control.throttle = -1;
@@ -386,6 +583,7 @@ export class Race {
       // Combat: collision damage, then resources, targeting and firing. Nothing can attack before GO.
       this.combat.collisionDamage(ev.carHits, ev.wallHits);
       this.combat.step(dt);
+      if (this.truck) this.takeoverResolve();
       if (this.mode === "street") this.streetDirector();
       if (this.mode === "elimination") {
         // Strikes: disabled too many times and you are out on the spot.
@@ -412,7 +610,7 @@ export class Race {
   }
 
   private trackProgress(car: Vehicle, prevDist: number): void {
-    if (car.finished || car.police) return;
+    if (car.finished || car.police || car === this.truck) return;
     const L = this.track.length;
     const cps = this.track.checkpoints;
     // A car can cross at most a couple of checkpoints per step; loop in case of big pushes.
@@ -436,7 +634,7 @@ export class Race {
         }
         car.lapStartTime = this.time;
         car.lap++;
-        if (this.mode !== "battle" && this.mode !== "elimination" && car.lap > this.config.laps) {
+        if (this.mode !== "battle" && this.mode !== "takeover" && this.mode !== "elimination" && car.lap > this.config.laps) {
           car.lap = this.config.laps;
           car.finished = true;
           car.finishTime = this.time;
@@ -538,23 +736,25 @@ export class Race {
 
   /** Battle score order: takedowns, then fewest times disabled, then damage dealt. */
   private battleOrder(a: Vehicle, b: Vehicle): number {
+    if (this.mode === "takeover" && a.points !== b.points) return b.points - a.points;
     return b.combat.takedowns - a.combat.takedowns || a.combat.timesDisabled - b.combat.timesDisabled || b.combat.damageDealt - a.combat.damageDealt;
   }
 
   /** Battle mode ends on the takedown target or the clock; everyone is classified by score. */
   private checkBattleEnd(): void {
-    if (this.mode !== "battle" || this.state !== "racing") return;
+    if ((this.mode !== "battle" && this.mode !== "takeover") || this.state !== "racing") return;
     const t = this.battleTarget;
+    const score = (v: Vehicle): number => (this.mode === "takeover" ? v.points : v.combat.takedowns);
     if (this.teamMode) {
       // Teams: the first team to the (higher) team goal wins; otherwise the better total at the bell.
-      const scores = this.teamTakedowns();
+      const scores = this.mode === "takeover" ? this.teamPoints() : this.teamTakedowns();
       const reached = scores.findIndex((n) => n >= t.takedowns);
       if (reached < 0 && this.time < t.seconds) return;
-      const best = [...this.vehicles].sort((a, b) => this.battleOrder(a, b))[0];
+      const best = [...this.racers].sort((a, b) => this.battleOrder(a, b))[0];
       const winner = reached >= 0 ? reached : scores[0] !== scores[1] ? (scores[0] > scores[1] ? 0 : 1) : best.team;
       this.teamResult = { winner, how: reached >= 0 ? "points" : "time", scores };
-    } else if (this.time < t.seconds && !this.vehicles.some((v) => v.combat.takedowns >= t.takedowns)) return;
-    const order = [...this.vehicles].sort((a, b) => this.battleOrder(a, b));
+    } else if (this.time < t.seconds && !this.racers.some((v) => score(v) >= t.takedowns)) return;
+    const order = [...this.racers].sort((a, b) => this.battleOrder(a, b));
     order.forEach((car, i) => {
       car.finished = true;
       car.finishTime = this.time + i * 1e-6; // keeps the classification order stable
@@ -567,6 +767,7 @@ export class Race {
 
   /** Each team's combined takedowns. */
   teamTakedowns(): number[] {
+    if (this.mode === "takeover") return this.teamPoints();
     const out = [0, 0];
     for (const v of this.vehicles) if (v.team === 0 || v.team === 1) out[v.team] += v.combat.takedowns;
     return out;
@@ -592,6 +793,7 @@ export class Race {
 
   /** The car the camera follows: the player, or a teammate still running once the player is out. */
   get focus(): Vehicle {
+    if (this.truck) return this.driven;
     if (!this.teamMode || !this.player.eliminated || this.state === "finished") return this.player;
     return this.standings.find((v) => v.team === this.player.team && !v.eliminated) ?? this.player;
   }
@@ -613,8 +815,8 @@ export class Race {
 
   private updateStandings(report: boolean): void {
     const prev = this.standings;
-    if (this.mode === "battle" && this.state !== "finished") {
-      this.standings = [...this.vehicles].sort((a, b) => this.battleOrder(a, b));
+    if ((this.mode === "battle" || this.mode === "takeover") && this.state !== "finished") {
+      this.standings = [...this.racers].sort((a, b) => this.battleOrder(a, b));
       this.standings.forEach((car, i) => (car.place = i + 1));
       this.checkBattleEnd();
       return;
@@ -657,7 +859,7 @@ export class Race {
 
   /** Everyone racing for a place (police units are not). */
   get racers(): Vehicle[] {
-    return this.vehicles.filter((v) => !v.police);
+    return this.vehicles.filter((v) => !v.police && v !== this.truck);
   }
 
   // ---------------------------------------------------------------- Street Race
@@ -757,7 +959,7 @@ export class Race {
     const p = PERSONALITIES.aggressive;
     const mind = { ...diff, cornerCommit: diff.cornerCommit + p.commitBias, energyReserve: diff.energyReserve * p.energyReserveMul, defends: true, fireDuty: 1 };
     const style = { ...DRIVER_STYLES[0], aggression: 1 };
-    const loadout: Loadout = { weapons: ["flamethrower", "shock-pulse"], equipment: "signal-jammer", levels: { flamethrower: 3, "shock-pulse": 3, "signal-jammer": 3 } };
+    const loadout: Loadout = { weapons: ["scattergun", "shock-pulse"], equipment: "signal-jammer", levels: { scattergun: 3, "shock-pulse": 3, "signal-jammer": 3 } };
     const car = new Vehicle(this.vehicles.length, getCar("extreme-wheelie"), "???", false, loadout, { topSpeed: 2, acceleration: 2, braking: 2, handling: 2, stability: 2, armor: 1 });
     car.boss = true;
     // Twice the usual health.

@@ -32,7 +32,11 @@ export interface FreePlayChoice {
 }
 
 /** Modes that can be run as two teams. */
-export const TEAM_MODES: GameMode[] = ["race", "battleRace", "battle", "elimination"];
+export const TEAM_MODES: GameMode[] = ["race", "battleRace", "battle", "elimination", "takeover"];
+/** Takeover goals: points (cars disabled from the supertruck) to win, solo and as a team. */
+export const TAKEOVER = { points: 4, teamPoints: 6, seconds: 360 };
+/** Takeover: nobody starts in a supertruck (the one on the road is the prize). */
+const startsIn = (c: Pick<FreePlayChoice, "mode">, carId: string): boolean => c.mode !== "takeover" || !getCar(carId).supertruck;
 /** Team Battle: the first team to this many takedowns wins (a solo Battle is first to 10). */
 export const TEAM_BATTLE = { takedowns: 15, seconds: 300 };
 
@@ -53,11 +57,11 @@ export function freePlayRivals(c: FreePlayChoice): RivalSpec[] {
   if (c.field === "pick") return pickedRivals(c, pers);
   if (c.field === "rivals") {
     // The named rivals bring their own car, loadout and personality.
-    return RIVALS.slice(0, n).map((r) => ({ carId: r.car, name: r.name, loadout: r.loadout, personality: r.personality }));
+    return RIVALS.filter((r) => startsIn(c, r.car)).slice(0, n).map((r) => ({ carId: r.car, name: r.name, loadout: r.loadout, personality: r.personality }));
   }
   // Alternate original and newer models so both turn up even in small fields.
   const firsts = CARS.filter((x) => x.id !== c.carId && STARTER_CAR_IDS.includes(x.id)).map((x) => x.id);
-  const seconds = CARS.filter((x) => x.id !== c.carId && !STARTER_CAR_IDS.includes(x.id) && !x.special).map((x) => x.id);
+  const seconds = CARS.filter((x) => x.id !== c.carId && !STARTER_CAR_IDS.includes(x.id) && !x.special && startsIn(c, x.id)).map((x) => x.id);
   const others: string[] = [];
   for (let i = 0; i < Math.max(firsts.length, seconds.length); i++) others.push(...(firsts[i] ? [firsts[i]] : []), ...(seconds[i] ? [seconds[i]] : []));
   const pool = c.field === "mirror" ? [c.carId] : [...others, c.carId];
@@ -104,7 +108,7 @@ function pickedRivals(c: FreePlayChoice, pers: (i: number) => Personality): Riva
   for (let i = 0; i < c.opponents; i++) {
     const entry = lineup[i] ?? "random";
     const carId = lineupCar(entry);
-    if (!carId || (taken.has(carId) && carId !== c.carId) || (entry.startsWith("rival:") && usedNames.has(entry))) {
+    if (!carId || !startsIn(c, carId) || (taken.has(carId) && carId !== c.carId) || (entry.startsWith("rival:") && usedNames.has(entry))) {
       out.push(null);
       continue;
     }
@@ -118,7 +122,7 @@ function pickedRivals(c: FreePlayChoice, pers: (i: number) => Personality): Riva
     }
   }
   // Random slots: ordinary cars nobody is driving yet, originals and newer models alternating.
-  const free = CARS.filter((x) => !x.special && x.id !== c.carId && !taken.has(x.id)).map((x) => x.id);
+  const free = CARS.filter((x) => !x.special && x.id !== c.carId && !taken.has(x.id) && startsIn(c, x.id)).map((x) => x.id);
   const firsts = free.filter((id) => STARTER_CAR_IDS.includes(id)), seconds = free.filter((id) => !STARTER_CAR_IDS.includes(id));
   const pool: string[] = [];
   for (let i = 0; i < Math.max(firsts.length, seconds.length); i++) pool.push(...(firsts[i] ? [firsts[i]] : []), ...(seconds[i] ? [seconds[i]] : []));
@@ -150,6 +154,7 @@ export function freePlayConfig(c: FreePlayChoice, playerLoadout: Loadout, upgrad
     rivals,
     teams,
     ...(teams && c.mode === "battle" ? { battle: TEAM_BATTLE } : {}),
+    ...(c.mode === "takeover" ? { takeover: { points: teams ? TAKEOVER.teamPoints : TAKEOVER.points, seconds: TAKEOVER.seconds } } : {}),
     // "Matched" rivals get the same vehicle upgrade levels and the average item level of the player's loadout.
     rivalUpgrades: c.rivalTech === "matched" ? upgrades : undefined,
     rivalItemLevel: c.rivalTech === "matched" ? Math.round(avgLevel) : 1,

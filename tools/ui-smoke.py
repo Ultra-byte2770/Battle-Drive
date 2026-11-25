@@ -46,7 +46,7 @@ with sync_playwright() as p:
         step(f"lesson {les} start", lambda les=les: pg.click(f'[data-lesson="{les}"]'), "race")
         pg.evaluate("battleDrive.go('tutorial')")
     pg.evaluate("battleDrive.go('main')"); pg.click('[data-go="freePlay"]')
-    for mode in ["battleRace","race","battle","elimination","street","timeTrial"]:
+    for mode in ["battleRace","race","battle","elimination","takeover","street","timeTrial"]:
         for field in (["mixed"] if mode == "timeTrial" else ["mixed","mirror","rivals","pick"]):
             def go(mode=mode, field=field):
                 pg.click(f'#mode-options [data-v="{mode}"]')
@@ -56,7 +56,7 @@ with sync_playwright() as p:
                     pg.select_option('#lineup-options select[data-slot="1"]', "car:boson") if pg.evaluate("!!document.querySelector('#lineup-options option[value=\"car:boson\"]')") else None
                     pg.select_option('#lineup-options select[data-slot="2"]', "car:whiteout")
                 # Teams on for the "rivals" and "pick" fields of the four team modes (with one slot moved to your side).
-                team = mode in ("battleRace", "race", "battle", "elimination") and field in ("rivals", "pick")
+                team = mode in ("battleRace", "race", "battle", "elimination", "takeover") and field in ("rivals", "pick")
                 pg.evaluate("v => document.querySelector(`#teams-options [data-v='${v}']`).click()", "on" if team else "off")
                 if team: pg.click('#teamof-options [data-slot="1"]')
                 pg.click("#btn-start")

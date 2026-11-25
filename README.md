@@ -2,7 +2,7 @@
 
 Top-down 2D autonomous combat racing for the browser. Cars follow the circuit by themselves;
 you control a persistent throttle, your lane, two weapons and one piece of equipment.
-Version 1.7.0. History of every milestone: `CHANGELOG.md`.
+Version 1.8.1. History of every milestone: `CHANGELOG.md`.
 
 ## Play it
 
@@ -33,7 +33,7 @@ registry access. The sources are plain ES modules and move to Vite unchanged.
 | Right mouse (or K) | Switch weapon (0.2 s) |
 | Space | Equipment (hold for Tractor Beam and Grappling Hook) |
 | F | Next target |
-| 1 / 2 / 3 | Select a weapon directly (3 is the Freewheel's third cab weapon) |
+| 1 / 2 / 3 / 4 | Select a weapon directly (3 and 4 are for the supertrucks' extra weapons) |
 | Q / E | Side thruster left / right (Rev-9 only: a sudden sideways burst of about 3.5 m, 12 energy, 1.5 s recharge; a wall guard stops it short of the barriers) |
 | C | Following / full-track camera |
 | Mouse wheel, Home | Zoom, reset zoom |
@@ -48,6 +48,10 @@ Every control can be rebound in Settings; on-screen key hints follow your bindin
   Dealership: Valiant (Bastion) 2,400 cr, Nightglass (Parallax) 2,600 cr, Venomstrike (Vantage)
   2,800 cr and Infernova (Redline) 3,000 cr. Each fits its manufacturer's exclusive items.
   Two independents, Whiteout 3,200 cr and Goldveil 3,400 cr, fit generic items only.
+- **Nuke** (Vantage Industries, 3,000 cr). Its signature weapon, the **Decimator**, is sold
+  separately (1,100 cr) and fits Vantage and Relic cars. It fires fuel-rod slugs at short range
+  (16 m): 9 damage, plus 4 more for each hit in a row on the same car, up to +20 (29 a hit). A
+  miss, a different car or a 2.5 s pause starts the count again.
 - **Freewheel supertruck** (Independent, 3,600 cr): a cab and an articulated trailer, 190
   health and 2,600 kg, slow off the line. It has four built-in systems instead of a loadout
   (upgradeable, not swappable):
@@ -55,23 +59,50 @@ Every control can be rebound in Settings; on-screen key hints follow your bindin
   - Neutron Stream (cab): a continuous green beam at the car in front, 22 damage per second for 12 energy per second; it stops at the first car.
   - Neutron Ray (cab): hold to charge (1.6 s), then it fires and disables any car outright, shields or not. 30 s cooldown.
   - Grav-Tow (trailer): traps the car directly behind the trailer for 10 s as a rolling shield. The towed car can't use weapons or equipment, and if it's still running when the time is up it is thrown into the wall for triple impact damage. Supertrucks can't be towed.
-- **Four Relics.** They can't be bought, fit every item from any maker, and each has a trait:
+- **X-52** (Relic supertruck): its trailer is coupled on top of the cab's hitch. Four built-in
+  weapons and no equipment (keys 1-4):
+  - Pulse Ram (cab): 14 damage to cars within 11 m in front, and it launches them sideways into the nearer wall for triple impact damage.
+  - Shredder (trailer): a medium-range shotgun, 7 pellets × 4 damage at up to 28 m.
+  - Smasher (trailer): rockets (38 damage); each car caught in the blast has a 50% chance to be scrambled (steering and throttle reversed for 3 s).
+  - Boomer (trailer): a powerful mine (42 damage, 7 m blast) with the same 50% chance to scramble.
+- **Six Relics.** They can't be bought, fit every item from any maker, and each car has a trait
+  (the X-52 has none):
   - Extreme Wheelie (beat ??? in a Street Race): Cop Hunter, double damage to police.
-  - Rev-9 (win its Special Event): Side Thrusters on Q / E.
+  - Rev-9 (complete its Contract): Side Thrusters on Q / E.
   - Boson (finish every Tutorial lesson): Efficient Core, generic weapons cost 40% less energy.
   - Rho (take a rival out with an explosive weapon while driving the Boson): Demolition, its
     mines deal 50% more damage and it takes half damage from explosions. It comes with the
     Ember Veil.
+  - Nuke Phantom (clear any Championship event while driving the Nuke): Radiant. While it is
+    phased (Phase Shield, Echo Cloak), every car it passes through takes 18 damage, and any car
+    that touches one of its decoys takes 18 too (once a second per car).
+  - X-52 (disable 30 cars while driving the supertruck in Takeover; they add up over any number
+    of rounds).
+- **Supertrucks are too heavy for the Tractor Beam and the Grappling Hook:** neither can lock
+  on to one, and a hook that hits one glances off.
 - **Car statistics are whole numbers:** handling is a rating (38 = the old 3.8) and mass is in kg
   (850 = the old 0.85 t). The physics is unchanged.
 - **Five tracks:** Neon Circuit 650 m, Velocity Run 900 m, Switchback 580 m, Ironworks 750 m
   (figure-eight with a real overpass), Apex Circuit 850 m.
 - **Modes:** Battle Race, Race, Battle (takedowns; the AI hunts rather than races), Elimination (last car across
   the line each lap is out, and so is a car disabled three times; last car running wins), Street Race (one run
-  through a procedurally generated city, with police and a possible boss), Time Trial (per-track records).
+  through a procedurally generated city, with police and a possible boss), Time Trial (per-track records), and
+  **Takeover** (Free Play only):
+  - A neutral supertruck (the Freewheel) drives round the track. Whoever disables it takes it
+    over, repaired. Their own car drives slowly along the side of the road, intangible and unable
+    to fire.
+  - Each car disabled with the truck is a point for its driver. When the truck is disabled, its
+    driver gets their own car back and whoever disabled it takes the truck.
+  - First to 4 points wins (6 for a team), or the most points after 6 minutes.
+  - Nobody can start a Takeover in a supertruck. Teams can be used.
+  - The AI goes after the truck and holds fire on other cars unless they attack it. In teams it
+    responds to who has the truck. If the other team has it, or nobody does, they hunt it. If
+    their own team has it, they escort it and attack whoever threatens it.
 - **Campaign:** four divisions of five events (one Elimination in each) with first-clear bonuses, then
-  the **Team Series**; thirteen named rivals, each with their own car, loadout and personality.
-- **Teams** (Race, Battle Race, Battle and Elimination): two teams, Blue (yours) and Orange.
+  the **Team Series**; fifteen named rivals, each with their own car, loadout and personality.
+  Two new rivals race in Free Play: Isotope (Nuke: Decimator, Flamethrower, Energy Disruptor)
+  and Wraith (Nuke Phantom: Decimator, Oil Slick, Echo Cloak).
+- **Teams** (Race, Battle Race, Battle, Elimination and Takeover): two teams, Blue (yours) and Orange.
   Teammates cannot target or hurt each other: shots, rockets and beams pass through them, and
   their mines, blasts, fields, jams and collisions do no harm.
   - Race and Battle Race: the first car home wins it for its team, and that ends the race.
@@ -90,7 +121,7 @@ Every control can be rebound in Settings; on-screen key hints follow your bindin
       (Venomstrike), Frost (Whiteout), Aurum (Goldveil), Hauler (Freewheel), Ember (Rho) and
       Quark (Boson).
     - Clearing an event means your team wins, wherever you finish yourself.
-- **Special Events:** one-off challenges outside the divisions, always open. The first is a
+- **Contracts** (renamed from Special Events): one-off challenges outside the divisions, always open. The first is a
   one-on-one Battle against the Rev-9 prototype on Velocity Run (first to 5 takedowns, or the
   better score after 4 minutes). Winning it unlocks the Rev-9 and the three Relic items.
 - **Free Play:** track, mode, laps, AI difficulty (Rookie to Master), 1-5 opponents, field,
@@ -98,9 +129,9 @@ Every control can be rebound in Settings; on-screen key hints follow your bindin
   **Choose** field lets you fill each opponent slot yourself: a named rival, a particular car,
   or random. No two opponents share a car unless it is yours. **Teams: Two teams** puts you on
   Blue; click each opponent to choose which side it drives for (at least one stays on Orange).
-- **Combat:** 24 weapons and 15 equipment items: 9 generic weapons and 7 generic equipment
-  items, 15 manufacturer exclusives with compatibility by manufacturer, the Freewheel's four
-  built-in systems, and 4 Relic items that fit every car but cost double energy on anything
+- **Combat:** 29 weapons and 15 equipment items: 9 generic weapons and 7 generic equipment
+  items, 16 manufacturer exclusives with compatibility by manufacturer, the Freewheel's and the
+  X-52's built-in systems, and 4 Relic items that fit every car but cost double energy on anything
   that is not a Relic:
   - Null Lance: a long-range beam (34 damage, 65 m) that goes through shields but stops at the first car.
   - Phase Mine: ignores decoys; the car that hits it goes intangible with reversed steering and throttle for 3 s.
@@ -147,16 +178,20 @@ credits (about 100 per minute); fully upgrading one car takes about 40 races.
 
 ## Verified
 
-Eleven headless suites (`npm test`): racing physics and AI (16 races), combat rules, the generic
+Twelve headless suites (`npm test`): racing physics and AI (16 races), combat rules, the generic
 arsenal, manufacturer technology, garage and progression, game content (tracks, overpass,
 modes, personalities, campaign, every tutorial lesson completed by a scripted learner), and save
 compatibility (a Milestone 6 save loads with nothing lost). Each milestone was also run through
 headless Chrome, in both the served build and the single file, with no console errors.
 The Relic suite (`tools/relic-test.mjs`) covers the Relic items, energy rules, car traits,
-whole-number stats, the Special Event and Boson unlocks, and the Free Play lineup picker. The
+whole-number stats, the Contract and Boson unlocks, and the Free Play lineup picker. The
 rig suite (`tools/rig-test.mjs`) covers the Freewheel's systems, the Rho and the Ember Veil,
 and the stronger Gravity Well and Displacement Pulse. The team suite (`tools/team-test.mjs`)
 covers no friendly fire, each mode's team win, the Free Play team choices and the Team Series.
+The takeover suite (`tools/takeover-test.mjs`) covers the Decimator streak, the Radiant trait,
+the X-52's weapons (wall throw, scramble chance, trailer mounts), supertrucks resisting the
+Tractor Beam and Grappling Hook, both new unlocks, and Takeover (handovers, points, the parked
+car, teams, full AI rounds).
 
 ## Known limitations
 
@@ -168,8 +203,11 @@ covers no friendly fire, each mode's team win, the Free Play team choices and th
   this needs a change to the specified statistics (for example a higher top speed) or a design
   rule that rewards durability in lap races, so it is left for you to decide.
 - Barriers block shots and projectiles, so long-range weapons mostly work on straights.
-- The Freewheel's trailer is drawn articulated, but for collisions and line of fire the truck
-  is one straight 12.6 m body, so on tight corners the trailer can look slightly off its hitbox.
+- The supertrucks' trailers are drawn articulated, but for collisions and line of fire each truck
+  is one straight body (12.6 m Freewheel, 12.5 m X-52), so on tight corners the trailer can look
+  slightly off its hitbox.
+- AI Takeover rounds usually end on the clock rather than the point goal: in simulation the
+  truck changed hands about every minute and its drivers scored 1-3 points a round.
 - Team races end as soon as they are decided. In Race and Battle Race that's when the first
   car is home; anyone still running is classified where they were at that moment.
 - Team Series difficulty was tuned against a Master-level simulated driver with Level 3

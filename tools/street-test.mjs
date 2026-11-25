@@ -119,7 +119,7 @@ console.log("\nThe ??? boss");
   check(race.events.spawns.includes(b), "its arrival is announced on the first step (the game starts its music then)");
   const normal = new Vehicle(0, getCar("extreme-wheelie"), "x", false).combat.maxHealth;
   check(b.combat.maxHealth === normal * 2 && b.combat.health === normal * 2, `twice the usual health (${b.combat.maxHealth})`);
-  check(b.combat.slots[0].def.id === "flamethrower" && b.combat.slots[1].def.id === "shock-pulse" && b.combat.equip.def.id === "signal-jammer", "Flamethrower, Shock Pulse and Signal Jammer");
+  check(b.combat.slots[0].def.id === "scattergun" && b.combat.slots[1].def.id === "shock-pulse" && b.combat.equip.def.id === "signal-jammer", "Scattergun, Shock Pulse and Signal Jammer (1.8.0: Scattergun replaced the Flamethrower)");
   check(race.racers.includes(b), "it races for a place");
   // Beat it by taking it out: the player lands the hits (applied between steps, then the director looks at them).
   while (race.state === "countdown" || b.combat.ghost || b.combat.protectTimer > 0) race.step(SIM_DT, null);

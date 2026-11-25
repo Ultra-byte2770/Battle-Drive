@@ -90,6 +90,10 @@ export interface SaveData {
   street: { races: number; sinceBoss: number; encounters: number; defeated: boolean };
   /** The Rho: earned by an explosive takedown while driving the Boson. */
   rhoEarned: boolean;
+  /** The Nuke Phantom: earned by clearing a Championship event in the Nuke. */
+  phantomEarned: boolean;
+  /** Takeover: cars disabled while driving the supertruck, all-time (30 unlock the X-52). */
+  truckTakedowns: number;
   options: Options;
 }
 
@@ -123,6 +127,8 @@ export function newSave(): SaveData {
     lessons: [],
     street: { races: 0, sinceBoss: 0, encounters: 0, defeated: false },
     rhoEarned: false,
+    phantomEarned: false,
+    truckTakedowns: 0,
     options: { volume: 0.7, engineVolume: 0.5, camera: "follow", minimap: true, shake: true, effects: "full", musicVolume: 0.6, secretMusic: false, showFps: false, bindings: {} },
   };
 }
@@ -145,6 +151,8 @@ export function sanitizeSave(raw: unknown): SaveData {
   s.owned = [...new Set([...STARTER_ITEMS, ...r.owned.filter((id) => typeof id === "string" && known.has(id))])];
   // The Ember Veil comes with the Rho.
   s.rhoEarned = r.rhoEarned === true;
+  s.phantomEarned = r.phantomEarned === true;
+  s.truckTakedowns = Math.max(0, Math.floor(Number(r.truckTakedowns)) || 0);
   if (s.rhoEarned && !s.owned.includes("ember-veil")) s.owned.push("ember-veil");
   if (!s.rhoEarned) s.owned = s.owned.filter((x) => x !== "ember-veil");
   // Items a Special Event unlocks are owned exactly when that event has been cleared.
@@ -184,7 +192,7 @@ export function sanitizeSave(raw: unknown): SaveData {
     const pick = <T>(v: unknown, allowed: readonly T[], def: T): T => (allowed.includes(v as T) ? (v as T) : def);
     d.laps = pick(Number(rs.laps), [1, 3, 5, 7, 10], d.laps);
     d.difficulty = pick(rs.difficulty, ["rookie", "standard", "expert", "master"], d.difficulty);
-    d.mode = pick(rs.mode, ["battleRace", "race", "battle", "timeTrial", "elimination", "street"], d.mode);
+    d.mode = pick(rs.mode, ["battleRace", "race", "battle", "timeTrial", "elimination", "street", "takeover"], d.mode);
     d.field = pick(rs.field, ["mixed", "mirror", "rivals", "pick"], d.field);
     d.teams = pick(rs.teams, ["off", "on"], d.teams);
     if (Array.isArray(rs.teamOf)) for (let i = 0; i < d.teamOf.length; i++) if (rs.teamOf[i] === 0 || rs.teamOf[i] === 1) d.teamOf[i] = rs.teamOf[i];
@@ -252,12 +260,20 @@ export function sanitizeSave(raw: unknown): SaveData {
 }
 
 /** The items built into a car (a supertruck's systems), or none. */
-export const builtInItems = (def: { fixedLoadout?: { weapons: string[]; equipment: string } }): string[] =>
-  def.fixedLoadout ? [...def.fixedLoadout.weapons, def.fixedLoadout.equipment] : [];
+export const builtInItems = (def: { fixedLoadout?: { weapons: string[]; equipment?: string } }): string[] =>
+  def.fixedLoadout ? [...def.fixedLoadout.weapons, ...(def.fixedLoadout.equipment ? [def.fixedLoadout.equipment] : [])] : [];
+
+/** Takeover: cars to disable in the supertruck (in total, over any number of rounds) to unlock the X-52. */
+export const X52_TAKEDOWNS = 30;
 
 /** Relic cars won outside the Street Race, and whether this save has earned each. */
 function relicConditions(s: SaveData): [string, boolean][] {
-  const out: [string, boolean][] = [["boson", allLessonsDone(s)], ["rho", s.rhoEarned]];
+  const out: [string, boolean][] = [
+    ["boson", allLessonsDone(s)],
+    ["rho", s.rhoEarned],
+    ["nuke-phantom", s.phantomEarned],
+    ["x-52", s.truckTakedowns >= X52_TAKEDOWNS],
+  ];
   for (const e of SPECIAL_EVENTS) if (e.unlocks?.car) out.push([e.unlocks.car, !!s.campaign[e.id]?.cleared]);
   return out;
 }
@@ -329,7 +345,7 @@ export class Progress {
     const p = this.activePreset(carId);
     const levels: Record<string, number> = {};
     const fixed = getCar(carId).fixedLoadout;
-    for (const id of [...p.weapons, ...(p.equipment ? [p.equipment] : []), ...(fixed ? [...fixed.weapons, fixed.equipment] : [])]) levels[id] = this.itemLevel(id);
+    for (const id of [...p.weapons, ...(p.equipment ? [p.equipment] : []), ...(fixed ? builtInItems(getCar(carId)) : [])]) levels[id] = this.itemLevel(id);
     return { weapons: [...p.weapons] as [string, string], equipment: p.equipment, levels };
   }
 
@@ -558,6 +574,36 @@ export class Progress {
     if (presetProblem(d, "rho", candidate) === null) Object.assign(p, candidate);
     this.persist();
     return true;
+  }
+
+  /** Give a car outright (relic unlocks), with its built-in systems. */
+  private grantCar(carId: string): void {
+    const d = this.data;
+    if (!d.ownedCars.includes(carId)) d.ownedCars.push(carId);
+    for (const id of builtInItems(getCar(carId))) if (!this.owns(id)) {
+      d.owned.push(id);
+      d.itemLevels[id] = 1;
+    }
+  }
+
+  /** Nuke Phantom: a Championship event cleared in the Nuke. True the first time. */
+  earnPhantom(): boolean {
+    const d = this.data;
+    if (d.phantomEarned) return false;
+    d.phantomEarned = true;
+    this.grantCar("nuke-phantom");
+    this.persist();
+    return true;
+  }
+
+  /** Takeover: one more car disabled from the supertruck. True when this one unlocks the X-52. */
+  addTruckTakedown(): boolean {
+    const d = this.data;
+    d.truckTakedowns++;
+    const now = d.truckTakedowns >= X52_TAKEDOWNS && !d.ownedCars.includes("x-52");
+    if (now) this.grantCar("x-52");
+    this.persist();
+    return now;
   }
 
   /**

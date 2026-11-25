@@ -372,7 +372,7 @@ export class Game {
     this.playerControl.cycleTarget = inp.consume("cycleTarget");
     this.playerControl.equipment = inp.isDown("equipment");
     this.playerControl.thrust = (inp.consume("thrustRight") ? 1 : 0) - (inp.consume("thrustLeft") ? 1 : 0);
-    this.playerControl.select = inp.consume("weapon1") ? 0 : inp.consume("weapon2") ? 1 : inp.consume("weapon3") ? 2 : -1;
+    this.playerControl.select = inp.consume("weapon1") ? 0 : inp.consume("weapon2") ? 1 : inp.consume("weapon3") ? 2 : inp.consume("weapon4") ? 3 : -1;
     const wasFinished = race.state === "finished";
     race.step(dt, this.playerControl);
 
@@ -389,7 +389,7 @@ export class Game {
     const ev = race.events;
     const cev = race.combat.events;
     this.audio.raceEvents(race, ev, cev);
-    const me = race.player;
+    const me = race.driven;
     for (const h of ev.carHits) {
       this.renderer.addSparks(h.x, h.y, h.impact);
       if ((h.a === me || h.b === me) && h.impact > 4) this.renderer.addShake(Math.min(8, h.impact));
@@ -410,6 +410,11 @@ export class Game {
       if (v.isPlayer) this.hud.flash("SHIELD DOWN", 1.4, "bad");
     }
     for (const v of cev.phased) if (v.isPlayer) this.hud.flash("PHASE MINE  ·  CONTROLS REVERSED", 1.8, "bad");
+    for (const v of cev.scrambles) {
+      this.renderer.addSpark(v.x, v.y, "scramble");
+      if (v === race.driven) this.hud.flash("SCRAMBLED  ·  CONTROLS REVERSED", 1.8, "bad");
+    }
+    for (const r of cev.radiant) this.renderer.addSpark(r.x, r.y, "radiant");
     if (me.combat.status.has("jam") && !this.wasJammed) this.hud.flash("JAMMED  ·  TARGET LOCKS LOST", 1.6, "bad");
     this.wasJammed = me.combat.status.has("jam");
     for (const t of cev.takedowns) {
@@ -482,7 +487,21 @@ export class Game {
         this.hud.flash(`${finalLap ? "FINAL LAP  ·  " : ""}LAP ${l.lap}  ${formatTime(l.time)}${note}`, 2.6);
       }
     }
-    if (race.mode !== "battle") {
+    // Takeover: the supertruck changing hands, and the X-52's unlock count.
+    for (const t of ev.takeovers) {
+      const p = race.player;
+      if (t.by === p) this.hud.flash("SUPERTRUCK TAKEN  ·  DISABLE CARS FOR POINTS", 2.6, "good");
+      else if (t.from === p) this.hud.flash("TRUCK LOST  ·  BACK IN YOUR CAR", 2.4, "bad");
+      else if (t.by) this.hud.flash(`${t.by.driverName.toUpperCase()} TOOK THE SUPERTRUCK`, 2);
+      else if (t.from) this.hud.flash("THE SUPERTRUCK IS NEUTRAL AGAIN", 2);
+    }
+    if (race.truck && race.truckDriver === race.player && !this.autopilot) {
+      for (const t of cev.takedowns) {
+        if (t.attacker !== race.truck || t.victim === race.truck) continue;
+        if (this.progress.addTruckTakedown()) this.hud.flash("30 TAKEDOWNS IN THE TRUCK  ·  X-52 UNLOCKED (RELIC)", 4, "good");
+      }
+    }
+    if (race.mode !== "battle" && race.mode !== "takeover") {
       for (const o of ev.overtakes) {
         if (o.by.eliminated || o.on.eliminated) continue;
         if (race.time < 1.5) break; // ignore the grid shuffle right at the start
@@ -546,8 +565,12 @@ export class Game {
           const special = e.division === SPECIAL_DIVISION;
           const got = cleared && e.unlocks ? pr.grantUnlocks(e.id) : [];
           extra.outcome = cleared
-            ? { ok: true, html: `<b>${wasCleared ? "EVENT CLEARED AGAIN" : special ? "SPECIAL EVENT WON" : "EVENT CLEARED"}</b> · ${e.name}${bonus ? ` · first clear +${bonus} credits` : ""}${got.length ? ` · <b>Unlocked:</b> ${got.join(", ")}` : ""}` }
+            ? { ok: true, html: `<b>${wasCleared ? "EVENT CLEARED AGAIN" : special ? "CONTRACT COMPLETE" : "EVENT CLEARED"}</b> · ${e.name}${bonus ? ` · first clear +${bonus} credits` : ""}${got.length ? ` · <b>Unlocked:</b> ${got.join(", ")}` : ""}` }
             : { ok: false, html: `<b>NOT CLEARED</b> · ${e.name} · goal: ${eventGoal(e)}` };
+          // The Nuke Phantom: any Championship event cleared in the Nuke.
+          if (cleared && e.division === "championship" && me.def.id === "nuke" && pr.earnPhantom()) {
+            extra.outcome!.html += " · <b>NUKE PHANTOM UNLOCKED</b> (Relic)";
+          }
           extra.next = cleared && !special ? "NEXT EVENT" : null;
           extra.again = cleared ? "RACE AGAIN" : "RETRY";
         }

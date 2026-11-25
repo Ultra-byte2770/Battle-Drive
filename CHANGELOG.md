@@ -2,6 +2,73 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.8.1 — Takeover AI
+
+- **The AI focuses on the truck.** While the truck is neutral or a rival has it, AI cars hunt it
+  and stay on it, even during its moment of protection after changing hands.
+  - Their weapons lock on to the truck the moment they can, ahead of nearer cars.
+  - They hold fire on everyone else, unless that car is right in their face or has just shot
+    at them.
+  - Over full simulated rounds, the share of their damage that went into the truck rose from
+    about 30% to about 60%. The rest is mostly self-defence.
+- **Teams respond to who has the truck.**
+  - **Neutral:** both teams go after it.
+  - **The other team has it:** your teammates hunt it.
+  - **Your team has it:** your teammates escort it. They stay with it rather than racing off
+    ahead, and go after the opponent threatening it most: the nearest one, especially one
+    locked on to it.
+  - An AI teammate driving the truck shoots first at whoever threatens it.
+  - Escorts stayed within 60 m of their truck about 75% of the time, up from about 30%.
+- New checks in `tools/takeover-test.mjs`.
+
+## 1.8.0 — Nuke, X-52 and Takeover
+
+**New vehicles**
+- **Nuke** (Vantage Industries, 3,000 cr), with its signature weapon the **Decimator**, sold
+  separately (1,100 cr, Vantage and Relic cars).
+  - The Decimator fires fuel-rod slugs at short range (16 m). Each hit in a row on the same car
+    does 4 more damage, from 9 up to 29.
+  - A miss, a different car or a 2.5 s pause resets the count.
+- **Nuke Phantom** (Relic), trait **Radiant**:
+  - While phased, every car it passes through takes 18 damage.
+  - Any car that touches one of its decoys takes 18 damage too.
+  - Unlocked by clearing any Championship event while driving the Nuke.
+- **X-52** (Relic supertruck): the trailer is drawn coupled on top of the cab's hitch. It has no
+  equipment, and selects its four weapons with keys 1-4 (key 4 is new).
+  - Pulse Ram (cab): throws the cars in front sideways into the nearer wall, for triple impact
+    damage.
+  - Shredder (trailer): a medium-range shotgun.
+  - Smasher (trailer): rockets with a 50% chance to scramble the target.
+  - Boomer (trailer): a powerful mine with a 50% chance to scramble the target.
+  - Trailer weapons fire from the trailer.
+  - Unlocked by disabling 30 cars while driving the supertruck in Takeover. The count adds up
+    over any number of rounds.
+- **New rivals:**
+  - Isotope (Nuke): Decimator, Flamethrower, Energy Disruptor.
+  - Wraith (Nuke Phantom): Decimator, Oil Slick, Echo Cloak.
+
+**Takeover** (new Free Play mode; teams allowed)
+- A neutral Freewheel drives the track. Whoever disables it takes it over, repaired.
+- While you drive the truck, your car drives slowly along the side of the road, intangible.
+- Cars you disable with the truck are points. Lose the truck and you are back in your own car,
+  and whoever disabled you takes it over. If nobody disabled it, it goes back to neutral.
+- First to 4 points (6 for a team), or the best score after 6 minutes.
+- Nobody starts a Takeover in a supertruck. The start button says so if you pick one, and
+  trucks in the opponent lineup are replaced by cars.
+- The AI chases the truck and never waits for the cars behind it. Drivers in the truck hunt
+  with it.
+
+**Other changes**
+- Special Events are renamed **Contracts**.
+- ??? uses the Scattergun instead of the Flamethrower.
+- The Tractor Beam and the Grappling Hook no longer work on supertrucks.
+- Supertruck skid marks are laid under the cab's and the trailer's real wheels, following the
+  trailer round its hitch.
+- The Freewheel's cab axles were also moved onto its wheels.
+- The HUD shows a fourth weapon slot when needed. It hides the equipment panel on a car with no
+  equipment.
+- New test suite: `tools/takeover-test.mjs`.
+
 ## 1.7.0 — Teams
 
 **Team rules** (Race, Battle Race, Battle and Elimination)

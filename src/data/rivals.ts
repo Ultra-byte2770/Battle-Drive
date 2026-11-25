@@ -55,6 +55,8 @@ export const RIVALS: RivalDef[] = [
   { id: "aurum", name: "Aurum", car: "goldveil", personality: "defensive", loadout: { weapons: ["vulcan-cannon", "proximity-mine"], equipment: "signal-jammer" }, bio: "Corners like it is on rails and jams your locks when you line it up." },
   { id: "hauler", name: "Hauler", car: "freewheel", personality: "aggressive", loadout: { weapons: ["pulse-carbine", "precision-rifle"], equipment: "tractor-beam" }, bio: "Drives the Freewheel supertruck. Sit behind it and you become its shield." },
   { id: "ember", name: "Ember", car: "rho", personality: "aggressive", loadout: { weapons: ["proximity-mine", "rocket-launcher"], equipment: "ember-veil" }, bio: "Lives inside its own explosions, and burns anyone who comes close." },
+  { id: "isotope", name: "Isotope", car: "nuke", personality: "aggressive", loadout: { weapons: ["decimator", "flamethrower"], equipment: "energy-disruptor" }, bio: "Gets in close and stays there: every Decimator hit in a row hurts more, and the flames do the rest." },
+  { id: "wraith", name: "Wraith", car: "nuke-phantom", personality: "tactical", loadout: { weapons: ["decimator", "oil-slick"], equipment: "echo-cloak" }, bio: "Drives through you while phased, and leaves a burning double behind." },
   { id: "quark", name: "Quark", car: "boson", personality: "tactical", loadout: { weapons: ["railgun", "vulcan-cannon"], equipment: "overdrive" }, bio: "Never runs out of energy, because the Boson barely uses any." },
 ];
 

@@ -11,6 +11,10 @@ const clamp = (x: number, a: number, b: number): number => (x < a ? a : x > b ? 
 const WAIT_RANGE = 600;
 
 const QUARRY = new WeakMap<Vehicle, Vehicle | null>();
+/** Takeover: within this distance of its quarry an AI car holds fire on everyone else (m). */
+const FOCUS_RANGE = 400;
+/** Takeover: how far an escort may run ahead of its team's truck before easing off (m). */
+const ESCORT_LEAD = 20;
 
 interface Neighbour {
   v: Vehicle;
@@ -50,6 +54,10 @@ export class CombatAI {
    * weapon range behind it instead of driving away from the fight.
    */
   hunting = false;
+  /** Takeover: hunt this car (the supertruck) whenever it can be hit. */
+  forceQuarry: Vehicle | null = null;
+  /** Takeover: our team's supertruck, to stay with (escort) rather than racing off ahead of it. */
+  escort: Vehicle | null = null;
   private quarry: Vehicle | null = null;
   private quarryTimer = 0;
   /** Break manoeuvre (thruster cars): seconds left, seconds until the next one. */
@@ -175,9 +183,24 @@ export class CombatAI {
       }
       this.quarry = best;
     }
+    // Takeover: stay on the car we were told to go after (the truck, or whoever threatens our team's
+    // truck), even while it is briefly protected after changing hands.
+    const fq = this.forceQuarry;
+    if (fq && fq !== v && !fq.eliminated && !fq.finished && !fq.parked) this.quarry = fq;
     QUARRY.set(v, this.quarry);
     const q = this.quarry;
     driver.speedLimit = null;
+    // Escorting our team's truck: never run off ahead of it, unless we are fighting someone just
+    // in front of us. (Behind it, we drive flat out to catch up.)
+    const esc = this.escort;
+    if (esc && !esc.eliminated) {
+      const lead = track.delta(esc.s, v.s); // > 0: we are ahead of the truck
+      const fighting = q !== null && forward(q) > -2 && forward(q) < 40;
+      if (lead > ESCORT_LEAD && !fighting) {
+        driver.speedLimit = Math.max(8, esc.speed - 2 - (lead - ESCORT_LEAD) * 0.15);
+        return;
+      }
+    }
     if (!q) return;
     const ideal = this.idealGap();
     const gap = forward(q) < 0 ? forward(q) + L : forward(q);
@@ -239,7 +262,10 @@ export class CombatAI {
         chaser = o;
       }
     }
-    if (chaser && chaserGap > ideal + 10 && chaserGap < WAIT_RANGE) {
+    // Takeover: cars after the supertruck never wait; otherwise everyone can end up easing off for
+    // the car behind, all the way round the lap. (The truck itself does wait for its prey.)
+    const chasing = this.forceQuarry !== null;
+    if (!chasing && chaser && chaserGap > ideal + 10 && chaserGap < WAIT_RANGE) {
       // Already fighting up ahead, and no one else is on our quarry? Then stay on it.
       let rivalsOnQuarry = 0;
       for (const o of vehicles) if (o !== v && QUARRY.get(o) === q && forward(o) > 0 && forward(o) < gap) rivalsOnQuarry++;
@@ -384,7 +410,8 @@ export class CombatAI {
       }
       if (!n) return -Infinity;
       // An energy pulse is the answer to a raised shield; a shove is worth more than its damage.
-      return (def.damage + (def.shove ? 8 : 0) + (def.energyDrain ? 6 : 0)) * n + (def.energyDrain ? shields * 14 : 0);
+      // The Pulse Ram's real damage is the wall it throws them into (triple impact damage).
+      return (def.damage + (def.shove ? 8 : 0) + (def.radial === "ram" ? 26 : 0) + (def.energyDrain ? 6 : 0)) * n + (def.energyDrain ? shields * 14 : 0);
     }
     return -Infinity;
   }
@@ -398,6 +425,26 @@ export class CombatAI {
     const def = slot.def;
     const diff = this.difficulty;
     if (c.switching) return;
+
+    // Takeover: don't waste energy on anyone but the car we are after, unless they are right in our
+    // face or shooting at us. The weapon locks on to it as soon as it can.
+    const fq = this.forceQuarry;
+    const fqDist = fq ? Math.hypot(fq.x - v.x, fq.y - v.y) : Infinity;
+    if (fq && !v.isTeammate(fq) && fqDist < FOCUS_RANGE) {
+      let hold: boolean;
+      // Someone else is in our face, or has been shooting at us: we still answer them.
+      const selfDefence = (o: Vehicle): boolean => Math.hypot(o.x - v.x, o.y - v.y) <= 10 || (o === c.lastAttacker && c.sinceAttacked < 2.5);
+      if (needsLock(def)) hold = !!c.target && c.target !== fq && c.target.decoyOf !== fq && !selfDefence(c.target);
+      else if (isDeployable(def)) {
+        // Mines and the like: only with the quarry close behind, where it will drive over them.
+        const ahead = (fq.x - v.x) * Math.cos(v.heading) + (fq.y - v.y) * Math.sin(v.heading);
+        hold = !(ahead < 0 && fqDist < 40);
+      } else hold = fqDist > def.range + v.halfLength + fq.halfLength + 2; // area weapons: only with it in reach
+      if (hold) {
+        this.lockedFor = 0;
+        return;
+      }
+    }
 
     if (needsLock(def)) {
       // Seeing through a Holo Decoy takes time that depends on the driver; rookies never do.

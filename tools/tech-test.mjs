@@ -51,7 +51,8 @@ console.log("\nManufacturer compatibility");
   const byMake = {};
   for (const i of excl) (byMake[i.manufacturer] ||= []).push(i.name);
   for (const [m, names] of Object.entries(byMake)) console.log(`       ${m}: ${names.join(", ")}`);
-  check(excl.length === 15 && Object.keys(byMake).length === 4, `${excl.length} exclusive items across 4 manufacturers`);
+  // 15 + the Decimator (Vantage, 1.8.0).
+  check(excl.length === 16 && Object.keys(byMake).length === 4, `${excl.length} exclusive items across 4 manufacturers`);
   const flame = getWeapon("flamethrower");
   check(isCompatible(flame, "vantage") && !isCompatible(flame, "redline"), "exclusive items fit only their own manufacturer's cars");
   check(CARS.every((c) => isCompatible(getWeapon("pulse-carbine"), c.manufacturer)), "generic items fit every car");
@@ -420,6 +421,7 @@ for (const difficulty of ["rookie", "standard", "expert", "master"]) {
     ["4x Quantumis", { playerCarId: "quantumis", opponentCarIds: ["quantumis", "quantumis", "quantumis"], playerLoadout: MANUFACTURER_LOADOUTS.parallax[3] }],
     ["4x Aegisfall", { playerCarId: "aegisfall", opponentCarIds: ["aegisfall", "aegisfall", "aegisfall"], playerLoadout: MANUFACTURER_LOADOUTS.bastion[3] }],
     ["4x Rev-9", { playerCarId: "rev-9", opponentCarIds: ["rev-9", "rev-9", "rev-9"], playerLoadout: MANUFACTURER_LOADOUTS.relic[2] }],
+    ["4x Nuke", { playerCarId: "nuke", opponentCarIds: ["nuke", "nuke", "nuke"], playerLoadout: { weapons: ["decimator", "flamethrower"], equipment: "energy-disruptor" } }],
   ]) {
     const race = new Race({ trackId: "neon-circuit", laps: 5, difficulty, autopilot: true, ...cfg });
     let n = 0, bad = false;

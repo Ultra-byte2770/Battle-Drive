@@ -248,7 +248,12 @@ export class Menu {
   private updateRows(): void {
     const s = this.progress.data.settings;
     const solo = s.mode === "timeTrial";
-    const battle = s.mode === "battle";
+    const battle = s.mode === "battle" || s.mode === "takeover";
+    // Takeover: the supertruck on the road is the prize, so nobody starts in one.
+    const truckBlocked = !this.eventId && s.mode === "takeover" && !!getCar(this.progress.data.selectedCar).supertruck;
+    $<HTMLButtonElement>("btn-start").disabled = truckBlocked;
+    $("btn-start").title = truckBlocked ? "Takeover: pick a car that is not a supertruck" : "";
+    if (!this.eventId) $("btn-start").textContent = truckBlocked ? "NO SUPERTRUCKS IN TAKEOVER" : "START RACE";
     const named = s.field === "rivals";
     $("lineup-row").classList.toggle("hidden", s.field !== "pick");
     if (s.field === "pick") this.renderLineup();
@@ -258,7 +263,7 @@ export class Menu {
       el.title = off ? why : "";
     };
     const street = s.mode === "street";
-    set("lap-options", battle || s.mode === "elimination" || street, battle ? "Battle has no lap target" : street ? "One run through the city" : "Elimination runs until one car is left: one is out per lap");
+    set("lap-options", battle || s.mode === "elimination" || street, battle ? `${s.mode === "takeover" ? "Takeover" : "Battle"} has no lap target` : street ? "One run through the city" : "Elimination runs until one car is left: one is out per lap");
     set("track-options", street, "Street Race builds a new city every time you start from here (Race Again keeps the same streets)");
     set("difficulty-options", solo, "No AI in Time Trial");
     set("opp-options", solo, "No AI in Time Trial");
@@ -266,7 +271,7 @@ export class Menu {
     set("pers-options", solo || named, named ? "Named rivals have their own personalities" : "No AI in Time Trial");
     set("lineup-options", solo, "No AI in Time Trial");
     set("tech-options", solo, "No AI in Time Trial");
-    set("teams-options", !TEAM_MODES.includes(s.mode as GameMode), "Teams are for Race, Battle Race, Battle and Elimination");
+    set("teams-options", !TEAM_MODES.includes(s.mode as GameMode), "Teams are for Race, Battle Race, Battle, Elimination and Takeover");
     this.renderTeams();
   }
 
@@ -299,8 +304,8 @@ export class Menu {
     sel.disabled = !!fixed;
     if (fixed) {
       // A supertruck's systems are built in: no presets to choose.
-      $("loadout-info").innerHTML = [...fixed.weapons.map((id, i) => line(`${i + 1}.`, id)), line("Space.", fixed.equipment)].join("<br>");
-      $("loadout-note").textContent = `${getCar(carId).name}: built-in systems (no presets). Select a cab weapon with 1 / 2 / 3. Upgrade them in the garage.`;
+      $("loadout-info").innerHTML = [...fixed.weapons.map((id, i) => line(`${i + 1}.`, id)), line("Space.", fixed.equipment ?? null)].join("<br>");
+      $("loadout-note").textContent = `${getCar(carId).name}: built-in systems (no presets). Select a weapon with the number keys. Upgrade them in the garage.`;
     } else {
       $("loadout-info").innerHTML = [line("1.", lo.weapons[0]), line("2.", lo.weapons[1]), line("Space.", lo.equipment)].join("<br>");
       $("loadout-note").textContent = `${getCar(carId).name} has ${PRESETS_PER_CAR} presets. Change what is installed, buy and upgrade in the garage.`;
@@ -308,7 +313,7 @@ export class Menu {
     // Event briefing replaces the Free Play settings.
     const ev = this.eventId ? getEvent(this.eventId) : null;
     const special = ev?.division === "special";
-    $("prep-title").textContent = special ? "SPECIAL EVENT" : ev ? "CAMPAIGN EVENT" : "FREE PLAY";
+    $("prep-title").textContent = special ? "CONTRACT" : ev ? "CAMPAIGN EVENT" : "FREE PLAY";
     $("prep-strap").textContent = special ? "ONE ON ONE · CHOOSE YOUR CAR AND PRESET" : ev ? `${ev.division.toUpperCase()} DIVISION · CHOOSE YOUR CAR AND PRESET` : "CHOOSE A CAR, A PRESET, AND THE RACE";
     $("prep-event").classList.toggle("hidden", !ev);
     $("prep-settings").classList.toggle("hidden", !!ev);
@@ -366,13 +371,14 @@ export class Menu {
         return laps > 0 ? `+${laps} lap${laps > 1 ? "s" : ""}` : "racing…";
       }
       if (race.mode === "battle") return `${v.combat.takedowns} takedown${v.combat.takedowns === 1 ? "" : "s"}`;
+      if (race.mode === "takeover") return `${v.points} point${v.points === 1 ? "" : "s"}`;
       // Team races end when the first car is home: everyone else is shown where they were.
       const cl = race.classified.get(v);
       if (cl) return `${cl} · running`;
       return i === 0 ? formatTime(v.finishTime) : "+" + (v.finishTime - winner.finishTime).toFixed(3);
     };
     $("results-table").innerHTML =
-      `<div class="rrow hdr"><span>Pos</span><span>Vehicle</span><span>Driver</span><span>${race.mode === "battle" ? "Score" : race.mode === "elimination" ? "Result" : "Time / gap"}</span><span>Best lap</span><span>${race.combat.enabled ? "Takedowns" : ""}</span><span>${race.combat.enabled ? "Disabled" : ""}</span></div>` +
+      `<div class="rrow hdr"><span>Pos</span><span>Vehicle</span><span>Driver</span><span>${race.mode === "battle" || race.mode === "takeover" ? "Score" : race.mode === "elimination" ? "Result" : "Time / gap"}</span><span>Best lap</span><span>${race.combat.enabled ? "Takedowns" : ""}</span><span>${race.combat.enabled ? "Disabled" : ""}</span></div>` +
       race.standings
         .map(
           (v, i) =>
@@ -390,7 +396,7 @@ export class Menu {
     let rows = "";
     // Only laps someone actually drove (Battle mode has no lap target, so its lap count is open-ended).
     const lapsDriven = Math.max(0, ...cars.map((v) => v.lapTimes.length));
-    const lapRows = race.mode === "battle" || race.mode === "elimination" ? lapsDriven : Math.max(lapsDriven, Math.min(race.config.laps, 99));
+    const lapRows = race.mode === "battle" || race.mode === "takeover" || race.mode === "elimination" ? lapsDriven : Math.max(lapsDriven, Math.min(race.config.laps, 99));
     for (let lap = 0; lap < lapRows; lap++) {
       rows += `<tr><td>Lap ${lap + 1}</td>`;
       for (const v of cars) {

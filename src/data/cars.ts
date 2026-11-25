@@ -56,12 +56,20 @@ export interface CarDef {
     trailerSprite: string; trailerAspect: number; trailerLength: number;
     /** Pivot (fifth wheel) distance from the cab's nose, and the gap from it back to the trailer's front. */
     hitchFromFront: number; trailerGap: number;
+    /** Which end of the trailer artwork is its front (the hitch). Default "up". */
+    trailerFront?: "up" | "down";
+    /** Draw the trailer over the cab (its coupling sits in the cab's hitch). */
+    trailerOver?: boolean;
+    /** Wheel positions for skid marks, as distances back from the nose (cab) and from the trailer front. */
+    cabAxles: number[]; trailerAxles: number[];
+    /** Where the trailer's tail lamps are: fraction of its length back from the front, and half-spacing as a fraction of its width. */
+    tailLamps?: { back: number; half: number };
   };
   /** Built-in systems that replace the preset (any number of weapons, plus equipment). */
-  fixedLoadout?: { weapons: string[]; equipment: string };
+  fixedLoadout?: { weapons: string[]; equipment?: string };
   /** A car with its own signature systems: AI drivers of this car use this build. */
   ownLoadout?: { weapons: [string, string]; equipment: string };
-  trait?: { id: "copHunter" | "thrusters" | "efficient" | "demolition"; name: string; text: string };
+  trait?: { id: "copHunter" | "thrusters" | "efficient" | "demolition" | "radiant"; name: string; text: string };
   /** Share of collision (impact) damage this car takes. Default 1. */
   impactTaken?: number;
   /** How the car is obtained when it is not a starter and has no price (shown in menus). */
@@ -242,6 +250,24 @@ export const CARS: CarDef[] = [
     hitbox: { length: 4.5, width: 2.15 },
     stats: { topSpeed: 164, acceleration: 37, braking: 68, handling: 46, stability: 78, mass: 1000, health: 100, energy: 120 },
   },
+  {
+    id: "nuke",
+    name: "Nuke",
+    manufacturer: "vantage",
+    manufacturerName: "Vantage Industries",
+    tagline: "Radiant Interceptor",
+    role: "Vantage's close-range interceptor, built around its signature Decimator (sold separately): fuel-rod slugs that hit harder with every hit in a row.",
+    color: "#9cff1a",
+    accent: "#101410",
+    sprite: "assets/cars/nuke.png",
+    spriteFront: "down",
+    spriteAspect: 0.5684,
+    cardArt: "assets/ui/card-nuke.jpg",
+    visualLength: 4.9,
+    hitbox: { length: 4.4, width: 2.2 },
+    stats: { topSpeed: 162, acceleration: 40, braking: 66, handling: 45, stability: 72, mass: 980, health: 96, energy: 105 },
+    ownLoadout: { weapons: ["decimator", "flamethrower"], equipment: "energy-disruptor" },
+  },
   // ---- Supertruck: a cab and trailer with built-in systems.
   {
     id: "freewheel",
@@ -260,7 +286,7 @@ export const CARS: CarDef[] = [
     visualLength: 12.6,
     hitbox: { length: 12.6, width: 2.7 },
     stats: { topSpeed: 152, acceleration: 31, braking: 50, handling: 28, stability: 95, mass: 2600, health: 190, energy: 150 },
-    supertruck: { cabSprite: "assets/cars/freewheel-cab.png", cabAspect: 0.6621, cabLength: 4.6, trailerSprite: "assets/cars/freewheel-trailer.png", trailerAspect: 0.425, trailerLength: 7.6, hitchFromFront: 4.4, trailerGap: 0.6 },
+    supertruck: { cabSprite: "assets/cars/freewheel-cab.png", cabAspect: 0.6621, cabLength: 4.6, trailerSprite: "assets/cars/freewheel-trailer.png", trailerAspect: 0.425, trailerLength: 7.6, hitchFromFront: 4.4, trailerGap: 0.6, cabAxles: [1.0, 4.0], trailerAxles: [5.6, 6.6] },
     fixedLoadout: { weapons: ["neutron-blast", "neutron-stream", "neutron-ray"], equipment: "grav-tow" },
   },
   // ---- Relic: won, not bought. Fits any item from any maker.
@@ -306,6 +332,49 @@ export const CARS: CarDef[] = [
     trait: { id: "demolition", name: "Demolition", text: "Its mines deal 50% more damage, and it takes half damage from explosions." },
   },
   {
+    id: "nuke-phantom",
+    name: "Nuke Phantom",
+    manufacturer: "relic",
+    manufacturerName: "Relic",
+    tagline: "Recovered Radiant Shadow",
+    role: "A recovered relic of the Nuke, still radiating. Anything it passes through while phased gets burned, and so does anything that touches its decoys. Fits every weapon and item, whoever made it.",
+    color: "#ff2a3a",
+    accent: "#e8e8ec",
+    sprite: "assets/cars/nuke-phantom.png",
+    spriteFront: "down",
+    spriteAspect: 0.5215,
+    cardArt: "assets/ui/card-nuke-phantom.jpg",
+    visualLength: 5.0,
+    hitbox: { length: 4.5, width: 2.2 },
+    stats: { topSpeed: 165, acceleration: 41, braking: 64, handling: 42, stability: 72, mass: 1000, health: 100, energy: 120 },
+    special: "relic",
+    unlockHint: "Relic · clear any Championship event driving the Nuke",
+    ownLoadout: { weapons: ["decimator", "oil-slick"], equipment: "echo-cloak" },
+    trait: { id: "radiant", name: "Radiant", text: "While phased, every car it passes through takes 18 damage; any car that touches one of its decoys does too." },
+  },
+  {
+    id: "x-52",
+    name: "X-52",
+    manufacturer: "relic",
+    manufacturerName: "Relic",
+    tagline: "Relic Supertruck",
+    role: "A Relic supertruck: the Pulse Ram on the cab, and the Shredder, Smasher and Boomer on the trailer (select with 1 / 2 / 3 / 4). No equipment.",
+    color: "#e0202a",
+    accent: "#2a2a30",
+    sprite: "assets/cars/x52-cab.png",
+    spriteFront: "down",
+    spriteAspect: 0.5312,
+    cardArt: "assets/ui/card-x52.jpg",
+    // Cab 4.4 m; the trailer's coupling sits 0.3 m inside the cab's hitch; trailer 8.4 m.
+    visualLength: 12.5,
+    hitbox: { length: 12.5, width: 2.8 },
+    stats: { topSpeed: 154, acceleration: 32, braking: 52, handling: 29, stability: 95, mass: 2700, health: 200, energy: 150 },
+    special: "relic",
+    unlockHint: "Relic · disable 30 cars while driving the supertruck in Takeover",
+    supertruck: { cabSprite: "assets/cars/x52-cab.png", cabAspect: 0.5312, cabLength: 4.4, trailerSprite: "assets/cars/x52-trailer.png", trailerAspect: 0.3375, trailerLength: 8.4, hitchFromFront: 4.1, trailerGap: 0, trailerFront: "down", trailerOver: true, cabAxles: [0.83, 2.0, 3.54], trailerAxles: [7.1], tailLamps: { back: 0.98, half: 0.16 } },
+    fixedLoadout: { weapons: ["pulse-ram", "shredder", "smasher", "boomer"] },
+  },
+  {
     id: "rev-9",
     name: "Rev-9",
     manufacturer: "relic",
@@ -322,7 +391,7 @@ export const CARS: CarDef[] = [
     hitbox: { length: 4.6, width: 2.1 },
     stats: { topSpeed: 166, acceleration: 40, braking: 64, handling: 40, stability: 72, mass: 1000, health: 95, energy: 115 },
     special: "relic",
-    unlockHint: "Relic · beat the Rev-9 in its Special Event",
+    unlockHint: "Relic · beat the Rev-9 in its Contract",
     ownLoadout: { weapons: ["null-lance", "phase-mine"], equipment: "echo-cloak" },
     trait: { id: "thrusters", name: "Side Thrusters", text: "Q / E fire a strong sideways burst (12 energy, 1.5 s recharge). A wall guard stops it short of the barriers." },
   },

@@ -125,7 +125,7 @@ console.log("\nPersonalities and named rivals");
 {
   check(Object.keys(PERSONALITIES).join() === "defensive,tactical,aggressive,reckless", "Defensive, Tactical, Aggressive and Reckless");
   check(RIVALS.slice(0, 6).map((r) => r.name).join() === "Blitz,Bulwark,Cipher,Riot,Specter,Vector", "the original six named rivals");
-  check(RIVALS.slice(6).map((r) => r.name).join() === "Halberd,Viper,Frost,Aurum,Hauler,Ember,Quark", "seven more for the Team Series");
+  check(RIVALS.slice(6).map((r) => r.name).join() === "Halberd,Viper,Frost,Aurum,Hauler,Ember,Isotope,Wraith,Quark", "seven more for the Team Series, plus Isotope (Nuke) and Wraith (Nuke Phantom)");
   let legal = true;
   for (const r of RIVALS) { try { new Vehicle(0, getCar(r.car), r.name, false, r.loadout); } catch { legal = false; } }
   check(legal && new Set(RIVALS.map((r) => r.personality)).size === 4, "each has a preferred car, a legal loadout built on its manufacturer's tech, and one of the four personalities");
