@@ -102,6 +102,12 @@ export class Vehicle {
   isDecoy = false;
   decoyOf: Vehicle | null = null;
   decoyLife = 0;
+  /** Team in a team race (0 = the player's team, 1 = the other), or -1 when every car is on its own. */
+  team = -1;
+  /** True for another car on the same team: teammates cannot target or harm each other. */
+  isTeammate(o: Vehicle): boolean {
+    return o !== this && this.team >= 0 && o.team === this.team;
+  }
   /** Echo Cloak decoys look like a real, solid car rather than a hologram. */
   decoySolid = false;
 

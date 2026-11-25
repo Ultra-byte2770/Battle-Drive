@@ -53,6 +53,8 @@ export interface RivalSpec {
   name: string;
   loadout?: Loadout;
   personality?: Personality;
+  /** Team race: 0 = the player's team, 1 = the other team. */
+  team?: number;
   /** Tutorial drivers: "lead" holds station ahead of the player, "tail" behind, "cruise" laps at a fixed throttle. */
   script?: { kind: "lead" | "tail" | "cruise"; gap?: number; throttle?: number; armed?: boolean };
 }
@@ -93,6 +95,25 @@ export interface RaceConfig {
   autopilot?: boolean;
   /** Provisional rival names (campaign rivals arrive in a later milestone). */
   rivalNames?: string[];
+  /**
+   * Two teams (Race, Battle Race, Battle, Elimination). The player is on team 0; each rival
+   * says its team (default: alternating). Teammates cannot harm or target each other.
+   */
+  teams?: boolean;
+}
+
+/** Team names and colours: the player's team is always Blue. */
+export const TEAMS = [
+  { name: "Blue", color: "#3aa8ff" },
+  { name: "Orange", color: "#ff8a1a" },
+] as const;
+
+/** How a team race was won. */
+export interface TeamResult {
+  winner: number;
+  how: "finish" | "points" | "time" | "wipeout";
+  /** Battle: each team's combined takedowns. */
+  scores: number[];
 }
 
 export interface RaceEvents {
@@ -138,6 +159,12 @@ export class Race {
   /** Tutorial drivers with a fixed job (hold station ahead / behind the player, or cruise). */
   readonly scripted = new Map<Vehicle, NonNullable<RivalSpec["script"]>>();
   readonly battleTarget: { takedowns: number; seconds: number };
+  /** Two teams are racing (see RaceConfig.teams). */
+  readonly teamMode: boolean;
+  /** Set once a team race is decided. */
+  teamResult: TeamResult | null = null;
+  /** Cars classified when a team race was decided while they were still running, with their gap then. */
+  readonly classified = new Map<Vehicle, string>();
   state: RaceState = "countdown";
   /** Seconds until GO (counts down from COUNTDOWN_SECONDS). */
   countdown = COUNTDOWN_SECONDS;
@@ -232,6 +259,12 @@ export class Race {
     });
     this.player = new Vehicle(specs.length, playerDef, "You", true, config.playerLoadout ?? DEFAULT_LOADOUT, config.playerUpgrades);
     this.vehicles.push(this.player);
+    // Teams: only in the four modes that have them.
+    this.teamMode = !!config.teams && (this.mode === "race" || this.mode === "battleRace" || this.mode === "battle" || this.mode === "elimination");
+    if (this.teamMode) {
+      specs.forEach((spec, i) => (this.vehicles[i].team = spec.team === 0 || spec.team === 1 ? spec.team : i % 2 === 0 ? 1 : 0));
+      this.player.team = 0;
+    }
     if (config.autopilot) {
       const driver = new RacingAI(this.player, DRIVER_STYLES[3], diff);
       this.drivers.set(this.player, driver);
@@ -420,6 +453,13 @@ export class Race {
             car.control.fire = car.control.swap = car.control.cycleTarget = car.control.equipment = false;
             car.control.select = -1;
           }
+          // Teams: the first car home wins it for its team, and that ends the race.
+          if (this.teamMode && !this.teamResult) {
+            this.teamResult = { winner: car.team, how: "finish", scores: this.teamTakedowns() };
+            this.classifyRest();
+            this.state = "finished";
+            return;
+          }
           if (car.isPlayer || this.racers.every((v) => v.finished)) this.state = "finished";
           return;
         }
@@ -466,6 +506,18 @@ export class Race {
     this.eliminations.push(e);
     this.events.eliminations.push(e);
     this.events.finishers.push(car);
+    if (this.teamMode) {
+      // Teams: a team is beaten once every one of its cars is out. Until then the race goes on,
+      // even with the player out (the camera follows a teammate).
+      for (const team of [0, 1]) {
+        if (this.alive.some((v) => v.team === team)) continue;
+        this.teamResult = { winner: 1 - team, how: "wipeout", scores: this.teamTakedowns() };
+        this.classifyRest();
+        this.state = "finished";
+        return;
+      }
+      return;
+    }
     if (car.isPlayer) this.state = "finished";
     const left = this.alive;
     if (left.length === 1 && !left[0].finished) {
@@ -493,7 +545,15 @@ export class Race {
   private checkBattleEnd(): void {
     if (this.mode !== "battle" || this.state !== "racing") return;
     const t = this.battleTarget;
-    if (this.time < t.seconds && !this.vehicles.some((v) => v.combat.takedowns >= t.takedowns)) return;
+    if (this.teamMode) {
+      // Teams: the first team to the (higher) team goal wins; otherwise the better total at the bell.
+      const scores = this.teamTakedowns();
+      const reached = scores.findIndex((n) => n >= t.takedowns);
+      if (reached < 0 && this.time < t.seconds) return;
+      const best = [...this.vehicles].sort((a, b) => this.battleOrder(a, b))[0];
+      const winner = reached >= 0 ? reached : scores[0] !== scores[1] ? (scores[0] > scores[1] ? 0 : 1) : best.team;
+      this.teamResult = { winner, how: reached >= 0 ? "points" : "time", scores };
+    } else if (this.time < t.seconds && !this.vehicles.some((v) => v.combat.takedowns >= t.takedowns)) return;
     const order = [...this.vehicles].sort((a, b) => this.battleOrder(a, b));
     order.forEach((car, i) => {
       car.finished = true;
@@ -503,6 +563,37 @@ export class Race {
     });
     this.finishedCount = order.length;
     this.state = "finished";
+  }
+
+  /** Each team's combined takedowns. */
+  teamTakedowns(): number[] {
+    const out = [0, 0];
+    for (const v of this.vehicles) if (v.team === 0 || v.team === 1) out[v.team] += v.combat.takedowns;
+    return out;
+  }
+
+  /** The race is decided: everyone still out there is classified in their current running order. */
+  private classifyRest(): void {
+    this.updateStandings(false);
+    const order = this.standings.filter((v) => !v.finished);
+    let place = this.vehicles.filter((v) => v.finished && !v.eliminated).length;
+    const lead = this.standings[0];
+    for (const car of order) {
+      // Remember how far back each car was, for the results table.
+      const laps = car === lead ? 0 : this.lapsBehind(lead, car);
+      const gap = car === lead ? NaN : this.gapBetween(lead, car);
+      this.classified.set(car, laps > 0 ? `+${laps} lap${laps > 1 ? "s" : ""}` : isFinite(gap) ? `+${gap.toFixed(1)} s` : "running");
+      car.finished = true;
+      car.finishTime = this.time + (++place) * 1e-6;
+      car.place = place;
+      this.events.finishers.push(car);
+    }
+  }
+
+  /** The car the camera follows: the player, or a teammate still running once the player is out. */
+  get focus(): Vehicle {
+    if (!this.teamMode || !this.player.eliminated || this.state === "finished") return this.player;
+    return this.standings.find((v) => v.team === this.player.team && !v.eliminated) ?? this.player;
   }
 
   /** Give a scripted (tutorial) driver its speed limit for this step. */

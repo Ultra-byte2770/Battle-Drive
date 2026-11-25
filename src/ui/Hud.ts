@@ -3,7 +3,7 @@ import { msToKmh } from "../core/units.js";
 import { isTargeted } from "../data/equipment.js";
 import { THRUSTER } from "../data/weapons.js";
 import { needsLock, WeaponDef } from "../data/weapons.js";
-import { Race } from "../race/Race.js";
+import { Race, TEAMS } from "../race/Race.js";
 import { CameraMode } from "../render/Camera.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -265,8 +265,19 @@ export class Hud {
       this.goalRow.classList.remove("hidden");
       this.goalLabel.textContent = "STRIKES";
       const strikes = Math.min(race.strikes, p.combat.timesDisabled);
-      this.goalValue.textContent = `${strikes} / ${race.strikes} · ${alive} left`;
+      this.goalValue.textContent = race.teamMode
+        ? `${p.eliminated ? "OUT" : `${strikes} / ${race.strikes}`} · ${race.alive.filter((v) => v.team === 0).length} v ${race.alive.filter((v) => v.team === 1).length}`
+        : `${strikes} / ${race.strikes} · ${alive} left`;
       this.goalValue.classList.toggle("warn", strikes >= race.strikes - 1);
+    } else if (race.mode === "battle" && race.teamMode) {
+      // Team Battle: the race is to the team goal.
+      const sc = race.teamTakedowns();
+      this.lapLabel.textContent = "TEAM SCORE";
+      this.lap.textContent = `${sc[p.team]} / ${race.battleTarget.takedowns}`;
+      this.goalRow.classList.remove("hidden");
+      this.goalLabel.textContent = `${TEAMS[1 - p.team].name.toUpperCase()} · TIME`;
+      this.goalValue.textContent = `${sc[1 - p.team]} · ${formatTime(Math.max(0, race.battleTarget.seconds - race.time)).replace(/\.\d+$/, "")}`;
+      this.goalValue.classList.toggle("warn", sc[1 - p.team] > sc[p.team]);
     } else if (race.mode === "battle") {
       this.lapLabel.textContent = "TAKEDOWNS";
       this.lap.textContent = `${p.combat.takedowns} / ${race.battleTarget.takedowns}`;
@@ -302,7 +313,7 @@ export class Hud {
           if (v.eliminated) {
             return (
               `<div class="row out${v.isPlayer ? " me" : ""}"><span class="n">${i + 1}</span>` +
-              `<span class="chip" style="background:${v.def.color}"></span>` +
+              `<span class="chip" style="background:${v.team >= 0 ? TEAMS[v.team].color : v.def.color}"></span>` +
               `<span class="name">${v.boss ? "???" : v.def.name}<small>${v.isPlayer ? "YOU" : v.boss ? "" : v.driverName}</small></span><span class="gap">OUT</span></div>`
             );
           }
@@ -310,7 +321,7 @@ export class Hud {
             // Last of the cars still running: out at the end of this lap unless it moves up.
             return (
               `<div class="row danger${v.isPlayer ? " me" : ""}"><span class="n">${i + 1}</span>` +
-              `<span class="chip" style="background:${v.def.color}"></span>` +
+              `<span class="chip" style="background:${v.team >= 0 ? TEAMS[v.team].color : v.def.color}"></span>` +
               `<span class="name">${v.boss ? "???" : v.def.name}<small>${v.isPlayer ? "YOU" : v.boss ? "" : v.driverName}</small></span><span class="gap">DANGER</span></div>`
             );
           }
@@ -322,7 +333,7 @@ export class Hud {
           }
           return (
             `<div class="row${v.isPlayer ? " me" : ""}"><span class="n">${i + 1}</span>` +
-            `<span class="chip" style="background:${v.def.color}"></span>` +
+            `<span class="chip" style="background:${v.team >= 0 ? TEAMS[v.team].color : v.def.color}"></span>` +
             `<span class="name">${v.boss ? "???" : v.def.name}<small>${v.isPlayer ? "YOU" : v.boss ? "" : v.driverName}</small></span><span class="gap">${gap}</span></div>`
           );
         })

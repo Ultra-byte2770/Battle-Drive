@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Battle Drive v1.6.1</title>
+<title>Battle Drive v1.7.0</title>
 <link rel="icon" href="data:,">
 <!--BD:STYLES--><link rel="stylesheet" href="styles.css"><!--/BD:STYLES-->
 </head>
@@ -83,7 +83,7 @@
         <button data-go="settings" class="mm"><b>Settings</b><small>Audio, display and controls</small></button>
       </nav>
       <div id="main-stats" class="main-stats"></div>
-      <div class="main-version">Battle Drive v1.6.1</div>
+      <div class="main-version">Battle Drive v1.7.0</div>
       <div class="main-foot" id="main-keys"></div>
     </div>
   </div>
@@ -94,7 +94,7 @@
       <div class="logo"><span class="mark"></span>BATTLE DRIVE <em>//</em> <span class="sub">CAMPAIGN</span></div>
       <div class="wallet"><span class="cr"><b id="campaign-credits">0</b> credits</span><button class="ghost" data-back>MAIN MENU</button></div>
     </div></header>
-    <p class="hint">Four divisions. Clear three events in a division to open the next. Each event pays a one-time bonus on its first clear; replays pay ordinary race rewards.</p>
+    <p class="hint">Four divisions and the Team Series. Clear three events in a section to open the next. Each event pays a one-time bonus on its first clear; replays pay ordinary race rewards.</p>
     <div id="campaign-body"></div>
   </div>
 
@@ -160,6 +160,10 @@
       <div class="laps"><span>OPPONENTS</span>
         <div id="opp-options" class="seg"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3" class="on">3</button><button data-v="4">4</button><button data-v="5">5</button></div>
       </div>
+      <div class="laps"><span>TEAMS</span>
+        <div id="teams-options" class="seg"><button data-v="off" class="on" title="Every car for itself">Off</button><button data-v="on" title="Two teams. You choose who drives with you. Teammates cannot hurt each other">Two teams</button></div>
+      </div>
+      <div class="laps wide hidden" id="teamof-row"><span>WHO IS WITH YOU</span><div id="teamof-options" class="teamof"></div></div>
       <div class="laps"><span>FIELD</span>
         <div id="field-options" class="seg"><button data-v="mixed" class="on" title="The other cars, with their manufacturer loadouts">Other cars</button><button data-v="mirror" title="Copies of your own car: equal machinery">Same car as you</button><button data-v="rivals" title="Blitz, Bulwark, Cipher, Riot, Specter and Vector with their own cars, loadouts and personalities">Named rivals</button><button data-v="pick" title="Choose each opponent yourself: a named rival, a particular car, or random">Choose</button></div>
       </div>

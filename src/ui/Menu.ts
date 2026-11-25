@@ -5,13 +5,13 @@ import { MANUFACTURER_NAMES } from "../data/equipment.js";
 import { CAR_PRICES, equipmentAtLevel, getItem, isWeapon, upgradedStats, weaponAtLevel } from "../progression/Economy.js";
 import type { RaceReward } from "../progression/Rewards.js";
 import { PRESETS_PER_CAR, Progress } from "../progression/Save.js";
-import { GameMode, Race } from "../race/Race.js";
+import { GameMode, Race, TEAMS } from "../race/Race.js";
 import { carCardHtml, itemSummary } from "./CarCard.js";
 import { getEvent } from "../data/campaign.js";
 import { TRACKS } from "../data/tracks.js";
 import type { Personality } from "../data/rivals.js";
 import { eventBriefHtml } from "./Screens.js";
-import { lineupChoices } from "../race/Setups.js";
+import { freePlayRivals, lineupChoices, TEAM_MODES, teamAssignment } from "../race/Setups.js";
 import { escapeHtml } from "./html.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -50,6 +50,9 @@ export interface RaceSetup {
   personality: Personality | "mixed";
   /** Free Play "Choose" field: one entry per opponent slot. */
   lineup?: string[];
+  /** Free Play: two teams, and each opponent slot's team (0 = yours). */
+  teams?: boolean;
+  teamOf?: number[];
   /** Set when racing a campaign event: the event decides track, mode, laps and rivals. */
   eventId?: string;
   /** Set for a tutorial lesson. */
@@ -81,15 +84,29 @@ export class Menu {
     this.segmented("track-options", s.track, (v) => (s.track = v));
     this.segmented("opp-options", String(s.opponents), (v) => (s.opponents = Number(v)));
     this.segmented("pers-options", s.personality, (v) => (s.personality = v));
+    this.segmented("teams-options", s.teams, (v) => (s.teams = v));
+    $("teams-options").addEventListener("click", () => this.updateRows());
+    $("teamof-options").addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-slot]");
+      if (!b) return;
+      const i = Number(b.dataset.slot);
+      s.teamOf[i] = s.teamOf[i] === 0 ? 1 : 0;
+      this.progress.persist();
+      this.renderTeams();
+    });
     $("mode-options").addEventListener("click", () => this.updateRows());
     $("field-options").addEventListener("click", () => this.updateRows());
-    $("opp-options").addEventListener("click", () => this.renderLineup());
+    $("opp-options").addEventListener("click", () => {
+      this.renderLineup();
+      this.renderTeams();
+    });
     $("lineup-options").addEventListener("change", (e) => {
       const sel = (e.target as HTMLElement).closest<HTMLSelectElement>("select[data-slot]");
       if (!sel) return;
       s.lineup[Number(sel.dataset.slot)] = sel.value;
       this.progress.persist();
       this.renderLineup();
+      this.renderTeams();
     });
     $("btn-prep-back").addEventListener("click", () => this.cb.onBack());
 
@@ -139,6 +156,8 @@ export class Menu {
       opponents: s.opponents,
       personality: s.personality as Personality | "mixed",
       lineup: [...s.lineup],
+      teams: s.teams === "on" && TEAM_MODES.includes(s.mode as GameMode),
+      teamOf: teamAssignment({ opponents: s.opponents, teamOf: s.teamOf }),
       eventId: this.eventId ?? undefined,
     };
   }
@@ -200,6 +219,31 @@ export class Menu {
     $("lineup-options").innerHTML = html.join("");
   }
 
+  /**
+   * Two teams: one button per opponent, showing who is in that slot; click to move it between
+   * your team (Blue) and the other team (Orange). At least one opponent stays on the other team.
+   */
+  private renderTeams(): void {
+    const s = this.progress.data.settings;
+    const on = s.teams === "on" && TEAM_MODES.includes(s.mode as GameMode);
+    $("teamof-row").classList.toggle("hidden", !on);
+    if (!on) return;
+    const t = teamAssignment({ opponents: s.opponents, teamOf: s.teamOf });
+    for (let i = 0; i < t.length; i++) s.teamOf[i] = t[i];
+    const preview = freePlayRivals({ ...this.setup, teams: false });
+    const tag = (team: number): string => `<i style="background:${TEAMS[team].color}"></i>`;
+    $("teamof-options").innerHTML =
+      `<span class="tm me">${tag(0)}You</span>` +
+      preview
+        .map((r, i) => {
+          const car = getCar(r.carId).name;
+          const label = s.field === "mixed" || s.field === "mirror" ? `${car}` : `${r.name} · ${car}`;
+          return `<button class="tm${t[i] === 0 ? " ally" : ""}" data-slot="${i}" title="Click to move to the ${TEAMS[1 - t[i]].name} team">${tag(t[i])}${escapeHtml(label)}<small>${TEAMS[t[i]].name}</small></button>`;
+        })
+        .join("") +
+      `<span class="tm-sum">${t.filter((x) => x === 0).length + 1} v ${t.filter((x) => x === 1).length}</span>`;
+  }
+
   /** Grey out settings that do not apply to the chosen mode / field. */
   private updateRows(): void {
     const s = this.progress.data.settings;
@@ -222,6 +266,8 @@ export class Menu {
     set("pers-options", solo || named, named ? "Named rivals have their own personalities" : "No AI in Time Trial");
     set("lineup-options", solo, "No AI in Time Trial");
     set("tech-options", solo, "No AI in Time Trial");
+    set("teams-options", !TEAM_MODES.includes(s.mode as GameMode), "Teams are for Race, Battle Race, Battle and Elimination");
+    this.renderTeams();
   }
 
   /** Redraw everything that depends on progress: credits, upgraded car stats, the chosen preset. */
@@ -280,7 +326,9 @@ export class Menu {
   showResults(race: Race, reward: RaceReward | null, credits: number, extra: ResultsExtra = {}): void {
     const p = race.player;
     $("results-title").textContent =
-      race.mode === "timeTrial" ? `TIME TRIAL · BEST ${formatTime(p.bestLapTime)}` : p.place === 1 ? "VICTORY" : `FINISHED ${ordinal(p.place).toUpperCase()}`;
+      race.mode === "timeTrial" ? `TIME TRIAL · BEST ${formatTime(p.bestLapTime)}`
+      : race.teamResult ? (race.teamResult.winner === p.team ? "TEAM VICTORY" : "TEAM DEFEAT") + ` · YOU ${ordinal(p.place).toUpperCase()}`
+      : p.place === 1 ? "VICTORY" : `FINISHED ${ordinal(p.place).toUpperCase()}`;
     const ev = $("results-event");
     if (extra.outcome) {
       ev.innerHTML = extra.outcome.html;
@@ -311,13 +359,16 @@ export class Menu {
       if (race.mode === "elimination") {
         const e = race.eliminations.find((x) => x.vehicle === v);
         if (e) return e.reason === "lap" ? `Out · last on lap ${e.lap}` : `Out · disabled ${race.strikes}×`;
-        return v.finished ? "Winner" : "running…";
+        return v.finished ? (race.teamResult ? "Still in · team won" : "Winner") : "running…";
       }
       if (!v.finished) {
         const laps = race.lapsBehind(winner, v);
         return laps > 0 ? `+${laps} lap${laps > 1 ? "s" : ""}` : "racing…";
       }
       if (race.mode === "battle") return `${v.combat.takedowns} takedown${v.combat.takedowns === 1 ? "" : "s"}`;
+      // Team races end when the first car is home: everyone else is shown where they were.
+      const cl = race.classified.get(v);
+      if (cl) return `${cl} · running`;
       return i === 0 ? formatTime(v.finishTime) : "+" + (v.finishTime - winner.finishTime).toFixed(3);
     };
     $("results-table").innerHTML =
@@ -327,7 +378,7 @@ export class Menu {
           (v, i) =>
             `<div class="rrow${v.isPlayer ? " me" : ""}${v.eliminated ? " out" : ""}"><span>${i + 1}</span>` +
             `<span><i class="chip" style="background:${v.def.color}"></i>${v.boss && !race.bossResult ? "???" : v.def.name}</span>` +
-            `<span>${v.isPlayer ? "You" : v.driverName}</span>` +
+            `<span>${v.team >= 0 ? `<i class="team" style="background:${TEAMS[v.team].color}" title="Team ${TEAMS[v.team].name}"></i>` : ""}${v.isPlayer ? "You" : v.driverName}</span>` +
             `<span>${timeCell(v, i)}</span>` +
             `<span class="${fastest && fastest.vehicle === v ? "fl" : ""}">${formatTime(v.bestLapTime)}</span>` +
             `<span>${race.combat.enabled ? v.combat.takedowns : ""}</span><span>${race.combat.enabled ? v.combat.timesDisabled : ""}</span></div>`,

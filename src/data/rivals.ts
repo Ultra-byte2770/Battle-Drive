@@ -48,6 +48,14 @@ export const RIVALS: RivalDef[] = [
   { id: "riot", name: "Riot", car: "vexridge", personality: "reckless", loadout: { weapons: ["flamethrower", "spike-strip"], equipment: "grappling-hook" }, bio: "Hooks on and burns everything, including its own energy." },
   { id: "specter", name: "Specter", car: "nightglass", personality: "defensive", loadout: { weapons: ["vulcan-cannon", "gravity-well"], equipment: "phase-shield" }, bio: "Drags you into its Vulcan with a Gravity Well and is never quite there when you fire back." },
   { id: "vector", name: "Vector", car: "infernova", personality: "tactical", loadout: { weapons: ["razor-darts", "vector-field"], equipment: "boost-core" }, bio: "Faster than you and more accurate the faster it goes." },
+  // Team Series drivers (each in a car no other named rival drives).
+  { id: "halberd", name: "Halberd", car: "valiant", personality: "defensive", loadout: { weapons: ["railgun", "sensor-mine"], equipment: "barrier-grid" }, bio: "Holds the line behind a Barrier Grid and seeds the road with Sensor Mines." },
+  { id: "viper", name: "Viper", car: "venomstrike", personality: "aggressive", loadout: { weapons: ["snare-lance", "oil-slick"], equipment: "overdrive" }, bio: "Pins you with a Snare Lance, then leaves you sliding in its oil." },
+  { id: "frost", name: "Frost", car: "whiteout", personality: "tactical", loadout: { weapons: ["precision-rifle", "shock-pulse"], equipment: "standard-barrier" }, bio: "Cold, patient rifle work; the Shock Pulse is for anyone who gets close." },
+  { id: "aurum", name: "Aurum", car: "goldveil", personality: "defensive", loadout: { weapons: ["vulcan-cannon", "proximity-mine"], equipment: "signal-jammer" }, bio: "Corners like it is on rails and jams your locks when you line it up." },
+  { id: "hauler", name: "Hauler", car: "freewheel", personality: "aggressive", loadout: { weapons: ["pulse-carbine", "precision-rifle"], equipment: "tractor-beam" }, bio: "Drives the Freewheel supertruck. Sit behind it and you become its shield." },
+  { id: "ember", name: "Ember", car: "rho", personality: "aggressive", loadout: { weapons: ["proximity-mine", "rocket-launcher"], equipment: "ember-veil" }, bio: "Lives inside its own explosions, and burns anyone who comes close." },
+  { id: "quark", name: "Quark", car: "boson", personality: "tactical", loadout: { weapons: ["railgun", "vulcan-cannon"], equipment: "overdrive" }, bio: "Never runs out of energy, because the Boson barely uses any." },
 ];
 
 /** Opponents met only in Special Events. Never part of a Free Play "named rivals" field. */

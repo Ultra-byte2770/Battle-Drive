@@ -2,6 +2,67 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.7.0 — Teams
+
+**Team rules** (Race, Battle Race, Battle and Elimination)
+- **Teams:** two teams, Blue (yours) and Orange. Tags, standings, the minimap rings and the
+  results show each car's team colour.
+- **No friendly fire:** teammates can't target each other or harm each other in any way.
+  - Shots, rockets and beams pass through teammates, so a teammate never blocks your fire.
+  - Your mines don't go off under them, and your blasts, fields, jams, veils and tows ignore
+    them.
+  - Collisions between teammates still bump, but do no damage.
+- **Race and Battle Race:** the first car home wins it for its team, and the race ends there.
+  Everyone else is classified where they were, and the results show their gap.
+- **Battle:** the first team to a combined 15 takedowns wins (a solo Battle is 10). If time
+  runs out first, the higher total wins.
+- **Elimination:** the usual lap and strike rules still knock out single cars. A team wins once
+  every car on the other team is out.
+  - If you're knocked out while teammates are still running, the race carries on and the
+    camera follows a teammate.
+- **HUD:** team Battle shows your team score against theirs. Team Elimination shows how many
+  cars each team has left.
+- **Rewards:** a team win pays 150 credits in place of the place bonus, and counts as a win
+  in your stats.
+- **AI:** drivers never target teammates. They also leave teammates out of their decisions
+  about who is ahead of them, who is chasing them and whom to hunt.
+
+**Teams in Free Play**
+- **Turning it on:** a new **Teams** option (Off / Two teams) for the four team modes.
+- **Choosing sides:** "Who is with you" lists each opponent (its driver and car); click one
+  to move it between your team and the other.
+  - Uneven teams are allowed, but at least one opponent always stays on the other team.
+  - Works with every field, including Choose.
+
+**Team Series** (new campaign section after the Championship)
+- **Unlocking:** it opens after three Championship events, like every other section.
+- **Events:** five events with master drivers and even teams. Clearing one means your team
+  wins, whatever your own place.
+  - **Tag Team:** Race, Neon Circuit, 2 v 2. Blitz is with you; Riot and Viper (Vantage)
+    are against you.
+  - **Crossfire:** Battle Race, Velocity Run. Cipher and Specter (Parallax) are with you;
+    Bulwark, Halberd (Bastion) and Frost are against you.
+  - **Relic Siege:** Battle to 15, Ironworks. Bulwark and Halberd are with you; Ember, Quark
+    and the Rev-9 (all Relic) are against you.
+  - **Last Team Standing:** Elimination, Apex Circuit, two strikes. Riot and Specter are with
+    you; Bulwark, Halberd and Aurum are against you.
+  - **Grand Convoy:** Battle Race, Ironworks. Ember and Quark are with you; Blitz, Vector
+    (Redline) and Hauler's Freewheel are against you.
+- **No company has cars on both sides:** Independents belong to no company, and every Relic
+  is one company. Your own car is your choice.
+- **New named rivals:** seven, for the cars that had no named driver.
+  - Halberd (Valiant), Viper (Venomstrike), Frost (Whiteout) and Aurum (Goldveil).
+  - Hauler (Freewheel), Ember (Rho) and Quark (Boson).
+  - They can also be picked in Free Play's Choose field. The Relic drivers only appear there
+    once you own that car.
+- **Difficulty:** tuned in simulation against a Master-level driver with Level 3 upgrades,
+  whose team won about a third of the time.
+
+**Tests**
+- New suite, `tools/team-test.mjs`.
+- The UI smoke test now opens every Team Series event and starts Free Play races with teams
+  on.
+
 ## 1.6.1 — Freewheel trailer fix
 
 - **Trailer position:** the trailer now sits right behind the cab instead of sliding under it.

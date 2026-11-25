@@ -9,12 +9,18 @@ import { getItem } from "../progression/Economy.js";
 import { assetUrl } from "../render/Assets.js";
 import { LESSONS } from "../tutorial/Lessons.js";
 import { escapeHtml } from "./html.js";
+import { TEAMS } from "../race/Race.js";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 const MODE_LABEL: Record<string, string> = { battleRace: "Battle Race", race: "Race", battle: "Battle", timeTrial: "Time Trial", elimination: "Elimination", street: "Street Race" };
 
 export function eventGoal(e: EventDef): string {
+  if (e.teams) {
+    if (e.mode === "battle") return `Your team to ${e.battle?.takedowns ?? 15} takedowns first (${Math.round((e.battle?.seconds ?? 300) / 60)} min)`;
+    if (e.mode === "elimination") return `Knock out the whole other team first (${e.strikes ?? 3} strikes)`;
+    return "Get a car from your team home first";
+  }
   if (e.targetLap !== undefined) return `Lap in ${formatTime(e.targetLap)} or better`;
   if (e.mode === "battle" && e.rivals.length === 1) return `Win the duel on takedowns (first to ${e.battle?.takedowns}, ${Math.round((e.battle?.seconds ?? 300) / 60)} min)`;
   if (e.mode === "battle") return `Finish ${ordinal(e.clearPlace ?? 2)} or better on takedowns (first to ${e.battle?.takedowns}, ${Math.round((e.battle?.seconds ?? 300) / 60)} min)`;
@@ -27,8 +33,10 @@ export function eventGoal(e: EventDef): string {
 
 export function eventSummary(e: EventDef): string {
   const t = getTrack(e.track);
-  const laps = e.mode === "battle" ? "" : e.mode === "elimination" ? ` · ${e.rivals.length + 1} cars` : ` · ${e.laps} laps`;
-  return `${t.name} · ${MODE_LABEL[e.mode]}${laps} · ${e.difficulty[0].toUpperCase() + e.difficulty.slice(1)} AI`;
+  const n = e.rivals.length + 1 + (e.teams ? e.allies?.length ?? 0 : 0);
+  const laps = e.mode === "battle" ? "" : e.mode === "elimination" ? ` · ${n} cars` : ` · ${e.laps} laps`;
+  const teams = e.teams ? ` · ${(e.allies?.length ?? 0) + 1} v ${e.rivals.length}` : "";
+  return `${t.name} · ${MODE_LABEL[e.mode]}${teams}${laps} · ${e.difficulty[0].toUpperCase() + e.difficulty.slice(1)} AI`;
 }
 
 // ===================================================================== main menu
@@ -86,7 +94,9 @@ export class CampaignScreen {
             : rec
               ? `<span class="tried">${rec.attempts} attempt${rec.attempts > 1 ? "s" : ""}${e.targetLap !== undefined ? (rec.bestLap ? ` · best ${formatTime(rec.bestLap)}` : "") : rec.bestPlace < 9 ? ` · best ${ordinal(rec.bestPlace)}` : ""}</span>`
               : `<span class="new">+${e.firstClear} first clear</span>`;
-          const who = e.rivals.length ? e.rivals.map((id) => getRival(id).name).join(", ") : "Solo";
+          const who = e.teams
+            ? `With ${(e.allies ?? []).map((id) => getRival(id).name).join(", ")} · against ${e.rivals.map((id) => getRival(id).name).join(", ")}`
+            : e.rivals.length ? e.rivals.map((id) => getRival(id).name).join(", ") : "Solo";
           return (
             `<button class="ev${rec?.cleared ? " cleared" : ""}" data-event="${e.id}" ${open ? "" : "disabled"}>` +
             `<span class="nm">${e.name}</span><span class="sum">${eventSummary(e)}</span>` +
@@ -138,13 +148,15 @@ export class SpecialScreen {
 /** Event briefing on the race preparation screen. */
 export function eventBriefHtml(e: EventDef, progress: Progress): string {
   const rec = progress.data.campaign[e.id];
-  const rivals = e.rivals
-    .map((id) => {
-      const r = getRival(id);
-      const c = getCar(r.car);
-      return `<div class="rv" style="--c:${c.color}"><img src="${assetUrl(c.sprite)}" alt=""><span><b>${r.name}</b> ${c.name} · ${PERSONALITIES[r.personality].label}<small>${escapeHtml(r.bio)}</small></span></div>`;
-    })
-    .join("");
+  const card = (id: string, team: number | null): string => {
+    const r = getRival(id);
+    const c = getCar(r.car);
+    const side = team === null ? "" : `<i class="tside" style="background:${TEAMS[team].color}">${team === 0 ? "WITH YOU" : "AGAINST"}</i>`;
+    return `<div class="rv" style="--c:${team === null ? c.color : TEAMS[team].color}"><img src="${assetUrl(c.sprite)}" alt=""><span>${side}<b>${r.name}</b> ${c.name} · ${PERSONALITIES[r.personality].label}<small>${escapeHtml(r.bio)}</small></span></div>`;
+  };
+  const rivals = e.teams
+    ? [...(e.allies ?? []).map((id) => card(id, 0)), ...e.rivals.map((id) => card(id, 1))].join("")
+    : e.rivals.map((id) => card(id, null)).join("");
   const tier = e.tier > 1 ? ` Rival cars and items are upgraded to Level ${e.tier}.` : "";
   return (
     `<div class="brief"><div class="bt"><span class="nm">${e.name}</span><span class="sum">${eventSummary(e)}</span></div>` +

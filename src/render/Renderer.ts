@@ -1,7 +1,7 @@
 import type { PulseKind, ShotEvent } from "../combat/CombatSystem.js";
 import { clamp, lerp, lerpAngle } from "../core/math.js";
 import type { CarDef } from "../data/cars.js";
-import { Race } from "../race/Race.js";
+import { Race, TEAMS } from "../race/Race.js";
 import { Vehicle } from "../vehicle/Vehicle.js";
 import { Assets } from "./Assets.js";
 import { Effects, PK } from "./Effects.js";
@@ -1398,7 +1398,7 @@ export class Renderer {
         const r = Math.max(13, carPx * 0.75);
         ctx.beginPath();
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
-        ctx.strokeStyle = car.def.color;
+        ctx.strokeStyle = car.team >= 0 ? TEAMS[car.team].color : car.def.color;
         ctx.lineWidth = car.isPlayer ? 2.5 : 1.5;
         ctx.globalAlpha = car.isPlayer ? 1 : 0.8;
         ctx.stroke();
@@ -1420,6 +1420,12 @@ export class Renderer {
         ctx.fillStyle = "rgba(6,8,16,0.7)";
         roundRect(ctx, sx - tw / 2, ly - 8, tw, 16, 3);
         ctx.fill();
+        if (car.team >= 0) {
+          // Team races: the tag is outlined in the team's colour (Blue is yours).
+          ctx.strokeStyle = TEAMS[car.team].color;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
         ctx.fillStyle = car.boss ? "#ff3a2a" : car.police ? this.policeColor() : car.def.color;
         ctx.fillText(label, sx, ly + 0.5);
       }

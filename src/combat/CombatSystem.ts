@@ -291,7 +291,7 @@ export class CombatSystem {
           this.events.pulses.push({ x: v.x, y: v.y, radius: def.range!, kind: "jam" });
           this.events.equipment.push({ vehicle: v, def, target: null });
           for (const o of this.vehicles) {
-            if (o === v || o.level !== v.level || !isVulnerable(o)) continue;
+            if (o === v || o.level !== v.level || !isVulnerable(o) || v.isTeammate(o)) continue;
             if (Math.hypot(o.x - v.x, o.y - v.y) > def.range!) continue;
             this.jam(o, def.duration!, v);
           }
@@ -439,7 +439,7 @@ export class CombatSystem {
       let reach = step;
       let struck: Vehicle | null = null;
       for (const o of this.vehicles) {
-        if (o === v || o.level !== v.level || o.intangible) continue;
+        if (o === v || o.level !== v.level || o.intangible || v.isTeammate(o)) continue;
         const t = rayVehicle(h.x, h.y, h.dx, h.dy, o);
         if (t <= reach) { reach = t; struck = o; }
       }
@@ -494,6 +494,7 @@ export class CombatSystem {
     d.isDecoy = true;
     d.decoyOf = v;
     d.decoyLife = seconds;
+    d.team = v.team;
     d.decoySolid = echo;
     d.speed = v.speed * (echo ? ECHO_DECOY_SPEED : 1);
     d.place = v.place;
@@ -533,7 +534,7 @@ export class CombatSystem {
   towCandidate(truck: Vehicle, reach: number): Vehicle | null {
     let best: Vehicle | null = null, bestGap = Infinity;
     for (const o of this.vehicles) {
-      if (o === truck || o.level !== truck.level || o.isDecoy || o.def.supertruck || !isVulnerable(o) || o.combat.towedBy) continue;
+      if (o === truck || o.level !== truck.level || o.isDecoy || o.def.supertruck || !isVulnerable(o) || o.combat.towedBy || truck.isTeammate(o)) continue;
       const gap = this.track.delta(o.s, truck.s) - (truck.halfLength + o.halfLength);
       if (gap < -1 || gap > reach) continue;
       if (Math.abs(o.d - truck.d) > Math.max(1.4, truck.halfWidth)) continue;
@@ -599,7 +600,7 @@ export class CombatSystem {
       if (!v.combat.status.has("veil") || v.combat.disabled || v.finished) continue;
       const r = v.combat.equip?.def.range ?? 8.5;
       for (const o of this.vehicles) {
-        if (o === v || o.level !== v.level || !isVulnerable(o)) continue;
+        if (o === v || o.level !== v.level || !isVulnerable(o) || v.isTeammate(o)) continue;
         if (Math.hypot(o.x - v.x, o.y - v.y) - o.halfWidth > r) continue;
         this.attack(o, EMBER_VEIL.dps * dt, v);
         if (!isVulnerable(o)) continue;
@@ -615,7 +616,7 @@ export class CombatSystem {
     for (const f of this.fields) {
       f.life -= dt;
       for (const v of this.vehicles) {
-        if (v === f.owner || v.level !== f.level || !isVulnerable(v)) continue;
+        if (v === f.owner || v.level !== f.level || !isVulnerable(v) || f.owner.isTeammate(v)) continue;
         const dx = f.x - v.x, dy = f.y - v.y;
         const dist = Math.hypot(dx, dy);
         if (dist > f.radius || dist < 0.05) continue;
@@ -637,6 +638,7 @@ export class CombatSystem {
   /** Jam: lose all target locks and the ability to make new ones for a while. */
   jam(victim: Vehicle, seconds: number, attacker: Vehicle | null): void {
     if (!this.enabled || !isVulnerable(victim)) return; // recovery protection also blocks control effects
+    if (attacker && attacker.isTeammate(victim)) return;
     const c = victim.combat;
     c.status.add("jam", seconds);
     c.target = null;
@@ -802,7 +804,7 @@ export class CombatSystem {
           this.events.pulses.push({ x: origin.x, y: origin.y, radius: def.range, kind: variant, heading: def.arc ? v.heading : undefined, arc: def.arc });
           let any = false;
           for (const o of this.vehicles) {
-            if (o === v || o.level !== v.level || !isVulnerable(o)) continue;
+            if (o === v || o.level !== v.level || !isVulnerable(o) || v.isTeammate(o)) continue;
             if (Math.hypot(o.x - origin.x, o.y - origin.y) - o.halfWidth > def.range) continue;
             if (def.arc) {
               const a = Math.atan2(o.y - origin.y, o.x - origin.x) - v.heading;
@@ -900,7 +902,7 @@ export class CombatSystem {
       let struck = false;
       let car: Vehicle | null = null;
       for (const v of this.vehicles) {
-        if (v === p.owner || v.level !== p.level || v.intangible) continue;
+        if (v === p.owner || v.level !== p.level || v.intangible || p.owner.isTeammate(v)) continue;
         const t = rayVehicle(p.x, p.y, p.dx, p.dy, v);
         if (t <= reach) { reach = t; struck = true; car = v; }
       }
@@ -982,7 +984,7 @@ export class CombatSystem {
         // An ordinary mine cannot tell a hologram from a car; a Sensor Mine can.
         const seen = h.def.seesThroughDecoys ? this.vehicles : this.vehicles.concat(this.decoys);
         for (const v of seen) {
-          if (v === h.owner || v.decoyOf === h.owner || v.level !== h.level || !isVulnerable(v)) continue;
+          if (v === h.owner || v.decoyOf === h.owner || v.level !== h.level || !isVulnerable(v) || h.owner.isTeammate(v)) continue;
           if (Math.hypot(v.x - h.x, v.y - h.y) <= h.def.triggerRadius! + v.halfWidth) {
             if (h.def.phase) this.phaseMine(h, v);
             else this.detonate(h);
@@ -992,7 +994,7 @@ export class CombatSystem {
       } else if (h.def.kind === "strip") {
         // Spike strip: each opponent that drives across it is hurt once and handles badly for a while.
         for (const v of this.vehicles) {
-          if (v === h.owner || v.level !== h.level || !isVulnerable(v) || h.hit!.has(v)) continue;
+          if (v === h.owner || v.level !== h.level || !isVulnerable(v) || h.hit!.has(v) || h.owner.isTeammate(v)) continue;
           if (Math.abs(this.track.delta(h.s, v.s)) < v.halfLength + 0.4 && Math.abs(v.d - h.d) < h.def.size! + v.halfWidth * 0.6) {
             h.hit!.add(v);
             this.attack(v, h.def.damage, h.owner);
@@ -1002,7 +1004,7 @@ export class CombatSystem {
       } else if (h.def.kind === "slick") {
         // Oil: no damage, but the tyres lose grip while on it and for a moment after.
         for (const v of this.vehicles) {
-          if (v === h.owner || v.level !== h.level) continue;
+          if (v === h.owner || v.level !== h.level || h.owner.isTeammate(v)) continue;
           if (Math.hypot(v.x - h.x, v.y - h.y) <= h.def.size! + 0.6) this.inflict(v, h.def);
         }
       }
@@ -1059,7 +1061,7 @@ export class CombatSystem {
     const radius = def.blastRadius!;
     this.events.pulses.push({ x, y, radius, kind: "explosion" });
     for (const v of this.vehicles) {
-      if (v === owner || v.level !== level || !isVulnerable(v)) continue;
+      if (v === owner || v.level !== level || !isVulnerable(v) || owner?.isTeammate(v)) continue;
       const dx = v.x - x, dy = v.y - y;
       // Measure to the nearest part of the body, not just its centre.
       const dist = Math.max(0, Math.hypot(dx, dy) - v.halfWidth);
@@ -1099,6 +1101,7 @@ export class CombatSystem {
   attack(victim: Vehicle, amount: number, attacker: Vehicle | null, opts: AttackOptions = {}): number {
     if (!this.enabled || victim.isDecoy || !isVulnerable(victim)) return 0; // holograms, disabled / protected / finished cars are unaffected
     if (attacker?.police && victim.police) return 0; // no friendly fire between police units
+    if (attacker && attacker.isTeammate(victim)) return 0; // nor between teammates (collisions included: they bump, they do not hurt)
     const c = victim.combat;
     if (!opts.impact) {
       c.sinceCombat = 0; // even a fully absorbed attack keeps the victim "in combat"

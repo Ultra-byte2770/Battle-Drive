@@ -12,6 +12,8 @@ export const REWARDS = {
   /** Street Race: beating ???. */
   boss: 250,
   fastestLap: 20,
+  /** Team races: your team won (replaces the place bonus). */
+  teamWin: 150,
   noDisablement: 30,
 };
 
@@ -34,9 +36,13 @@ export function computeReward(race: Race): RaceReward {
   const lines: RewardLine[] = [];
   if (!p.finished) return { lines, total: 0 };
   lines.push({ label: race.mode === "timeTrial" ? "Time trial completed" : race.mode === "battle" ? "Battle completed" : race.mode === "street" ? "Street Race completed" : "Race completed", credits: REWARDS.complete });
-  // Placing bonuses need someone to beat.
-  const placeBonus = race.racers.length > 1 ? (REWARDS.place[p.place - 1] ?? 0) : 0;
-  if (placeBonus) lines.push({ label: ["First", "Second", "Third"][p.place - 1] + " place", credits: placeBonus });
+  // Placing bonuses need someone to beat. In a team race the team result is what counts.
+  if (race.teamResult) {
+    if (race.teamResult.winner === p.team) lines.push({ label: "Your team won", credits: REWARDS.teamWin });
+  } else {
+    const placeBonus = race.racers.length > 1 ? (REWARDS.place[p.place - 1] ?? 0) : 0;
+    if (placeBonus) lines.push({ label: ["First", "Second", "Third"][p.place - 1] + " place", credits: placeBonus });
+  }
   if (race.combat.enabled) {
     const td = p.combat.takedowns;
     if (td) lines.push({ label: `${td} takedown${td > 1 ? "s" : ""}`, credits: td * REWARDS.takedown });

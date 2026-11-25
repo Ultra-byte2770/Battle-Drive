@@ -28,6 +28,8 @@ with sync_playwright() as p:
             for car in ["aegisfall","vexridge","quantumis","razorvolt"]:
                 step(f"  garage car {car}", lambda car=car: pg.click(f'#garage-cars [data-car="{car}"]'), "garage")
         pg.evaluate("battleDrive.go('main')")
+    # Open every section (the Team Series needs three Championship clears) so each event can be started.
+    pg.evaluate("for (const e of ['r1','r2','r3','c1','c2','c3','a1','a2','a3','x1','x2','x3']) battleDrive.progress.data.campaign[e] ??= {cleared: true, bestPlace: 1, bestLap: 30, attempts: 1}")
     pg.click('[data-go="campaign"]')
     ids = pg.evaluate("[...document.querySelectorAll('#campaign-body [data-event]')].map(e=>e.dataset.event)")
     for ev in ids:
@@ -53,6 +55,10 @@ with sync_playwright() as p:
                     pg.select_option('#lineup-options select[data-slot="0"]', "rival:specter")
                     pg.select_option('#lineup-options select[data-slot="1"]', "car:boson") if pg.evaluate("!!document.querySelector('#lineup-options option[value=\"car:boson\"]')") else None
                     pg.select_option('#lineup-options select[data-slot="2"]', "car:whiteout")
+                # Teams on for the "rivals" and "pick" fields of the four team modes (with one slot moved to your side).
+                team = mode in ("battleRace", "race", "battle", "elimination") and field in ("rivals", "pick")
+                pg.evaluate("v => document.querySelector(`#teams-options [data-v='${v}']`).click()", "on" if team else "off")
+                if team: pg.click('#teamof-options [data-slot="1"]')
                 pg.click("#btn-start")
             step(f"free play {mode}/{field}", go, "race")
             pg.keyboard.press("Escape"); pg.wait_for_timeout(80)

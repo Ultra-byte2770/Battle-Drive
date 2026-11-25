@@ -515,3 +515,16 @@ button.secret.locked { opacity: 0.45; cursor: not-allowed; }
 /* Supertruck built-in systems */
 .g-fixed { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .g-slot.fixed { cursor: default; border-left-color: #8cff1a; }
+
+/* Teams */
+.rrow .team { display: inline-block; width: 8px; height: 14px; margin-right: 7px; vertical-align: -2px; border-radius: 2px; }
+.teamof { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.teamof .tm { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; font: 600 12px var(--body, inherit); background: rgba(10, 13, 22, 0.9); border: 1px solid #ff8a1a66; color: var(--text); }
+.teamof .tm.ally, .teamof .tm.me { border-color: #3aa8ff99; }
+.teamof .tm i { width: 8px; height: 14px; border-radius: 2px; }
+.teamof .tm small { font: 700 10px var(--mono); color: var(--dim); text-transform: uppercase; margin-left: 2px; }
+.teamof button.tm:hover { border-color: #fff; }
+.teamof .tm-sum { font: 700 12px var(--mono); color: #ffd83a; margin-left: 6px; }
+.rv .tside { display: inline-block; font: 800 9px var(--mono); font-style: normal; color: #05070d; padding: 1px 5px; margin-right: 6px; border-radius: 2px; vertical-align: 1px; }
+#campaign-body { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1300px) { #campaign-body { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

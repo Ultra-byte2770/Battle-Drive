@@ -31,6 +31,9 @@ export interface EventDef {
   battle?: { takedowns: number; seconds: number };
   /** Elimination: disables allowed before a car is out (default 3). */
   strikes?: number;
+  /** Team Series: the event is run as two teams; `allies` drive for the player's team. */
+  teams?: boolean;
+  allies?: string[];
   /** Special Events: what the first clear unlocks for good. */
   unlocks?: { car?: string; items?: string[] };
 }
@@ -40,6 +43,7 @@ export const DIVISIONS: DivisionDef[] = [
   { id: "combat", name: "Combat Division", blurb: "Weapons free. Standard drivers; tuned cars from the third event.", needs: 3 },
   { id: "advanced", name: "Advanced Division", blurb: "Expert drivers, upgraded hardware, longer events.", needs: 3 },
   { id: "championship", name: "Championship", blurb: "Master drivers in fully developed cars.", needs: 3 },
+  { id: "teams", name: "Team Series", blurb: "Two even teams of master drivers. Your team wins, or nobody does.", needs: 3 },
 ];
 
 export const EVENTS: EventDef[] = [
@@ -67,6 +71,14 @@ export const EVENTS: EventDef[] = [
   { id: "x3", division: "championship", name: "Iron Crown", blurb: "Ironworks, masters, everything they have.", track: "ironworks", mode: "battleRace", laps: 5, difficulty: "master", rivals: ["cipher", "riot", "bulwark"], tier: 4, clearPlace: 3, firstClear: 175 },
   { id: "x5", division: "championship", name: "Sudden Death", blurb: "Elimination over the Ironworks overpass. Two strikes and you are out.", track: "ironworks", mode: "elimination", laps: 5, difficulty: "master", rivals: ["cipher", "riot", "bulwark", "specter", "vector"], tier: 4, clearPlace: 4, strikes: 2, firstClear: 200 },
   { id: "x4", division: "championship", name: "Grand Final", blurb: "Seven laps of Apex Circuit for the title.", track: "apex-circuit", mode: "battleRace", laps: 7, difficulty: "master", rivals: ["vector", "specter", "blitz"], tier: 4, clearPlace: 3, firstClear: 200 },
+  // ---------------------------------------------------------- Team Series
+  // Even teams. No company has cars on both sides (Independents belong to no company; every
+  // Relic is one company). Your own car is your choice.
+  { id: "t1", division: "teams", name: "Tag Team", blurb: "Two against two, no weapons. Blitz's Razorvolt drives with you against Vantage's Riot and Viper. The first car home wins it for its team.", track: "neon-circuit", mode: "race", laps: 4, difficulty: "master", rivals: ["riot", "viper"], allies: ["blitz"], teams: true, tier: 3, firstClear: 225 },
+  { id: "t2", division: "teams", name: "Crossfire", blurb: "Parallax (Cipher and Specter) with you against Bastion's Bulwark and Halberd, with Frost's Whiteout on their side. First car home wins.", track: "velocity-run", mode: "battleRace", laps: 5, difficulty: "master", rivals: ["bulwark", "halberd", "frost"], allies: ["cipher", "specter"], teams: true, tier: 3, firstClear: 225 },
+  { id: "t3", division: "teams", name: "Relic Siege", blurb: "Bastion's Bulwark and Halberd hold the line with you against three Relics: Ember's Rho, Quark's Boson and the Rev-9 prototype.", track: "ironworks", mode: "battle", laps: 99, difficulty: "master", rivals: ["ember", "quark", "rev9"], allies: ["bulwark", "halberd"], teams: true, tier: 3, firstClear: 250, battle: { takedowns: 15, seconds: 300 } },
+  { id: "t4", division: "teams", name: "Last Team Standing", blurb: "Elimination for teams: the last car across the line each lap is out, and so is any car disabled twice. Riot and Specter ride with you; knock out Bastion's Bulwark and Halberd, and Aurum's Goldveil.", track: "apex-circuit", mode: "elimination", laps: 5, difficulty: "master", rivals: ["bulwark", "halberd", "aurum"], allies: ["riot", "specter"], teams: true, tier: 4, strikes: 2, firstClear: 250 },
+  { id: "t5", division: "teams", name: "Grand Convoy", blurb: "The finale: Ember and Quark bring the Relics to your side against Redline's works team and Hauler's Freewheel supertruck.", track: "ironworks", mode: "battleRace", laps: 6, difficulty: "master", rivals: ["blitz", "vector", "hauler"], allies: ["ember", "quark"], teams: true, tier: 3, firstClear: 300 },
 ];
 
 /** Special Events: one-off challenges outside the divisions. Always open; each unlocks something. */
@@ -91,8 +103,10 @@ export const getEvent = (id: string): EventDef => {
 export const eventsIn = (divisionId: string): EventDef[] => EVENTS.filter((e) => e.division === divisionId);
 
 /** Did this result clear the event? */
-export function clearsEvent(e: EventDef, result: { finished: boolean; place: number; bestLap: number }): boolean {
+export function clearsEvent(e: EventDef, result: { finished: boolean; place: number; bestLap: number; teamWon?: boolean }): boolean {
   if (!result.finished) return false;
+  // Team events: your team has to win; where you finish yourself does not matter.
+  if (e.teams) return result.teamWon === true;
   if (e.targetLap !== undefined) return result.bestLap <= e.targetLap;
   return result.place <= (e.clearPlace ?? 3);
 }

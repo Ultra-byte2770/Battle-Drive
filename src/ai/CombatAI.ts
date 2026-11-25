@@ -154,7 +154,7 @@ export class CombatAI {
     const driver = this.driver;
     if (!driver) return;
     const L = track.length;
-    const counts = (o: Vehicle): boolean => o !== v && isVulnerable(o) && !o.intangible && !o.finished;
+    const counts = (o: Vehicle): boolean => o !== v && isVulnerable(o) && !o.intangible && !o.finished && !v.isTeammate(o);
     const forward = (o: Vehicle): number => (((o.s - v.s) % L) + L) % L - (v.halfLength + o.halfLength);
     const backward = (o: Vehicle): number => (((v.s - o.s) % L) + L) % L - (v.halfLength + o.halfLength);
     // Re-pick at the driver's reaction rate, or at once if the quarry stops counting.
@@ -302,7 +302,8 @@ export class CombatAI {
     const v = this.vehicle;
     this.ahead = this.behind = null;
     for (const o of vehicles) {
-      if (o === v || o.level !== v.level || !isVulnerable(o)) continue;
+      // Teammates are neither threats nor targets.
+      if (o === v || o.level !== v.level || !isVulnerable(o) || v.isTeammate(o)) continue;
       const along = track.delta(v.s, o.s);
       const n: Neighbour = { v: o, gap: Math.abs(along), dist: Math.hypot(o.x - v.x, o.y - v.y) };
       if (along > 0) {

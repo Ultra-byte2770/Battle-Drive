@@ -2,7 +2,7 @@
 
 Top-down 2D autonomous combat racing for the browser. Cars follow the circuit by themselves;
 you control a persistent throttle, your lane, two weapons and one piece of equipment.
-Version 1.6.1. History of every milestone: `CHANGELOG.md`.
+Version 1.7.0. History of every milestone: `CHANGELOG.md`.
 
 ## Play it
 
@@ -69,15 +69,35 @@ Every control can be rebound in Settings; on-screen key hints follow your bindin
 - **Modes:** Battle Race, Race, Battle (takedowns; the AI hunts rather than races), Elimination (last car across
   the line each lap is out, and so is a car disabled three times; last car running wins), Street Race (one run
   through a procedurally generated city, with police and a possible boss), Time Trial (per-track records).
-- **Campaign:** four divisions of five events (one Elimination in each) with first-clear bonuses; six named rivals with
-  their own cars, loadouts and personalities.
+- **Campaign:** four divisions of five events (one Elimination in each) with first-clear bonuses, then
+  the **Team Series**; thirteen named rivals, each with their own car, loadout and personality.
+- **Teams** (Race, Battle Race, Battle and Elimination): two teams, Blue (yours) and Orange.
+  Teammates cannot target or hurt each other: shots, rockets and beams pass through them, and
+  their mines, blasts, fields, jams and collisions do no harm.
+  - Race and Battle Race: the first car home wins it for its team, and that ends the race.
+  - Battle: the first team to a combined 15 takedowns (a solo Battle is first to 10), or the
+    higher total when time runs out.
+  - Elimination: the usual rules knock out single cars; a team wins once every car on the
+    other team is out. If you are knocked out while teammates are still running, the race goes
+    on and the camera follows a teammate.
+  - The **Team Series** opens after three Championship events. It has five events with even
+    teams and master drivers: Tag Team (Race, 2 v 2), Crossfire (Battle Race), Relic Siege
+    (Battle), Last Team Standing (Elimination) and Grand Convoy (Battle Race), all 3 v 3 apart
+    from Tag Team.
+    - No company has cars on both sides. Independent cars belong to no company, and every Relic
+      is one company.
+    - Seven new rivals drive the cars that had no named driver: Halberd (Valiant), Viper
+      (Venomstrike), Frost (Whiteout), Aurum (Goldveil), Hauler (Freewheel), Ember (Rho) and
+      Quark (Boson).
+    - Clearing an event means your team wins, wherever you finish yourself.
 - **Special Events:** one-off challenges outside the divisions, always open. The first is a
   one-on-one Battle against the Rev-9 prototype on Velocity Run (first to 5 takedowns, or the
   better score after 4 minutes). Winning it unlocks the Rev-9 and the three Relic items.
 - **Free Play:** track, mode, laps, AI difficulty (Rookie to Master), 1-5 opponents, field,
   personality (Defensive, Tactical, Aggressive, Reckless or mixed), rival tech level. The
   **Choose** field lets you fill each opponent slot yourself: a named rival, a particular car,
-  or random. No two opponents share a car unless it is yours.
+  or random. No two opponents share a car unless it is yours. **Teams: Two teams** puts you on
+  Blue; click each opponent to choose which side it drives for (at least one stays on Orange).
 - **Combat:** 24 weapons and 15 equipment items: 9 generic weapons and 7 generic equipment
   items, 15 manufacturer exclusives with compatibility by manufacturer, the Freewheel's four
   built-in systems, and 4 Relic items that fit every car but cost double energy on anything
@@ -127,7 +147,7 @@ credits (about 100 per minute); fully upgrading one car takes about 40 races.
 
 ## Verified
 
-Ten headless suites (`npm test`): racing physics and AI (16 races), combat rules, the generic
+Eleven headless suites (`npm test`): racing physics and AI (16 races), combat rules, the generic
 arsenal, manufacturer technology, garage and progression, game content (tracks, overpass,
 modes, personalities, campaign, every tutorial lesson completed by a scripted learner), and save
 compatibility (a Milestone 6 save loads with nothing lost). Each milestone was also run through
@@ -135,7 +155,8 @@ headless Chrome, in both the served build and the single file, with no console e
 The Relic suite (`tools/relic-test.mjs`) covers the Relic items, energy rules, car traits,
 whole-number stats, the Special Event and Boson unlocks, and the Free Play lineup picker. The
 rig suite (`tools/rig-test.mjs`) covers the Freewheel's systems, the Rho and the Ember Veil,
-and the stronger Gravity Well and Displacement Pulse.
+and the stronger Gravity Well and Displacement Pulse. The team suite (`tools/team-test.mjs`)
+covers no friendly fire, each mode's team win, the Free Play team choices and the Team Series.
 
 ## Known limitations
 
@@ -149,6 +170,11 @@ and the stronger Gravity Well and Displacement Pulse.
 - Barriers block shots and projectiles, so long-range weapons mostly work on straights.
 - The Freewheel's trailer is drawn articulated, but for collisions and line of fire the truck
   is one straight 12.6 m body, so on tight corners the trailer can look slightly off its hitbox.
+- Team races end as soon as they are decided. In Race and Battle Race that's when the first
+  car is home; anyone still running is classified where they were at that moment.
+- Team Series difficulty was tuned against a Master-level simulated driver with Level 3
+  upgrades. Its team won about a third of the time (Tag Team 2 of 4, Crossfire 1 of 4, Relic
+  Siege 1 of 4, Last Team Standing 2 of 6, Grand Convoy 1 of 4).
 - The Rev-9 duel was tuned against a Master-level simulated driver in a stock car, who won about
   half the time. How hard it is for a person has not been measured.
 - Saving and resuming an unfinished race, touch and gamepad input, Aero Blades
@@ -175,7 +201,7 @@ src/
   tutorial/  Lessons.ts                    (lesson steps checked against the live simulation)
   audio/     Audio.ts                      (Web Audio synthesis)
 public/      index.html, styles.css, assets/cars/*.png, assets/ui/*
-tools/       build.mjs, serve.mjs, and the ten test suites (*-test.mjs) with save fixtures in tools/fixtures/
+tools/       build.mjs, serve.mjs, and the eleven test suites (*-test.mjs) with save fixtures in tools/fixtures/
 dist/        prebuilt output + battle-drive-standalone.html
 ```
 

@@ -25,6 +25,25 @@ export interface FreePlayChoice {
   lineup?: string[];
   personality: Personality | "mixed";
   rivalTech: "stock" | "matched";
+  /** Two teams (Race, Battle Race, Battle, Elimination only). */
+  teams?: boolean;
+  /** Team of each opponent slot: 0 = with you (Blue), 1 = against you (Orange). */
+  teamOf?: number[];
+}
+
+/** Modes that can be run as two teams. */
+export const TEAM_MODES: GameMode[] = ["race", "battleRace", "battle", "elimination"];
+/** Team Battle: the first team to this many takedowns wins (a solo Battle is first to 10). */
+export const TEAM_BATTLE = { takedowns: 15, seconds: 300 };
+
+/**
+ * The team of each opponent slot, as the player set it. At least one opponent is always on
+ * the other team (a later slot is moved across if every one was put on yours).
+ */
+export function teamAssignment(c: Pick<FreePlayChoice, "opponents" | "teamOf">): number[] {
+  const out = Array.from({ length: c.opponents }, (_, i) => (c.teamOf?.[i] === 0 || c.teamOf?.[i] === 1 ? c.teamOf[i] : i % 2 === 0 ? 1 : 0));
+  if (out.length && !out.includes(1)) out[out.length - 1] = 1;
+  return out;
 }
 
 export function freePlayRivals(c: FreePlayChoice): RivalSpec[] {
@@ -114,6 +133,12 @@ function pickedRivals(c: FreePlayChoice, pers: (i: number) => Personality): Riva
 export function freePlayConfig(c: FreePlayChoice, playerLoadout: Loadout, upgrades: CarUpgrades): RaceConfig {
   const lv = Object.values(playerLoadout.levels ?? {});
   const avgLevel = lv.length ? lv.reduce((a, b) => a + b, 0) / lv.length : 1;
+  const teams = !!c.teams && TEAM_MODES.includes(c.mode) && c.opponents > 0;
+  const rivals = freePlayRivals(c);
+  if (teams) {
+    const t = teamAssignment(c);
+    rivals.forEach((r, i) => (r.team = t[i]));
+  }
   return {
     trackId: c.trackId,
     laps: c.laps,
@@ -122,7 +147,9 @@ export function freePlayConfig(c: FreePlayChoice, playerLoadout: Loadout, upgrad
     mode: c.mode,
     playerLoadout,
     playerUpgrades: upgrades,
-    rivals: freePlayRivals(c),
+    rivals,
+    teams,
+    ...(teams && c.mode === "battle" ? { battle: TEAM_BATTLE } : {}),
     // "Matched" rivals get the same vehicle upgrade levels and the average item level of the player's loadout.
     rivalUpgrades: c.rivalTech === "matched" ? upgrades : undefined,
     rivalItemLevel: c.rivalTech === "matched" ? Math.round(avgLevel) : 1,
@@ -139,10 +166,15 @@ export function eventConfig(e: EventDef, carId: string, playerLoadout: Loadout, 
     playerCarId: carId,
     playerLoadout,
     playerUpgrades: upgrades,
-    rivals: e.rivals.map((id) => {
+    // Team events: the allies drive for the player's team (0), the rivals for the other (1).
+    rivals: [
+      ...(e.teams ? (e.allies ?? []).map((id) => ({ id, team: 0 })) : []),
+      ...e.rivals.map((id) => ({ id, team: 1 })),
+    ].map(({ id, team }) => {
       const r = getRival(id);
-      return { carId: r.car, name: r.name, loadout: r.loadout, personality: r.personality };
+      return { carId: r.car, name: r.name, loadout: r.loadout, personality: r.personality, ...(e.teams ? { team } : {}) };
     }),
+    teams: !!e.teams,
     rivalUpgrades: tierUp,
     rivalItemLevel: e.tier,
     difficulty: e.difficulty,

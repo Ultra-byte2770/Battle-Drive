@@ -6,7 +6,7 @@ import { getCar } from "../data/cars.js";
 import { Input, keyHints } from "../input/Input.js";
 import { computeReward, RaceReward } from "../progression/Rewards.js";
 import { Progress, SaveStorage } from "../progression/Save.js";
-import { Race, RaceConfig } from "../race/Race.js";
+import { Race, RaceConfig, TEAMS } from "../race/Race.js";
 import { eventConfig, freePlayConfig } from "../race/Setups.js";
 import { Assets } from "../render/Assets.js";
 import { Camera } from "../render/Camera.js";
@@ -525,7 +525,7 @@ export class Game {
         pr.addCredits(reward.total);
         const st = pr.data.stats;
         st.races++;
-        if (me.place === 1 && race.racers.length > 1) st.wins++;
+        if (race.teamResult ? race.teamResult.winner === me.team : me.place === 1 && race.racers.length > 1) st.wins++;
         if (race.mode === "street") pr.recordStreet(race.boss !== null);
         st.takedowns += me.combat.takedowns;
         if (race.mode === "street" && this.unlockedThisRace) {
@@ -537,7 +537,7 @@ export class Game {
         if (s.eventId) {
           const e = getEvent(s.eventId);
           const wasCleared = !!pr.data.campaign[e.id]?.cleared;
-          const bonus = pr.recordEvent(e.id, { finished: me.finished, place: me.place, bestLap: me.bestLapTime });
+          const bonus = pr.recordEvent(e.id, { finished: me.finished, place: me.place, bestLap: me.bestLapTime, teamWon: race.teamResult?.winner === me.team });
           const cleared = pr.data.campaign[e.id].cleared;
           if (bonus) {
             reward.lines.push({ label: "First clear bonus", credits: bonus });
@@ -551,9 +551,11 @@ export class Game {
           extra.next = cleared && !special ? "NEXT EVENT" : null;
           extra.again = cleared ? "RACE AGAIN" : "RETRY";
         }
+        if (race.teamResult && !s.eventId) extra.outcome = teamOutcome(race);
         pr.persist();
       }
     }
+    if (race.teamResult && s.eventId && extra.outcome) extra.outcome.html = teamOutcome(race).html + "<br>" + extra.outcome.html;
     this.screen = "results";
     this.menu.showResults(race, reward, pr.data.credits, extra);
   }
@@ -585,7 +587,8 @@ export class Game {
 
     const paused = FROZEN.includes(this.screen);
     const a = paused ? 1 : alpha;
-    const p = race.player;
+    // Team Elimination: once you are out, the camera rides with a teammate still running.
+    const p = race.focus;
     const px = lerp(p.prevX, p.x, a), py = lerp(p.prevY, p.y, a);
     this.camera.update(frameDt, p, px, py, race.track, this.renderer.viewW, this.renderer.viewH);
     this.renderer.draw(race, this.camera, a, frameDt, paused);
@@ -599,4 +602,17 @@ export class Game {
       }
     }
   }
+}
+
+/** The results banner for a team race: who won, and how. */
+function teamOutcome(race: Race): { ok: boolean; html: string } {
+  const r = race.teamResult!;
+  const won = r.winner === race.player.team;
+  const name = `TEAM ${TEAMS[r.winner].name.toUpperCase()}`;
+  const how =
+    r.how === "finish" ? `${race.standings.find((v) => v.place === 1)?.driverName ?? "Their car"} crossed the line first` :
+    r.how === "wipeout" ? "the other team was eliminated" :
+    r.how === "points" ? `first to ${race.battleTarget.takedowns} takedowns (${r.scores[0]}–${r.scores[1]})` :
+    `ahead when time ran out (${r.scores[0]}–${r.scores[1]})`;
+  return { ok: won, html: `<b>${won ? "YOUR TEAM WINS" : "YOUR TEAM LOSES"}</b> · <span style="color:${TEAMS[r.winner].color}">${name}</span> · ${how}` };
 }

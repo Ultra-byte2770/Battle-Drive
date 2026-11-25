@@ -36,6 +36,9 @@ export interface RaceSettings {
   personality: string;
   /** Free Play "Choose" field: one entry per opponent slot ("random", "rival:<id>" or "car:<id>"). */
   lineup: string[];
+  /** Free Play teams: "off" or "on" (two teams), and each opponent slot's team (0 = yours). */
+  teams: string;
+  teamOf: number[];
 }
 
 export interface Options {
@@ -113,7 +116,7 @@ export function newSave(): SaveData {
     cars,
     ownedCars: [...STARTER_CAR_IDS],
     selectedCar: CARS[0].id,
-    settings: { laps: 5, difficulty: "standard", mode: "battleRace", field: "mixed", rivalTech: "stock", track: "neon-circuit", opponents: 3, rivalGear: "manufacturer", personality: "tactical", lineup: ["random", "random", "random", "random", "random"] },
+    settings: { laps: 5, difficulty: "standard", mode: "battleRace", field: "mixed", rivalTech: "stock", track: "neon-circuit", opponents: 3, rivalGear: "manufacturer", personality: "tactical", lineup: ["random", "random", "random", "random", "random"], teams: "off", teamOf: [1, 0, 1, 0, 1] },
     stats: { races: 0, wins: 0, takedowns: 0, creditsEarned: 0 },
     campaign: {},
     records: {},
@@ -183,6 +186,8 @@ export function sanitizeSave(raw: unknown): SaveData {
     d.difficulty = pick(rs.difficulty, ["rookie", "standard", "expert", "master"], d.difficulty);
     d.mode = pick(rs.mode, ["battleRace", "race", "battle", "timeTrial", "elimination", "street"], d.mode);
     d.field = pick(rs.field, ["mixed", "mirror", "rivals", "pick"], d.field);
+    d.teams = pick(rs.teams, ["off", "on"], d.teams);
+    if (Array.isArray(rs.teamOf)) for (let i = 0; i < d.teamOf.length; i++) if (rs.teamOf[i] === 0 || rs.teamOf[i] === 1) d.teamOf[i] = rs.teamOf[i];
     if (Array.isArray(rs.lineup)) {
       for (let i = 0; i < d.lineup.length; i++) {
         const v = rs.lineup[i];
@@ -496,7 +501,7 @@ export class Progress {
    * Record a campaign result. Returns the first-clear bonus paid (0 if the event was
    * already cleared or was not cleared this time). Replays never pay the bonus again.
    */
-  recordEvent(eventId: string, result: { finished: boolean; place: number; bestLap: number }): number {
+  recordEvent(eventId: string, result: { finished: boolean; place: number; bestLap: number; teamWon?: boolean }): number {
     const e = getEvent(eventId);
     const rec = (this.data.campaign[eventId] ??= { cleared: false, bestPlace: 9, bestLap: 0, attempts: 0 });
     rec.attempts++;

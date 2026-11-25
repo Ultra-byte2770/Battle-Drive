@@ -47,6 +47,7 @@ export interface TargetGeometry {
 export function isValidTarget(track: Track, shooter: Vehicle, target: Vehicle, weapon: TargetGeometry): boolean {
   if (target === shooter || target.level !== shooter.level || !isVulnerable(target)) return false;
   if (shooter.police && target.police) return false; // police never target each other
+  if (shooter.isTeammate(target)) return false; // nor do teammates
   const dx = target.x - shooter.x, dy = target.y - shooter.y;
   const dist = Math.hypot(dx, dy);
   if (dist > weapon.range || dist < 0.5) return false;
@@ -115,7 +116,7 @@ export function castRay(track: Track, shooter: Vehicle, vehicles: Vehicle[], ox:
   let hit: Vehicle | null = null;
   for (const v of vehicles) {
     // Intangible cars (disabled, phased) let ordinary fire pass through.
-    if (v === shooter || v.level !== shooter.level || v.intangible) continue;
+    if (v === shooter || v.level !== shooter.level || v.intangible || shooter.isTeammate(v)) continue; // shots pass teammates
     const t = rayVehicle(ox, oy, dx, dy, v);
     if (t < best) {
       best = t;
@@ -145,7 +146,7 @@ export function castPiercingRay(track: Track, shooter: Vehicle, vehicles: Vehicl
   const reach = Math.min(range, wall);
   const found: { v: Vehicle; t: number }[] = [];
   for (const v of vehicles) {
-    if (v === shooter || v.level !== shooter.level || v.intangible) continue;
+    if (v === shooter || v.level !== shooter.level || v.intangible || shooter.isTeammate(v)) continue;
     const t = rayVehicle(ox, oy, dx, dy, v);
     if (t < reach) found.push({ v, t });
   }

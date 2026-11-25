@@ -1,6 +1,6 @@
 {
   "name": "battle-drive",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "Battle Drive - top-down autonomous combat racing",
   "private": true,
   "type": "module",
@@ -16,7 +16,7 @@
     "test:progress": "node tools/progress-test.mjs",
     "test:content": "node tools/content-test.mjs",
     "test:compat": "node tools/compat-test.mjs",
-    "test": "node tools/sim-test.mjs && node tools/combat-test.mjs && node tools/arsenal-test.mjs && node tools/tech-test.mjs && node tools/progress-test.mjs && node tools/content-test.mjs && node tools/compat-test.mjs && node tools/street-test.mjs && node tools/relic-test.mjs && node tools/rig-test.mjs"
+    "test": "node tools/sim-test.mjs && node tools/combat-test.mjs && node tools/arsenal-test.mjs && node tools/tech-test.mjs && node tools/progress-test.mjs && node tools/content-test.mjs && node tools/compat-test.mjs && node tools/street-test.mjs && node tools/relic-test.mjs && node tools/rig-test.mjs && node tools/team-test.mjs"
   },
   "devDependencies": {
     "typescript": ">=5.4"
