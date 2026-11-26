@@ -2,6 +2,37 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.8.2 — The AI fights in Battle and Takeover
+
+Laps don't count in Battle or Takeover, so the AI now fights instead of racing. This includes
+an AI driving the Takeover truck.
+- **Picking a quarry:** the nearest car behind counts as well as the one ahead. A car nobody else
+  is after counts extra, so fights spread over the field.
+- **Getting behind it:** when the quarry is behind, the AI eases off (to no less than half its
+  top speed) and lets it past, so it ends up behind it with the guns bearing. It does not try
+  this with a car that is on its tail hunting it, because that car would not let it past.
+- **Staying behind it:** within range, it holds fighting distance behind its quarry instead of
+  driving past. It doesn't drop below 30% of its top speed.
+- **Lining up:** it steers into line for any aimed weapon, not only narrow-cone ones on
+  straights.
+- **Firing and blocking:** it fires more often (fire duty ×1.2), dips 25% deeper into its
+  energy, and no longer weaves to block overtakes.
+- **The Takeover truck** treats the cars chasing it as prey: it eases off and fights them
+  instead of running away.
+- **Measured** over Free Play rounds on three tracks (Expert, five opponents), 1.8.1 → 1.8.2:
+
+  | Mode | Damage per minute | Takedowns per minute | Truck takedowns per minute | AI time with a target |
+  |---|---|---|---|---|
+  | Battle | 958 → 1,313 | 10.6 → 17.6 | n/a | 23% → 39% |
+  | Takeover, solo | 541 → 1,672 | 2.7 → 13.7 | 0.6 → 2.0 | 14% → 41% |
+  | Takeover, teams | 400 → 1,145 | 2.5 → 8.8 | 0.6 → 1.3 | 7% → 28% |
+
+  Takeover rounds now usually end on the point goal.
+- **Trade-off:** the cars fight in pairs and groups round the track rather than as one field. A
+  player who only drives laps meets them less often: company within 30 m fell from about 50% to
+  about 30% of the time. The battle checks in `tools/combat-test.mjs` now test the fighting
+  itself.
+
 ## 1.8.1 — Takeover AI
 
 - **The AI focuses on the truck.** While the truck is neutral or a rival has it, AI cars hunt it

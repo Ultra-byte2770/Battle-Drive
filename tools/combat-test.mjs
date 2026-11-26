@@ -225,43 +225,43 @@ for (const difficulty of ["rookie", "standard", "expert", "master"]) {
   }
 }
 
-console.log("\nBattle mode: drivers hunt instead of racing off");
+console.log("\nBattle mode: drivers fight instead of racing off");
 {
-  // Same battles with the hunting behaviour on (as shipped) and off (pure racing lines).
+  // Same battles with the AI fighting (as shipped: hunting with combat focus) and off (pure racing
+  // lines). 1.8.2: laps don't count in Battle, so the AI fights rather than races. It picks the
+  // nearest car behind as well as ahead, eases off to let it past, holds fighting distance behind
+  // its quarry and goes for cars nobody else is after. That means pairs and groups fighting at
+  // their own pace round the track, not one field racing together. A player who never fights gets
+  // less company than in 1.8.1 (roughly 50% down to 30% in a 20-battle sweep), so the checks are
+  // the fighting itself.
   const run = (hunt) => {
-    let spread = 0, td = 0, near = 0, steps = 0, ended = 0;
+    let td = 0, dmg = 0, near = 0, steps = 0, ended = 0, aim = 0, samples = 0;
     for (const trackId of ["neon-circuit", "ironworks"]) for (const difficulty of ["rookie", "expert"]) {
       const race = new Race({ trackId, laps: 99, mode: "battle", playerCarId: "razorvolt", autopilot: true, difficulty, battle: { takedowns: 99, seconds: 120 } });
       for (const g of race.gunners.values()) g.hunting = hunt && g.vehicle !== race.player;
-      const L = race.track.length;
       let n = 0;
       while (race.state !== "finished" && n < 60 * 200) {
         race.step(SIM_DT, null);
         n++;
+        for (const d of race.combat.events.damage) if (d.attacker) dmg += d.amount;
         if (n < 300) continue;
-        const ss = race.vehicles.map((v) => v.s).sort((a, b) => a - b);
-        let maxGap = 0;
-        for (let i = 0; i < ss.length; i++) maxGap = Math.max(maxGap, (((ss[(i + 1) % ss.length] - ss[i]) % L) + L) % L || L);
-        spread += 1 - maxGap / L;
         const me = race.player;
         if (race.vehicles.some((o) => o !== me && Math.hypot(o.x - me.x, o.y - me.y) < 30)) near++;
         steps++;
+        if (n % 30 === 0) for (const v of race.vehicles) if (v !== me && !v.combat.disabled) { samples++; if (v.combat.target) aim++; }
       }
       if (race.state === "finished") ended++;
       td += race.vehicles.reduce((a, v) => a + v.combat.takedowns, 0);
     }
-    return { spread: spread / steps, td, near: near / steps, ended };
+    return { td, dmg, near: near / steps, ended, aim: aim / samples };
   };
   const on = run(true), off = run(false);
-  console.log(`  hunting: field spread ${(100 * on.spread).toFixed(0)}% of the lap, player has company ${(100 * on.near).toFixed(0)}%, takedowns ${on.td}` +
-    `  |  racing: ${(100 * off.spread).toFixed(0)}%, ${(100 * off.near).toFixed(0)}%, ${off.td}`);
+  console.log(`  fighting: takedowns ${on.td}, damage ${on.dmg.toFixed(0)}, AI with a target ${(100 * on.aim).toFixed(0)}%, a lap-driving player has company ${(100 * on.near).toFixed(0)}%` +
+    `  |  racing: ${off.td}, ${off.dmg.toFixed(0)}, ${(100 * off.aim).toFixed(0)}%, ${(100 * off.near).toFixed(0)}%`);
   check(on.ended === 4 && off.ended === 4, "every battle reaches its time limit and ends");
-  check(on.spread < off.spread, "hunters keep the field closer together than racers do");
-  check(on.td > off.td, "hunters score more takedowns than racers do");
-  // The racing baseline moves with every AI and weapon change (1.5: drivers keep an aimed weapon ready;
-  // 1.6: a much stronger Gravity Well bunches the field), so this checks hunting on its own terms:
-  // company at least 60% of the time, and within 12 points of a field that just races.
-  check(on.near >= 0.6 && on.near >= off.near - 0.12, "a player who just drives laps still has company most of the time");
+  check(on.td > off.td * 1.3, "fighting drivers score far more takedowns than racers do");
+  check(on.dmg > off.dmg * 1.2 && on.aim > off.aim, "they deal more damage and spend more time with a target");
+  check(on.near >= 0.15, "a player who just drives laps still runs into fights");
 }
 
 console.log("\nElimination: last across the line each lap is out, and so is a car disabled too often");

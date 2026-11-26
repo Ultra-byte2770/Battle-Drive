@@ -2,7 +2,7 @@
 
 Top-down 2D autonomous combat racing for the browser. Cars follow the circuit by themselves;
 you control a persistent throttle, your lane, two weapons and one piece of equipment.
-Version 1.8.1. History of every milestone: `CHANGELOG.md`.
+Version 1.8.2. History of every milestone: `CHANGELOG.md`.
 
 ## Play it
 
@@ -95,6 +95,9 @@ Every control can be rebound in Settings; on-screen key hints follow your bindin
     driver gets their own car back and whoever disabled it takes the truck.
   - First to 4 points wins (6 for a team), or the most points after 6 minutes.
   - Nobody can start a Takeover in a supertruck. Teams can be used.
+  - In Battle and Takeover the AI fights rather than races, since laps don't count. It takes on
+    the nearest car behind or ahead, lets a car behind it pass, and holds fighting distance.
+    The truck's driver does the same.
   - The AI goes after the truck and holds fire on other cars unless they attack it. In teams it
     responds to who has the truck. If the other team has it, or nobody does, they hunt it. If
     their own team has it, they escort it and attack whoever threatens it.

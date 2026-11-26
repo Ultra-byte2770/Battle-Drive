@@ -15,6 +15,19 @@ const QUARRY = new WeakMap<Vehicle, Vehicle | null>();
 const FOCUS_RANGE = 400;
 /** Takeover: how far an escort may run ahead of its team's truck before easing off (m). */
 const ESCORT_LEAD = 20;
+/** Combat focus: a car behind counts as this many times further away than one ahead. */
+const BEHIND_COST = 1.3;
+/** Combat focus: slowest pace (fraction of top speed) when easing off for a quarry behind, or holding station. */
+let EASE_FLOOR = 0.5;
+let HOLD_FLOOR = 0.3;
+/** Combat focus: a car nobody else is hunting counts as this much nearer. */
+let UNHUNTED_COST = 0.35;
+/** Tuning hook for the balance scripts. */
+export const COMBAT_FOCUS = {
+  set ease(n: number) { EASE_FLOOR = n; },
+  set hold(n: number) { HOLD_FLOOR = n; },
+  set unhunted(n: number) { UNHUNTED_COST = n; },
+};
 
 interface Neighbour {
   v: Vehicle;
@@ -56,6 +69,12 @@ export class CombatAI {
   hunting = false;
   /** Takeover: hunt this car (the supertruck) whenever it can be hit. */
   forceQuarry: Vehicle | null = null;
+  /**
+   * Battle and Takeover (no laps): fight rather than race. The quarry can be the nearest car behind
+   * as well as ahead (we ease off and let it come past), we sit at fighting distance behind it
+   * instead of driving past, and we line up for aimed weapons whenever the road allows.
+   */
+  combatFocus = false;
   /** Takeover: our team's supertruck, to stay with (escort) rather than racing off ahead of it. */
   escort: Vehicle | null = null;
   private quarry: Vehicle | null = null;
@@ -165,6 +184,8 @@ export class CombatAI {
     const counts = (o: Vehicle): boolean => o !== v && isVulnerable(o) && !o.intangible && !o.finished && !v.isTeammate(o);
     const forward = (o: Vehicle): number => (((o.s - v.s) % L) + L) % L - (v.halfLength + o.halfLength);
     const backward = (o: Vehicle): number => (((v.s - o.s) % L) + L) % L - (v.halfLength + o.halfLength);
+    // Takeover: the AI driving the supertruck.
+    const truckHunter = this.combatFocus && !!v.def.supertruck;
     // Re-pick at the driver's reaction rate, or at once if the quarry stops counting.
     this.quarryTimer -= dt;
     if (this.quarry && !counts(this.quarry)) this.quarry = null;
@@ -175,6 +196,18 @@ export class CombatAI {
         if (!counts(o)) continue;
         let g = forward(o);
         if (g < 0) g += L; // alongside: not "ahead" yet
+        // Fighting, not racing: a car just behind is as good a quarry as one just ahead.
+        if (this.combatFocus) {
+          const b = backward(o);
+          // (Not one already on our tail hunting us: it will not let us get behind it.)
+          // (The Takeover truck is the exception: everyone is after it, and it has to fight them.)
+          if (b >= 0 && (QUARRY.get(o) !== v || truckHunter) && b * BEHIND_COST < g) g = b * BEHIND_COST;
+          // Spread out over the field: a car nobody else is after is worth going for, so nobody
+          // (a player who just drives, say) is left without a fight.
+          let hunted = false;
+          for (const x of vehicles) if (x !== v && QUARRY.get(x) === o) hunted = true;
+          if (!hunted) g *= UNHUNTED_COST;
+        }
         if (o === this.quarry) g -= 15; // stick with the current choice unless another is clearly nearer
         if (g < bestGap) {
           bestGap = g;
@@ -250,6 +283,23 @@ export class CombatAI {
       }
     }
 
+    if (this.combatFocus) {
+      const back = backward(q);
+      if (back >= -1 && back * BEHIND_COST < gap && (QUARRY.get(q) !== v || q === this.forceQuarry || truckHunter)) {
+        // The quarry is behind us: ease off and let it come past, so we end up behind it with
+        // the guns bearing. (Not below a brisk pace: it may be easing off for someone too.)
+        const top = v.stats.topSpeed;
+        driver.speedLimit = Math.max(top * (back < 60 ? EASE_FLOOR : EASE_FLOOR + 0.12), q.speed - 4 - clamp((back - 5) / 10, 0, 4));
+        return;
+      }
+      if (gap > 3 && gap < ideal + 14 && this.hasForwardGun()) {
+        // In range ahead: hold fighting distance behind it rather than driving past it.
+        // (Never down to a crawl: a pair that keeps checking each other's pace leaves a car that
+        // just drives on its own, and fights happen where the cars are.)
+        driver.speedLimit = Math.max(8, v.stats.topSpeed * HOLD_FLOOR, q.speed + (gap - ideal) * 0.6);
+        return;
+      }
+    }
     // Is somebody nearer behind who has nobody to fight? Then ease off and let them come to us
     // (they pass, or they sit on our tail; either way there is a fight). This keeps the field
     // from stringing out round the lap, and it is how a lone car out in front gets company.
@@ -626,10 +676,13 @@ export class CombatAI {
     const v = this.vehicle;
     const c = v.combat;
     const def: WeaponDef = c.weapon.def;
-    if (!needsLock(def) || def.cone > 0.2 || c.target || c.weapon.cooldown > 1 || c.energy < def.energy) return;
+    // Battle / Takeover: line up for any aimed weapon, on all but tight corners.
+    const wide = this.combatFocus;
+    if (!needsLock(def) || def.cone > (wide ? 0.6 : 0.2) || c.target || c.weapon.cooldown > 1 || c.energy < def.energy) return;
     const a = this.ahead;
-    if (!a || a.dist > def.range || a.gap < 8) return;
-    if (Math.abs(track.curvatureAt(v.s)) > 0.01 || Math.abs(track.curvatureAt(a.v.s)) > 0.01) return;
+    if (!a || a.dist > def.range || a.gap < (wide ? 5 : 8)) return;
+    const bend = wide ? 0.02 : 0.01;
+    if (Math.abs(track.curvatureAt(v.s)) > bend || Math.abs(track.curvatureAt(a.v.s)) > bend) return;
     void vehicles;
     this.driver.tacticalLane = a.v.d;
   }

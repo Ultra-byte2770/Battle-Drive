@@ -258,7 +258,7 @@ export class Race {
       // Personality shapes inclination (risk, energy discipline, defending); difficulty shapes judgement.
       const p = PERSONALITIES[spec.personality ?? config.personality ?? "tactical"];
       const style = { ...DRIVER_STYLES[i % DRIVER_STYLES.length], aggression: p.aggression };
-      const mind = {
+      const mind = this.combatMind({
         ...diff,
         cornerCommit: diff.cornerCommit + p.commitBias,
         energyReserve: diff.energyReserve * p.energyReserveMul,
@@ -266,7 +266,7 @@ export class Race {
         defends: p.defends ?? diff.defends,
         shieldBelow: p.shieldBelow,
         fireDuty: Math.min(1, diff.fireDuty * p.fireDutyMul),
-      };
+      });
       const driver = new RacingAI(car, style, mind);
       this.drivers.set(car, driver);
       if (spec.script) {
@@ -289,8 +289,12 @@ export class Race {
     }
     if (this.mode === "street" && config.street?.boss) this.addBoss();
     if (this.mode === "battle" || this.mode === "takeover") {
-      // Takedowns win a battle, not laps: unscripted drivers hunt instead of racing away.
-      for (const [car, gunner] of this.gunners) if (!this.scripted.has(car)) gunner.hunting = true;
+      // Takedowns win a battle, not laps: unscripted drivers hunt instead of racing away, and fight
+      // like it (see CombatAI.combatFocus).
+      for (const [car, gunner] of this.gunners) if (!this.scripted.has(car)) {
+        gunner.hunting = true;
+        gunner.combatFocus = true;
+      }
     }
     this.combat = new CombatSystem(this.track, this.vehicles, this.mode === "battleRace" || this.mode === "battle" || this.mode === "elimination" || this.mode === "street" || this.mode === "takeover");
     if (this.mode === "street") {
@@ -311,8 +315,17 @@ export class Race {
       car.place_on(this.track, this.track.length - back, slot % 2 === 0 ? -GRID_LANE : GRID_LANE);
       this.marks.set(car, []);
     });
-    if (this.mode === "takeover") this.addTruck(config.takeoverTruck ?? "freewheel", diff);
+    if (this.mode === "takeover") this.addTruck(config.takeoverTruck ?? "freewheel", this.combatMind(diff));
     this.updateStandings(false);
+  }
+
+  /**
+   * Battle and Takeover: no laps to defend, only cars to disable. The AI keeps its trigger finger
+   * busier, spends deeper into its energy, and does not waste time blocking overtakes.
+   */
+  private combatMind<T extends DifficultyDef>(mind: T): T {
+    if (this.mode !== "battle" && this.mode !== "takeover") return mind;
+    return { ...mind, fireDuty: Math.min(1, mind.fireDuty * 1.2), energyReserve: mind.energyReserve * 0.75, defends: false };
   }
 
   // ---------------------------------------------------------------- Takeover
@@ -330,6 +343,7 @@ export class Race {
     const style = { ...DRIVER_STYLES[1], aggression: 0.6 };
     this.truckAI = new RacingAI(truck, style, mind);
     this.truckGunner = new CombatAI(truck, mind, style, this.truckAI);
+    this.truckGunner.combatFocus = true; // whoever drives it wins only by disabling cars
     this.drivers.set(truck, this.truckAI);
     this.marks.set(truck, []);
     this.vehicles.push(truck);
