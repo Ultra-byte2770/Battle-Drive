@@ -1,7 +1,7 @@
 # Battle Drive
 
 > **Archive.** This repository also preserves the game's whole development. Each delivered
-> version is a tagged commit (`v0.1.0` … `v1.8.2`). [`docs/HISTORY.md`](docs/HISTORY.md) records
+> version is a commit titled with its version number (`v0.1.0` … `v1.8.2`). [`docs/HISTORY.md`](docs/HISTORY.md) records
 > the requests behind each version, and [`docs/ORIGINAL-PROMPT.md`](docs/ORIGINAL-PROMPT.md) is
 > the original design brief. Every uploaded file is in [`docs/uploads/`](docs/uploads/), the
 > screenshots are in [`docs/screenshots/`](docs/screenshots/), and playable single-file builds

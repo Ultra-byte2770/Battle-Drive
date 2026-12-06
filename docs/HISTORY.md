@@ -6,8 +6,9 @@ US Eastern.
 **Where to find what**
 - **The original design prompt:** [`ORIGINAL-PROMPT.md`](ORIGINAL-PROMPT.md).
 - **What each version changed:** [`../CHANGELOG.md`](../CHANGELOG.md).
-- **Every delivered version:** a git commit and tag in this repository, dated when it was
-  delivered (`git log`, `git checkout v1.4.0`).
+- **Every delivered version:** a git commit titled with its version number, dated when it was
+  delivered. The commits are listed under "Version commits" below. To get one, use
+  `git checkout <commit>`.
 - **Every file uploaded to the chat:** [`uploads/`](uploads/) (index in
   [`uploads/README.md`](uploads/README.md)).
 - **Screenshots shown in the chat:** [`screenshots/`](screenshots/).
@@ -47,6 +48,38 @@ US Eastern.
 | 1.8.0 – 1.8.1 | 25 Nov | Nuke, Decimator, Nuke Phantom, X-52, Takeover mode, Contracts; Takeover AI |
 | 1.8.2 | 25 Nov | The AI fights rather than races in Battle and Takeover |
 | — | 5 Dec | This archive created |
+
+## Version commits
+
+| Version | Commit | Delivered |
+|---|---|---|
+| v0.1.0 | `568ac91` | 2026-11-15 17:03 |
+| v0.2.0 | `364818c` | 2026-11-15 17:33 |
+| v0.3.0 | `f2dc25d` | 2026-11-15 17:45 |
+| v0.4.0 | `036f965` | 2026-11-15 22:43 |
+| v0.5.0 | `e806884` | 2026-11-15 23:33 |
+| v0.6.0 | `e96bed1` | 2026-11-16 12:43 |
+| v0.7.0 | `2021a84` | 2026-11-16 17:51 |
+| v1.0.0 | `9367df9` | 2026-11-16 19:03 |
+| v1.0.1 | `335cd93` | 2026-11-16 19:30 |
+| v1.0.2 | `b3c3960` | 2026-11-18 16:29 |
+| v1.1.0 | `d1834f9` | 2026-11-18 19:31 |
+| v1.2.0 | `0633128` | 2026-11-20 20:19 |
+| v1.3.0 | `91e0e92` | 2026-11-20 20:35 |
+| v1.4.0 | `78e4a8f` | 2026-11-21 17:30 |
+| v1.4.1 | `555329a` | 2026-11-21 17:34 |
+| v1.4.2 | `40e9377` | 2026-11-21 18:25 |
+| v1.4.3 | `01a1b4f` | 2026-11-21 18:31 |
+| v1.5.0 | `a77a0bb` | 2026-11-24 16:51 |
+| v1.5.1 | `0a507d0` | 2026-11-24 17:23 |
+| v1.6.0 | `7aa1fd4` | 2026-11-24 23:09 |
+| v1.6.1 | `4cbf3bb` | 2026-11-24 23:36 |
+| v1.7.0 | `daa4b6c` | 2026-11-25 00:36 |
+| v1.8.1 | `ad28e06` | 2026-11-25 17:48 |
+| v1.8.2 | `160f96a` | 2026-11-25 19:55 |
+
+Git tags could not be pushed from the chat's workspace, which can push branches but not tags.
+To tag these commits yourself, run `tools/tag-versions.sh` from a clone, then `git push --tags`.
 
 ## Requests, word for word (v1.5.0 on)
 

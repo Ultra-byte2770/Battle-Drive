@@ -14,7 +14,10 @@ date with every change.
   4. Copy new uploads to `docs/uploads/`, list them in `docs/uploads/README.md`, and add any
      screenshots shown to `docs/screenshots/`.
   5. Put the built single-file game, `dist/battle-drive-vX.Y.Z.html`, in `releases/`.
-  6. Commit as `vX.Y.Z: <changelog title>`, tag `vX.Y.Z`, and push the branch and the tag.
+  6. Commit as `vX.Y.Z: <changelog title>` and push `main`.
+  7. Add the commit to the "Version commits" table in `docs/HISTORY.md` and to
+     `tools/tag-versions.sh`. Tags can't be pushed from the chat workspace, so this table is the
+     record.
 - **Standing rules:**
   - The AI obeys the same rules as the player.
   - Ignore weapons and systems shown on car cards unless the user defines them.
