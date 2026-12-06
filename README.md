@@ -1,5 +1,12 @@
 # Battle Drive
 
+> **Archive.** This repository also preserves the game's whole development. Each delivered
+> version is a tagged commit (`v0.1.0` … `v1.8.2`). [`docs/HISTORY.md`](docs/HISTORY.md) records
+> the requests behind each version, and [`docs/ORIGINAL-PROMPT.md`](docs/ORIGINAL-PROMPT.md) is
+> the original design brief. Every uploaded file is in [`docs/uploads/`](docs/uploads/), the
+> screenshots are in [`docs/screenshots/`](docs/screenshots/), and playable single-file builds
+> are in [`releases/`](releases/).
+
 Top-down 2D autonomous combat racing for the browser. Cars follow the circuit by themselves;
 you control a persistent throttle, your lane, two weapons and one piece of equipment.
 Version 1.8.2. History of every milestone: `CHANGELOG.md`.
