@@ -222,10 +222,11 @@ export class SettingsScreen {
       this.save();
     });
     root.addEventListener("click", (e) => {
-      const secret = (e.target as HTMLElement).closest<HTMLElement>("#opt-secret");
-      if (secret) {
-        if (!this.progress.secretUnlocked) return;
-        this.progress.data.options.secretMusic = !this.progress.data.options.secretMusic;
+      const st = (e.target as HTMLElement).closest<HTMLElement>("[data-soundtrack]");
+      if (st) {
+        const v = st.dataset.soundtrack as "battle-drive" | "secret";
+        if (v === "secret" && !this.progress.secretUnlocked) return;
+        this.progress.data.options.soundtrack = v;
         this.save();
         this.render();
         return;
@@ -294,9 +295,20 @@ export class SettingsScreen {
       `<label class="opt">Master volume <input id="opt-volume" type="range" min="0" max="100" value="${Math.round(o.volume * 100)}"><b id="opt-volume-v">${Math.round(o.volume * 100)}%</b></label>` +
       `<label class="opt">Engine volume <input id="opt-engine" type="range" min="0" max="100" value="${Math.round(o.engineVolume * 100)}"><b id="opt-engine-v">${Math.round(o.engineVolume * 100)}%</b></label>` +
       `<label class="opt">Music volume <input id="opt-music" type="range" min="0" max="100" value="${Math.round(o.musicVolume * 100)}"><b id="opt-music-v">${Math.round(o.musicVolume * 100)}%</b></label>` +
-      (this.progress.secretUnlocked
-        ? `<div class="opt secret-row"><button id="opt-secret" class="mini secret${o.secretMusic ? " on" : ""}" aria-pressed="${o.secretMusic}">Secret</button><span class="hint">${o.secretMusic ? "On" : "Off"}</span></div>`
-        : `<div class="opt secret-row"><button id="opt-secret" class="mini secret locked" disabled>Secret</button><span class="hint">Locked: take out ??? or beat it to the line in a Street Race</span></div>`) +
+      (() => {
+        // Soundtrack: Battle Drive (generated in the game, follows the race) or, once unlocked, Secret.
+        const sec = this.progress.secretUnlocked && o.soundtrack === "secret";
+        const main = `<button id="opt-soundtrack-main" data-soundtrack="battle-drive" class="mini${sec ? "" : " on"}" aria-pressed="${!sec}">Battle Drive</button>`;
+        const alt = this.progress.secretUnlocked
+          ? `<button id="opt-secret" data-soundtrack="secret" class="mini secret${sec ? " on" : ""}" aria-pressed="${sec}">Secret</button>`
+          : `<button id="opt-secret" class="mini secret locked" disabled>Secret</button>`;
+        const hint = sec
+          ? "Secret: Prelude in the menus, Action in races"
+          : this.progress.secretUnlocked
+            ? "Battle Drive: generated as you play, and it follows the race"
+            : "Secret locked: take out ??? or beat it to the line in a Street Race";
+        return `<div class="opt secret-row"><span>Soundtrack</span>${main}${alt}<span class="hint">${hint}</span></div>`;
+      })() +
       `</section>` +
       `<section><h3>Display</h3>` +
       `<label class="opt">Starting camera <select id="opt-camera"><option value="follow"${o.camera === "follow" ? " selected" : ""}>Following</option><option value="full"${o.camera === "full" ? " selected" : ""}>Full track</option></select></label>` +

@@ -9,7 +9,7 @@
 
 Top-down 2D autonomous combat racing for the browser. Cars follow the circuit by themselves;
 you control a persistent throttle, your lane, two weapons and one piece of equipment.
-Version 1.8.2. History of every milestone: `CHANGELOG.md`.
+Version 1.9.0. History of every milestone: `CHANGELOG.md`.
 
 ## Play it
 
@@ -154,7 +154,29 @@ Every control can be rebound in Settings; on-screen key hints follow your bindin
 - **Garage:** shop with permanent ownership, five presets per car, six vehicle upgrade
   categories and item upgrades (Level 1-5), credits from races.
 - **Tutorial:** eight optional lessons that check you actually did each step.
-- **Settings:** volumes (master, engine, music), the Secret soundtrack (unlocked in Street Race), starting camera, minimap, effects quality, camera shake, frame-rate readout, key bindings.
+- **Soundtrack:** the game's own music, generated as you play (`src/audio/Score.ts` is the
+  score; `src/audio/Soundtrack.ts` synthesizes it with Web Audio). It is 144 BPM and built
+  around A minor, like the Secret tracks.
+
+  | Piece | Plays in |
+  |---|---|
+  | Garage Lights | the menus |
+  | Overdrive | races |
+  | Crossfire | Battle and Takeover |
+  | Prototype | Contracts |
+  | Debrief | the results screen |
+
+  The race pieces follow the race:
+  - Quiet on the grid. The arpeggio, lead and busier drums come in with rivals close by, with
+    fighting, and on the last lap or in a battle's closing stages.
+  - Driving the Takeover truck adds a heavy low layer.
+  - Being disabled dulls the music until you're back.
+
+  The Secret soundtrack (Prelude and Action) is the unlockable alternative, chosen in
+  Settings, and ??? still brings Action with it.
+- **Settings:** volumes (master, engine, music), the soundtrack (Battle Drive, or Secret once
+  unlocked in Street Race), starting camera, minimap, effects quality, camera shake, frame-rate
+  readout, key bindings.
 - **Saving:** automatic in the browser, plus export / import.
 
 ## Tuning: numbers I chose, and how they were tested
@@ -188,7 +210,7 @@ credits (about 100 per minute); fully upgrading one car takes about 40 races.
 
 ## Verified
 
-Twelve headless suites (`npm test`): racing physics and AI (16 races), combat rules, the generic
+Thirteen headless suites (`npm test`): racing physics and AI (16 races), combat rules, the generic
 arsenal, manufacturer technology, garage and progression, game content (tracks, overpass,
 modes, personalities, campaign, every tutorial lesson completed by a scripted learner), and save
 compatibility (a Milestone 6 save loads with nothing lost). Each milestone was also run through
@@ -198,6 +220,12 @@ whole-number stats, the Contract and Boson unlocks, and the Free Play lineup pic
 rig suite (`tools/rig-test.mjs`) covers the Freewheel's systems, the Rho and the Ember Veil,
 and the stronger Gravity Well and Displacement Pulse. The team suite (`tools/team-test.mjs`)
 covers no friendly fire, each mode's team win, the Free Play team choices and the Team Series.
+The music suite (`tools/music-test.mjs`) checks the score: every bar is in time, every melody
+note is in key, and long notes on the beat fit their chords. `tools/music-check.py` (Playwright)
+renders every piece in Chrome. It checks that they are audible and never clip, and that the race
+pieces get fuller with intensity and heavier with the truck. It also checks the right piece for
+each screen and mode, and the Settings choice. With `--save DIR` it writes the renders as WAV
+files.
 The takeover suite (`tools/takeover-test.mjs`) covers the Decimator streak, the Radiant trait,
 the X-52's weapons (wall throw, scramble chance, trailer mounts), supertrucks resisting the
 Tractor Beam and Grappling Hook, both new unlocks, and Takeover (handovers, points, the parked

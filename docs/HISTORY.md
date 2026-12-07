@@ -48,6 +48,7 @@ US Eastern.
 | 1.8.0 – 1.8.1 | 25 Nov | Nuke, Decimator, Nuke Phantom, X-52, Takeover mode, Contracts; Takeover AI |
 | 1.8.2 | 25 Nov | The AI fights rather than races in Battle and Takeover |
 | — | 5 Dec | This archive created |
+| 1.9.0 | 7 Dec | The game's own soundtrack, generated as you play; the Secret tracks become the unlockable alternative |
 
 ## Version commits
 
@@ -219,6 +220,31 @@ Decisions made where the request left room:
 
 > Put all information in this chat into a github repository. Make sure to keep updating it. I
 > intend to use it as an archive.
+
+### v1.9.0 — A soundtrack of its own (7 Dec)
+
+> would it be possible to make a soundtrack based on the secret tracks
+
+The answer: yes. The two Secret tracks were measured (not listened to): about 144 BPM, centred
+on C major / A minor, with Prelude darker and softer and Action much brighter. Two ways were
+offered: music generated live in the game, which can follow the race, or fixed tracks rendered
+to audio files. Either way it would sound synthesized and be new music, not remixes.
+
+> music generated in game. I want the game to have a soundtrack. The secret tracks will be an
+> unlockable alternative
+
+Decisions made where the request left room:
+- **Five pieces:** Garage Lights (menus), Overdrive (races), Crossfire (Battle and Takeover),
+  Prototype (Contracts) and Debrief (results).
+- **The boss theme stays:** ??? still brings the Secret track Action with it, as it has since
+  1.4.0.
+- **What it follows:**
+  - Rivals nearby, recent hits and the stakes raise the intensity.
+  - The Takeover truck adds a low layer.
+  - Being disabled dulls the music.
+- **Previews:** rendered MP3s of each piece are in
+  [`soundtrack-previews/`](soundtrack-previews/). The in-game music varies with the race; the
+  Overdrive and Crossfire previews ramp their intensity to show it.
 
 ## Standing rules from the chat
 

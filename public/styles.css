@@ -528,3 +528,9 @@ button.secret.locked { opacity: 0.45; cursor: not-allowed; }
 .rv .tside { display: inline-block; font: 800 9px var(--mono); font-style: normal; color: #05070d; padding: 1px 5px; margin-right: 6px; border-radius: 2px; vertical-align: 1px; }
 #campaign-body { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @media (max-width: 1300px) { #campaign-body { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.secret-row > span:first-child { min-width: 110px; }
+#opt-soundtrack-main { min-width: 130px; letter-spacing: 0.12em; text-transform: uppercase; }
+#opt-soundtrack-main.on { color: #0a0b10; background: #3aa8ff; border-color: #3aa8ff; box-shadow: 0 0 18px rgba(58, 168, 255, 0.5); }
+/* Soundtrack choice: the one not chosen is an outline. */
+.secret-row .mini:not(.on):not(:disabled) { background: transparent; color: var(--text); border-color: var(--line); box-shadow: none; }
+.secret-row .mini:not(.on):not(:disabled):hover { border-color: var(--cyan); color: var(--cyan); }

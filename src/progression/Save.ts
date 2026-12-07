@@ -50,8 +50,8 @@ export interface Options {
   minimap: boolean;
   /** Music volume (0..1). */
   musicVolume: number;
-  /** The Secret soundtrack, once unlocked by beating ??? in a Street Race. */
-  secretMusic: boolean;
+  /** Which soundtrack plays: the Battle Drive soundtrack, or the Secret one (once unlocked by beating ??? in a Street Race). */
+  soundtrack: "battle-drive" | "secret";
   shake: boolean;
   /** Particle effects: "full", or "reduced" for slower machines. */
   effects: string;
@@ -129,7 +129,7 @@ export function newSave(): SaveData {
     rhoEarned: false,
     phantomEarned: false,
     truckTakedowns: 0,
-    options: { volume: 0.7, engineVolume: 0.5, camera: "follow", minimap: true, shake: true, effects: "full", musicVolume: 0.6, secretMusic: false, showFps: false, bindings: {} },
+    options: { volume: 0.7, engineVolume: 0.5, camera: "follow", minimap: true, shake: true, effects: "full", musicVolume: 0.6, soundtrack: "battle-drive", showFps: false, bindings: {} },
   };
 }
 
@@ -227,7 +227,8 @@ export function sanitizeSave(raw: unknown): SaveData {
     s.options.shake = o.shake !== false;
     s.options.effects = o.effects === "reduced" ? "reduced" : "full";
     s.options.musicVolume = typeof o.musicVolume === "number" && isFinite(o.musicVolume) ? Math.max(0, Math.min(1, o.musicVolume)) : 0.6;
-    s.options.secretMusic = o.secretMusic === true;
+    // (Saves from before 1.9.0 had a Secret on/off switch.)
+    s.options.soundtrack = o.soundtrack === "secret" || (o as { secretMusic?: unknown }).secretMusic === true ? "secret" : "battle-drive";
     s.options.showFps = o.showFps === true;
     if (o.bindings && typeof o.bindings === "object") {
       for (const [k, v] of Object.entries(o.bindings)) if (Array.isArray(v)) s.options.bindings[k] = v.filter((c) => typeof c === "string").slice(0, 4);

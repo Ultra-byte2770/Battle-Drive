@@ -157,7 +157,7 @@ console.log("\nThe ??? boss");
 console.log("\nUnlocks and save data");
 {
   const p = new Progress(memory());
-  check(!p.ownsCar("extreme-wheelie") && !p.secretUnlocked && p.data.options.secretMusic === false && p.data.options.musicVolume === 0.6, "a new save: no relic, Secret locked and off, music at 60%");
+  check(!p.ownsCar("extreme-wheelie") && !p.secretUnlocked && p.data.options.soundtrack === "battle-drive" && p.data.options.musicVolume === 0.6, "a new save: no relic, Secret locked, the Battle Drive soundtrack, music at 60%");
   p.selectCar("extreme-wheelie");
   check(p.data.selectedCar !== "extreme-wheelie", "the relic cannot be selected before it is won");
   check(p.buyCar("extreme-wheelie") !== null, "or bought");
@@ -177,7 +177,7 @@ console.log("\nUnlocks and save data");
   const old = JSON.parse(JSON.stringify(newSave()));
   delete old.street; delete old.options.musicVolume; delete old.options.secretMusic;
   const o = sanitizeSave(old);
-  check(o.street.races === 0 && o.street.defeated === false && o.options.musicVolume === 0.6 && o.options.secretMusic === false, "older saves get Street Race progress and music settings with defaults");
+  check(o.street.races === 0 && o.street.defeated === false && o.options.musicVolume === 0.6 && o.options.soundtrack === "battle-drive", "older saves get Street Race progress and music settings with defaults");
 }
 
 console.log(failures === 0 ? "\nALL STREET RACE CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);

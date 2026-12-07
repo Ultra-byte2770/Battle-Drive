@@ -2,6 +2,40 @@
 
 Newest first. Each version up to 1.0.0 is one development milestone.
 
+## 1.9.0 — A soundtrack of its own
+
+**The Battle Drive soundtrack** (new, the default)
+- Music generated in the game as it plays: drums, bass, pads, arpeggios and lead lines are
+  synthesized with Web Audio from a written score (`src/audio/Score.ts`). It adds almost
+  nothing to the download.
+- It is based on the Secret tracks. Measured, they share a tempo of about 144 BPM and lean on
+  C major / A minor with D minor colouring, so every piece is 144 BPM and built around A minor
+  and its neighbours. It is new music, not a remix.
+- **Five pieces:**
+  - Garage Lights (menus): D minor, half-time; pads, a soft arpeggio and a bell melody.
+  - Overdrive (races): A minor; driving bass, arpeggios, a lead with a verse and a chorus, and
+    a breakdown with a riser.
+  - Crossfire (Battle and Takeover): A harmonic minor; galloping bass, syncopated kicks, toms.
+  - Prototype (Contracts): A Phrygian; relentless 16ths and a distorted lead.
+  - Debrief (results): C major; pads and bells.
+- **It follows the race:** Overdrive and Crossfire start quiet on the grid. The arpeggio, then
+  the lead, then busier hi-hats come in as the race heats up. The heat comes from:
+  - rivals within 25-60 m;
+  - being hit, or hitting someone, in the last 3 seconds;
+  - the last lap, or a battle's last 45 seconds or a score one away from the goal;
+  - low health.
+- **Takeover:** driving the truck adds a sub-bass pulse and drone.
+- **Disabled:** the music drops and dulls until you are back.
+- **Pausing** muffles it, and a change of piece waits for the next bar line.
+
+**The Secret soundtrack** is now the unlockable alternative. Settings has a Soundtrack choice:
+Battle Drive or Secret (locked until ??? is beaten). Saves that had Secret switched on keep it.
+??? still brings Action with it, whatever the choice.
+
+**Tests**
+- `tools/music-test.mjs` (in `npm test`) checks the score.
+- `tools/music-check.py` renders and plays the soundtrack in Chrome.
+
 ## 1.8.2 — The AI fights in Battle and Takeover
 
 Laps don't count in Battle or Takeover, so the AI now fights instead of racing. This includes

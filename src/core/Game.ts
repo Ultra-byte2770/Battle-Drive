@@ -1,5 +1,7 @@
 import { newCitySeed, streetTrackId } from "../track/City.js";
 import { Music, MusicTrack } from "../audio/Music.js";
+import { Soundtrack } from "../audio/Soundtrack.js";
+import type { PieceId } from "../audio/Score.js";
 import { Audio } from "../audio/Audio.js";
 import { EVENTS, getEvent, SPECIAL_DIVISION } from "../data/campaign.js";
 import { getCar } from "../data/cars.js";
@@ -38,6 +40,11 @@ export class Game {
   readonly audio = new Audio();
   /** The Secret soundtrack (and the boss theme). */
   readonly music = new Music();
+  /** The Battle Drive soundtrack (generated in the game); the Secret tracks are the alternative. */
+  readonly soundtrack = new Soundtrack();
+  /** Soundtrack intensity, smoothed; and when the player last hit someone (race time). */
+  private musicHeat = 0.3;
+  private lastHitAt = -99;
   /** ??? arrived in this race: its theme plays whether or not the soundtrack is unlocked. */
   private bossMusic = false;
   /** ??? was beaten by the player for the first time in this race. */
@@ -147,6 +154,7 @@ export class Game {
     this.input.setBindings(o.bindings);
     this.audio.setVolumes(o.volume, o.engineVolume);
     this.music.volume = o.musicVolume * o.volume;
+    this.soundtrack.volume = o.musicVolume * o.volume;
     this.renderer.shakeEnabled = o.shake;
     this.renderer.effectsQuality = o.effects === "reduced" ? "reduced" : "full";
     this.renderer.minimapEnabled = o.minimap;
@@ -158,22 +166,73 @@ export class Game {
   }
 
   /**
-   * Which music should be playing. The Secret soundtrack (once unlocked and switched on): Prelude
-   * in the menus, Action in races from the end of the countdown. ??? brings Action with it
-   * whatever the setting; if Action is already playing it simply carries on. Paused races muffle it.
+   * Which music should be playing.
+   *
+   * The Battle Drive soundtrack (the default): Garage Lights in the menus, Overdrive in races,
+   * Crossfire in Battle and Takeover, Prototype in Contracts and Debrief on the results screen.
+   * The race pieces follow the action (see raceHeat).
+   *
+   * The Secret soundtrack (once unlocked and chosen in Settings) replaces it: Prelude in the
+   * menus, Action in races from the end of the countdown.
+   *
+   * ??? brings Action with it whatever the setting. Paused races muffle the music.
    */
   private updateMusic(dt: number): void {
     const o = this.progress.data.options;
-    const secret = this.progress.secretUnlocked && o.secretMusic;
+    const secret = this.progress.secretUnlocked && o.soundtrack === "secret";
     const race = this.race;
     const inRace = !!race && (this.screen === "race" || this.screen === "paused" || (this.screen === "settings" && this.settingsBack === "paused"));
-    let want: MusicTrack | null = null;
+    let track: MusicTrack | null = null;
+    let piece: PieceId | null = null;
     if (inRace) {
-      if (this.bossMusic || (secret && race!.state !== "countdown")) want = "action";
-    } else if (secret) want = "prelude";
-    this.music.play(want);
+      if (this.bossMusic || (secret && race!.state !== "countdown")) track = "action";
+      else if (!secret) {
+        const contract = !!this.lastSetup?.eventId && getEvent(this.lastSetup.eventId).division === SPECIAL_DIVISION;
+        piece = contract ? "prototype" : race!.mode === "battle" || race!.mode === "takeover" ? "crossfire" : "overdrive";
+      }
+    } else if (secret) track = "prelude";
+    else piece = this.screen === "results" ? "debrief" : "garage";
+    this.music.play(track);
     this.music.setMuffled(inRace && this.screen !== "race");
     this.music.update(dt);
+
+    this.musicHeat += ((inRace ? this.raceHeat() : 0.3) - this.musicHeat) * Math.min(1, dt * 1.2);
+    this.soundtrack.play(piece);
+    this.soundtrack.setIntensity(this.musicHeat);
+    this.soundtrack.setTruck(inRace && !!race!.truck && race!.truckDriver === race!.player);
+    this.soundtrack.setDucked(inRace && race!.state !== "finished" && race!.driven.combat.disabled);
+    this.soundtrack.setMuffled(inRace && this.screen !== "race");
+    this.soundtrack.update(dt);
+  }
+
+  /**
+   * How hot the race is for the player, 0..1, for the adaptive soundtrack: quiet on the grid,
+   * then up with rivals close by, with fighting (being hit or hitting someone in the last few
+   * seconds), with the stakes (the last lap, the last minute of a battle, someone one point from
+   * winning) and with the player's car badly damaged or driving the Takeover truck.
+   */
+  private raceHeat(): number {
+    const race = this.race!;
+    if (race.state === "countdown") return 0.05;
+    if (race.state === "finished") return 0.35;
+    const me = race.driven;
+    let heat = 0.32;
+    let near = Infinity;
+    for (const o of race.vehicles) {
+      if (o === me || o.parked || o.isDecoy || o.combat.disabled || me.isTeammate(o)) continue;
+      near = Math.min(near, Math.hypot(o.x - me.x, o.y - me.y));
+    }
+    heat += near < 25 ? 0.18 : near < 60 ? 0.09 : 0;
+    if (me.combat.sinceAttacked < 3) heat += 0.2;
+    if (race.time - this.lastHitAt < 3) heat += 0.2;
+    if (me.combat.health < me.combat.maxHealth * 0.3) heat += 0.08;
+    const t = race.battleTarget;
+    if (race.mode === "battle" || race.mode === "takeover") {
+      const scores = race.mode === "takeover" ? race.racers.map((v) => v.points) : race.racers.map((v) => v.combat.takedowns);
+      if (t.seconds - race.time < 45 || Math.max(...scores) >= t.takedowns - 1) heat += 0.15;
+    } else if (race.player.lap >= race.config.laps) heat += 0.15;
+    if (race.truck && race.truckDriver === race.player) heat += 0.1;
+    return Math.min(1, heat);
   }
 
   private autoPause(): void {
@@ -282,6 +341,7 @@ export class Game {
   startRace(setup: RaceSetup): void {
     this.lastSetup = setup;
     this.bossMusic = false;
+    this.lastHitAt = -99;
     this.unlockedThisRace = false;
     this.lesson = null;
     this.hud.hideLesson();
@@ -388,6 +448,7 @@ export class Game {
     // Feedback for this step's events (visual and audio only).
     const ev = race.events;
     const cev = race.combat.events;
+    for (const d of cev.damage) if (d.attacker === race.driven && d.victim !== race.driven) this.lastHitAt = race.time;
     this.audio.raceEvents(race, ev, cev);
     const me = race.driven;
     for (const h of ev.carHits) {
