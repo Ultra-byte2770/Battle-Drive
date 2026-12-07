@@ -78,6 +78,7 @@ US Eastern.
 | v1.7.0 | `daa4b6c` | 2026-11-25 00:36 |
 | v1.8.1 | `ad28e06` | 2026-11-25 17:48 |
 | v1.8.2 | `160f96a` | 2026-11-25 19:55 |
+| v1.9.0 | `7196120` | 2026-12-07 15:15 |
 
 Git tags could not be pushed from the chat's workspace, which can push branches but not tags.
 To tag these commits yourself, run `tools/tag-versions.sh` from a clone, then `git push --tags`.

@@ -26,3 +26,4 @@ git tag -f v1.6.1 4cbf3bb
 git tag -f v1.7.0 daa4b6c
 git tag -f v1.8.1 ad28e06
 git tag -f v1.8.2 160f96a
+git tag -f v1.9.0 7196120
