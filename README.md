@@ -244,8 +244,6 @@ car, teams, full AI rounds).
 - The supertrucks' trailers are drawn articulated, but for collisions and line of fire each truck
   is one straight body (12.6 m Freewheel, 12.5 m X-52), so on tight corners the trailer can look
   slightly off its hitbox.
-- AI Takeover rounds usually end on the clock rather than the point goal: in simulation the
-  truck changed hands about every minute and its drivers scored 1-3 points a round.
 - Team races end as soon as they are decided. In Race and Battle Race that's when the first
   car is home; anyone still running is classified where they were at that moment.
 - Team Series difficulty was tuned against a Master-level simulated driver with Level 3

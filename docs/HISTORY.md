@@ -49,6 +49,7 @@ US Eastern.
 | 1.8.2 | 25 Nov | The AI fights rather than races in Battle and Takeover |
 | — | 5 Dec | This archive created |
 | 1.9.0 | 7 Dec | The game's own soundtrack, generated as you play; the Secret tracks become the unlockable alternative |
+| — | 7 Dec | A summary of the project in Google Docs |
 
 ## Version commits
 
@@ -246,6 +247,15 @@ Decisions made where the request left room:
 - **Previews:** rendered MP3s of each piece are in
   [`soundtrack-previews/`](soundtrack-previews/). The in-game music varies with the race; the
   Overdrive and Crossfire previews ramp their intensity to show it.
+
+### Development summary (7 Dec)
+
+> create a google doc with a complete summary of the work ive done on the game
+
+This produced the Google Doc
+[Battle Drive: Development Summary](https://docs.google.com/document/d/1QlBS837Zjpr08u6vplpDz36XoCHzmdEiKuPIzeDs2O8/edit).
+It covers what you contributed, a timeline of every version, the game as of 1.9.0, how it was
+checked, open items, and where everything is in this repository.
 
 ## Standing rules from the chat
 
