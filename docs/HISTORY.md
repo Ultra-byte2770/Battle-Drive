@@ -50,6 +50,7 @@ US Eastern.
 | — | 5 Dec | This archive created |
 | 1.9.0 | 7 Dec | The game's own soundtrack, generated as you play; the Secret tracks become the unlockable alternative |
 | — | 7 Dec | A summary of the project in Google Docs |
+| — | 8 Dec | Your prompts and the original brief added to the summary doc |
 
 ## Version commits
 
@@ -256,6 +257,11 @@ This produced the Google Doc
 [Battle Drive: Development Summary](https://docs.google.com/document/d/1QlBS837Zjpr08u6vplpDz36XoCHzmdEiKuPIzeDs2O8/edit).
 It covers what you contributed, a timeline of every version, the game as of 1.9.0, how it was
 checked, open items, and where everything is in this repository.
+
+> add my prompts to thhe doc too
+
+The doc gained a "Your prompts" section (every prompt from v1.5.0 on, word for word) and an
+appendix with the full original design brief, including its five tables.
 
 ## Standing rules from the chat
 
