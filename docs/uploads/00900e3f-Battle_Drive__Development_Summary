@@ -1,0 +1,1647 @@
+# **Battle Drive: Development Summary**
+
+*The work on Battle Drive from 15 November to 7 December 2026, up to version 1.9.0.*
+
+## **Overview**
+
+In just over three weeks, Battle Drive went from a written design brief to a complete browser game. You wrote the brief, supplied the car artwork and the music, and directed every version after the first release. The game now has 19 vehicles, 44 weapons and equipment items, 7 game modes, a 25-event campaign with a Team Series, Contracts, a procedurally generated Street Race, and a soundtrack generated as you play. Each version is preserved in the GitHub archive at [Ultra-byte2770/Battle-Drive](https://github.com/Ultra-byte2770/Battle-Drive), together with your requests, uploads and playable builds.
+
+## **What you contributed**
+
+> * **The design brief.** A 37 KB development prompt describing the whole game: automatic driving with persistent throttle and lateral steering, health and energy, two weapon slots and one equipment item, automatic targeting, shields, explosions and knockback, manufacturer-exclusive technology, the garage and upgrades, and eight delivery milestones.  
+> * **Artwork.** 40 images: top-down sprites and card art for every car from the original four to the Nuke Phantom and X-52 (including the Freewheel's and X-52's separate cabs and trailers), the original concept sheet, and the main menu background.  
+> * **Music.** The two Secret tracks, Racer Prelude and Racer Action, which became the unlockable soundtrack and the theme of ???.  
+> * **Direction.** Requests for each version after 1.0: new cars, Relics and their traits, new weapons and equipment, new modes, teams, unlock conditions, AI behaviour and the soundtrack, plus fixes found in play-testing.  
+> * **Standing rules.** The AI obeys the same rules as the player. Weapons shown on car cards are ignored unless you define them. No two named rivals drive the same car. Independent cars belong to no company, and all Relic cars belong to the same one.
+
+## **Timeline**
+
+| Version | Date | What it added |
+| :---- | :---- | :---- |
+| 0.1 to 0.7 | 15 to 16 Nov | Milestones 1 to 7 of the brief: driving, racing, combat, manufacturer technology, garage and progression, full content (five tracks, campaign, rivals, tutorial, settings) |
+| 1.0.0 | 16 Nov | Milestone 8: optimization, balance and release |
+| 1.0.1 to 1.0.2 | 16 to 18 Nov | Play-testing fixes; Battle mode drivers hunt instead of racing |
+| 1.1.0 | 18 Nov | Visual update: a setting for each track, particles and weapon effects |
+| 1.2.0 | 20 Nov | Four new cars for sale and the Dealership |
+| 1.3.0 | 20 Nov | Elimination mode |
+| 1.4.0 to 1.4.3 | 21 Nov | Street Race, police, ???, the Extreme Wheelie, Whiteout and Goldveil, the Secret soundtrack; every rival in a different car |
+| 1.5.0 to 1.5.1 | 24 Nov | Relics (Rev-9, Boson) and Relic items, Special Events, choosing opponents; Rev-9 tuning |
+| 1.6.0 to 1.6.1 | 24 Nov | The Freewheel supertruck, the Rho and Ember Veil, a new main menu; trailer fix |
+| 1.7.0 | 25 Nov | Teams and the Team Series |
+| 1.8.0 to 1.8.1 | 25 Nov | The Nuke and Decimator, Nuke Phantom, X-52, Takeover mode, Contracts; Takeover AI |
+| 1.8.2 | 25 Nov | The AI fights rather than races in Battle and Takeover |
+| Archive | 5 Dec | The GitHub repository |
+| 1.9.0 | 7 Dec | The game's own soundtrack; the Secret tracks become the unlockable alternative |
+
+## **The game today**
+
+### **Driving and racing**
+
+Cars follow the circuit on their own. The player sets a persistent throttle and moves across the road, and carrying too much speed into a corner makes the car slide wide. There are five circuits (Neon Circuit, Velocity Run, Switchback, Ironworks with its bridge, and Apex Circuit), each with its own scenery, plus a new city built for every Street Race. AI drivers use the same controls and physics as the player at four difficulty levels (Rookie, Standard, Expert, Master) and four personalities (Defensive, Tactical, Aggressive, Reckless).
+
+### **Combat**
+
+Each car carries two weapons and one equipment item. Health, energy and shields are separate, and a disabled car rolls to a stop, intangible, before it recovers. There are 29 weapons and 15 equipment items:
+
+> * 9 generic weapons and 7 generic equipment items, from the Pulse Carbine to the Railgun and the Tractor Beam.  
+> * 16 manufacturer exclusives, which fit only their maker's cars. The Decimator, the Nuke's signature weapon, is the newest; each hit in a row on the same car does more damage.  
+> * 4 Relic items (Null Lance, Phase Mine, Echo Cloak, Ember Veil), which fit any car but cost twice the energy on non-Relic cars.  
+> * The supertrucks' built-in systems: the Freewheel's Neutron Blast, Stream and Ray and its Grav-Tow, and the X-52's Pulse Ram, Shredder, Smasher and Boomer.
+
+### **Vehicles**
+
+| Maker | Cars | How you get them |
+| :---- | :---- | :---- |
+| Redline Dynamics | Razorvolt, Infernova | Razorvolt from the start; Infernova 3,000 cr |
+| Bastion Systems | Aegisfall, Valiant | Aegisfall from the start; Valiant 2,400 cr |
+| Vantage Industries | Vexridge, Venomstrike, Nuke | Vexridge from the start; Venomstrike 2,800 cr; Nuke 3,000 cr |
+| Parallax Labs | Quantumis, Nightglass | Quantumis from the start; Nightglass 2,600 cr |
+| Independent | Whiteout, Goldveil, Freewheel (supertruck) | 3,200 cr, 3,400 cr and 3,600 cr |
+| Relic | Extreme Wheelie, Rev-9, Boson, Rho, Nuke Phantom, X-52 (supertruck) | Unlocked by challenges (below) |
+| Police | Heatshield 09 | Street Race opponents only |
+
+Each Relic car has a trait and its own unlock:
+
+> * **Extreme Wheelie:** double damage to police. Beat ??? in a Street Race.  
+> * **Rev-9:** side thrusters for a sudden burst sideways, with a guard against slamming into walls. Win the Rev-9 Contract.  
+> * **Boson:** uses less energy with generic weapons. Complete every tutorial lesson.  
+> * **Rho:** extra damage with mines and less damage from explosives. Take out a car with an explosive weapon while driving the Boson.  
+> * **Nuke Phantom:** burns any car it passes through while phased, and any car that touches its decoy. Clear a Championship event in the Nuke.  
+> * **X-52:** no trait. Disable 30 cars while driving the supertruck in Takeover.
+
+### **Game modes**
+
+> * **Battle Race** (the default): first across the line, with weapons on.  
+> * **Race:** no weapons or damage.  
+> * **Battle:** takedowns win, first to the goal or the best score when time runs out.  
+> * **Time Trial:** solo, with best laps saved per track.  
+> * **Elimination:** the last car across the line each lap is out, and so is any car disabled three times.  
+> * **Street Race:** a run through a generated city, with police waves and a chance of meeting ???.  
+> * **Takeover** (Free Play only): disable the neutral supertruck to take control of it, then score by disabling cars with it. Lose it and whoever disabled you takes it.
+
+Teams (Blue and Orange) work in Race, Battle Race, Battle, Elimination and Takeover. Teammates cannot harm each other, and a team wins when one of its cars wins the race, it reaches the team point goal, or the other team is wiped out.
+
+### **Campaign, Contracts and Free Play**
+
+> * **Campaign:** five divisions of five events (Rookie, Combat, Advanced, Championship and the Team Series), against 15 named rivals, each in a different car. The Team Series comes after the Championship, uses master drivers, and keeps cars from the same maker on the same side.  
+> * **Contracts** (first called Special Events): one-off challenges. The first is a one-on-one battle against the Rev-9 prototype.  
+> * **Free Play:** any track and mode, 1 to 5 opponents, and a lineup you choose, with or without teams.  
+> * **Tutorial:** eight lessons that check each skill is actually used.
+
+### **Garage and progression**
+
+Races pay credits. The garage sells cars and items (bought once, for every compatible car), six upgrade categories per car and five upgrade levels per item, with five loadout presets per car. Progress saves automatically and can be exported and imported.
+
+### **Presentation and sound**
+
+Each track has its own scenery, and every weapon has its own visual effects, with explosions, smoke, tyre marks and lights. Engine and weapon sounds are synthesized. Since 1.9.0 the game has its own soundtrack, generated as you play in the tempo and key of the Secret tracks:
+
+> * Garage Lights in the menus.  
+> * Overdrive in races.  
+> * Crossfire in Battle and Takeover.  
+> * Prototype in Contracts.  
+> * Debrief on the results screen.
+
+The race pieces get fuller as the race heats up. The Secret tracks are the unlockable alternative, and ??? still brings Action with it.
+
+## **How the game was checked**
+
+Thirteen automated test suites cover racing, combat, every weapon and item, manufacturer compatibility, progression, campaign content, Street Race, Relics, supertrucks, teams, Takeover and the soundtrack's score. Browser scripts click through every screen, event and mode of each build, and render the soundtrack to check its levels. Balance was tuned by simulating AI races. For example, the X-52 was trimmed after it scored 8 takedowns where the Freewheel scored 5, and Takeover rounds were tuned until they usually ended on the point goal.
+
+## **Open items**
+
+> * **Aegisfall in lap races:** it cannot win lap races against equal AI. Fixing that needs a change to its specified statistics, which was left for you to decide.  
+> * **Untested by hand:** handling feel, balance and campaign difficulty were tuned against simulated drivers, and the soundtrack was checked by measurement, so none of them has been tried by a person.  
+> * **Not built:** saving a race in progress, touch and gamepad controls, and the Aero Blades and Jam Pulse from the brief.  
+> * **Missing from the archive:** version 1.8.0 as a separate snapshot. Its changes are inside the 1.8.1 commit.
+
+## **Where everything is**
+
+> * **Source, history and builds:** the GitHub repository [Ultra-byte2770/Battle-Drive](https://github.com/Ultra-byte2770/Battle-Drive). Each version is its own commit.  
+> * **Your requests:** docs/HISTORY.md, word for word from version 1.5.0 on.  
+> * **The brief:** docs/ORIGINAL-PROMPT.md.  
+> * **Everything you uploaded:** docs/uploads.  
+> * **Playable single-file builds:** releases. Open one in a browser to play.
+
+## **Your prompts**
+
+Every prompt you wrote for the game, word for word. Your first prompt, the full design brief from 15 November, is in the appendix at the end. The prompts you sent between the brief and version 1.5.0 were condensed when the chat ran out of space, before the archive existed, so their exact wording is lost; the changelog records what each of those versions added.
+
+### **v1.5.0: Relics, Special Events, choosing opponents (24 Nov)**
+
+Add the Rev-9 and Boson in as Relics. Make the Null Lance a weapon that works like a combination of the precision rifle and railgun. The Null Lance can fire through shields, but not through multiple vehicles. The Phase Mine ignores decoys, and turns any car that hits it intangible while also reversing their movement controls. The Echo Cloak turns the car intangible with a glitchy visual effect around it, leaving behind a slightly slower decoy that looks like a fully tangible Rev-9. These will be the first Relic weapons and equipment in the game. They are usable by any vehicle, but use twice as much energy on non-relic cars. The Boson will be a Relic vehicle that is unlocked by completing every part of the tutorial. Give each Relic car a special trait. The Extreme Wheelie does double damage to police, the Rev-9 has side thrusters that use energy, giving it better horizontal movement whenever they are activated, it will be a sudden burst of horizontal speed, not a consistent boost. The Boson uses less energy with generic weapons. Also make it to how the stats aren't as reliant on decimals. Make a new category for special events. So far, the only one will be a one-on-one battle against a new prototype, the Rev-9. Beating this event is how the player unlocks the Rev-9. Also make it to how the player can better choose who they race against in free play.
+
+### **v1.5.1: Rev-9 tuning (24 Nov)**
+
+A problem that I encountered when racing against the Rev-9 is that It relied heavily on the mines. I also think that the side thrusters should be stronger, while also having a mechanic in place that keeps the car from slamming into the walls to compensate for the increased strength.
+
+### **Question (24 Nov)**
+
+Are there any other milestones?
+
+### **v1.6.0: Freewheel, Rho, Ember Veil (24 Nov)**
+
+The gravity well needs much more pull and the displacement pulse needs much more push. The version number should also be shown on the html file. Add the Rho as a new Relic vehicle. It does extra damage with mines, and takes less damage from explosives. It uses the proximity mine, rocket launcher, and a new relic equipment, the Ember Veil. Ember Veil heats up the exterior of the car, slowing down, damaging, and jamming all nearby vehicles at a high energy cost. Add the Freewheel as a supertruck. It has a cab and trailer. The Freewheel has four weapons, three for the cab, and one for the trailer. The cab weapons are the Neutron Blast, Neutron Stream, and Neutron Ray. The neutron blast is a short range weapon that blasts any vehicle in front of the Freewheel. The neutron stream is a medium range weapon that fires a continuous beam of green energy. The neutron ray is a weapon that requires being charged before firing, and does enough damage to instantly disable any vehicle, even when shielded, but also has a long cooldown. The trailer weapon is the grav-tow, which traps a vehicle that is directly behind Freewheel, allowing the supertruck to use them as a shield for ten seconds. While stuck, the vehicle is unable to use its weapon or equipment, and will be thrown at the wall, taking triple the normal amount of impact damage, once the ten seconds are up, if they haven't been disabled. Other supertrucks cannot be towed. The Freewheel can be bought. Rho can be unlocked by defeating an enemy with an explosive weapon while using the Boson. I also included a new background for the main menu.
+
+### **v1.6.1: Trailer fix (24 Nov)**
+
+Make sure that the Freewheel's trailer is right behind it, not overlapping with the cab, and that the real lights line up with the position of the trailer.
+
+### **v1.7.0: Teams (25 Nov)**
+
+implement teams
+
+Answer to the follow-up question about where teams should appear:
+
+add it to Free play and the Campaign. Make the team section of the campaign its own five events.
+
+Clarification:
+
+I'm interrupting to give some clarification. Teammates cannot harm each other. In the campaign, teams will be even. In Free play the teams will be decided by the player. Teams are only in race, battle race, battle, and elimination. Teams win a battle by reaching the point goal first, which will be higher than a battle without teams. Teams win a race by having one of their racers reach the lap goal first. Teams win elimination by taking out the other team first. The team part of the campaign will come after the championship, and have master drivers. In the team part of the campaign, try to avoid having cars from the same companies on opposite teams. Create new named rivals if necessary. Remember that Independent cars don't belong to any company, and that the Relic cars all belong to the same company.
+
+### **v1.8.0: Nuke, X-52, Takeover (25 Nov, with 7 images)**
+
+Add the X-52 as a Relic supertruck, and the Nuke Phantom as a Relic car. The Nuke will be a Vantage Industries car. The X-52 has one front weapon, and three trailer weapons. The one cab weapon is the Pulse Ram, which is a short range weapon that launches any vehicle hit by it sideways, making them hit the wall and take triple impact damage. The three trailer weapons are the Shredder, Smasher, and Boomer. The Shredder is a medium range shotgun. The Smasher is a rocket launcher that has a 50% chance to scramble the target, reversing their movement controls. The Boomer is a powerful mine that has a 50% chance to scramble the target. The Nuke has a signature weapon, which has to be purchased separately, the Decimator. The Decimator fires slugs made from fuel rods that do more damage with each subsequent hit. It is a short range weapon made by Vantage Industries. The Nuke Phantom also uses the Decimator. When phased, any car that it passes through takes damage. Any car that comes into contact with a decoy created by it will also take damage. The Rival that drives the Nuke uses the Decimator, flamethrower, and energy disruptor. The Rival the drives the Nuke Phantom uses the Decimator, oil slick, and echo cloak. Add a new mode called Takeover, where a neutral supertruck drives on the track. The goal is to do enough damage to disable the supertruck. The racer who disables it will than take control of it, having their original car slowly drive on the side of the track while intangible. They will then have to disable other racers using the supertruck to get a point goal. When disabled, the racer controlling the truck will regain control of their car, and the racer who disabled them will gain control of the supertruck. Teams can be used in this gamemode. Only put Takeover into Freeplay. Racers cannot choose to start Takeover using a supertruck. The X-52 is unlocked by disabling 30 cars as a supertruck in Takeover \[not having to be done in a single round\]. The Nuke Phantom is unlocked by beating any championship event as the Nuke. Make sure that the skid marks of the supertrucks line up with the sprites. Make the trailer of the X-52 appear as if it is connected to the back of the cab. Make ??? use the scattergun instead of the flamethrower. Rename the special events to contracts. the tractor beam and grappling hook don't work on supertrucks.
+
+### **v1.8.1: Takeover AI (25 Nov)**
+
+Make it to how the ai in Takeover focuses on the truck, and make it to how when teams are involved they will respond based on who has control of it.
+
+### **v1.8.2: Combat over racing (25 Nov)**
+
+In modes where laps don't matter, like battle and takeover, the ai should be more focused on combat. than racing. This also goes for whoever is controlling the truck in takeover since whether their team can win depends on them disabling cars.
+
+### **Archive (5 Dec)**
+
+Put all information in this chat into a github repository. Make sure to keep updating it. I intend to use it as an archive.
+
+### **v1.9.0: A soundtrack of its own (7 Dec)**
+
+would it be possible to make a soundtrack based on the secret tracks
+
+music generated in game. I want the game to have a soundtrack. The secret tracks will be an unlockable alternative
+
+### **Development summary (7 Dec)**
+
+create a google doc with a complete summary of the work ive done on the game
+
+### **Prompts added to this document (8 Dec)**
+
+add my prompts to the doc too
+
+## **Appendix: the original design brief**
+
+Your first prompt, sent on 15 November 2026 with the artwork for the four starting cars. It is reproduced as written.
+
+#### **BATTLE DRIVE — COMPLETE GAME DEVELOPMENT PROMPT**
+
+You are an experienced game developer specializing in HTML5, TypeScript, Canvas 2D, game physics, AI, and combat systems.
+
+I want you to develop **Battle Drive**, a complete browser-based, top-down 2D autonomous combat racing game inspired by Anki Drive and Anki Overdrive.
+
+I have provided the artwork for the four starting vehicles, including individual top-down sprites and a concept sheet. These are the official designs. Use the provided assets rather than generating substitutes.
+
+**Your task is to implement the game, not simply describe how it could be implemented.**
+
+Build the actual playable game, using modular code and working systems. Begin with a fully functional racing foundation, then implement the combat mechanics, equipment, garage, upgrades, and additional content.
+
+Prioritize functionality, correct gameplay behavior, and visual fidelity. Do not replace important systems with superficial simulations or placeholder mechanics.
+
+If the complete game cannot fit into one response, develop it in functional milestones, preserving the existing code and architecture between milestones. Deliver working files for each completed milestone.
+
+#### **1\. CORE GAME CONCEPT**
+
+Battle Drive is a top-down 2D racing game in which vehicles automatically follow a predefined racing circuit.
+
+The player does not manually steer through corners.
+
+Instead, the player controls:
+
+* Persistent throttle.  
+* Lateral positioning across the roadway.  
+* One selected weapon from two equipped weapon slots.  
+* One independently activated equipment item.  
+* Camera controls.
+
+The game combines racing with combat. Players can attack opponents to temporarily disable them, manipulate their positions, deploy hazards, and use specialized equipment to create favorable engagements.
+
+The standard game mode is **Battle Race**.
+
+Default settings:
+
+* Four vehicles total.  
+* One player.  
+* Three AI opponents.  
+* Five laps.  
+* Weapons and equipment enabled.  
+* First vehicle to complete the laps wins.
+
+All vehicles follow the same physics and combat rules, regardless of whether they are controlled by the player or AI.
+
+The game should feel responsive, tactical, and visually readable.
+
+#### **2\. TECHNICAL REQUIREMENTS**
+
+Use:
+
+* TypeScript for game logic.  
+* HTML5 Canvas 2D for racing graphics.  
+* HTML/CSS for menus and interface.  
+* Vite or a comparable lightweight build system.  
+* Data-driven definitions for cars, weapons, equipment, and tracks.  
+* Browser storage for saved progress.  
+* A fixed simulation timestep, preferably 60 Hz.
+
+Separate rendering from physics.
+
+Do not make movement, cooldowns, weapon damage, or AI behavior dependent on rendering frame rate.
+
+Organize the project into reusable systems:
+
+* Game loop and state management.  
+* Input management.  
+* Track geometry.  
+* Vehicle physics.  
+* Collision detection.  
+* Racing AI.  
+* Combat AI.  
+* Weapon targeting.  
+* Hitscan attacks.  
+* Physical projectiles.  
+* Deployable hazards.  
+* Damage and shields.  
+* Equipment.  
+* Garage and inventory.  
+* Upgrades.  
+* Save management.  
+* Camera and rendering.  
+* HUD and menus.
+
+Avoid creating one enormous, difficult-to-maintain script.
+
+The game should work entirely in a browser without requiring an online server.
+
+Provide a downloadable, runnable project and clear instructions for launching it.
+
+#### **3\. OFFICIAL VEHICLE ASSETS**
+
+I am providing the top-down sprites for these cars:
+
+**Razorvolt:** Red and white, sharp angular design.
+
+**Aegisfall:** Blue and silver, heavily armored appearance.
+
+**Vexridge:** Lime green and black, aggressive aerodynamic design.
+
+**Quantumis:** Purple and cyan, with distinctive illuminated experimental technology.
+
+I am also providing a concept sheet showing all four vehicles.
+
+Use the exact provided designs.
+
+Important rendering requirements:
+
+* Preserve recognizable vehicle proportions and colors.  
+* Remove black sprite backgrounds where necessary to create transparency.  
+* Do not cut off spoilers, front splitters, or bodywork.  
+* All four sprite images currently have their front ends pointing toward the bottom.  
+* Correct their orientation when rendering them along the track.  
+* Scale the cars consistently using their game-world dimensions.  
+* Use appropriate oriented hitboxes.  
+* Do not let decorative protrusions create unreasonable collisions.  
+* Render weapons and equipment effects separately from the vehicle sprites.
+
+The concept sheet should guide the visual appearance of the garage and vehicle-selection cards.
+
+All four vehicles are unlocked from the beginning.
+
+#### **4\. VEHICLE STATISTICS**
+
+Use the following Level 1 baseline statistics:
+
+| Attribute | Razorvolt | Aegisfall | Vexridge | Quantumis |
+| :---- | :---- | :---- | :---- | :---- |
+| Top speed (game km/h) | 170 | 140 | 158 | 155 |
+| Acceleration | 42 | 27 | 37 | 33 |
+| Braking | 65 | 58 | 70 | 64 |
+| Lateral handling | 3.8 | 2.8 | 4.7 | 4.2 |
+| Stability | 65 | 100 | 70 | 75 |
+| Mass | 0.85 | 1.30 | 0.95 | 1.00 |
+| Health | 85 | 140 | 100 | 90 |
+| Energy | 100 | 100 | 100 | 115 |
+
+Vehicle identities:
+
+* Razorvolt emphasizes speed and acceleration but is fragile.  
+* Aegisfall emphasizes durability and stability but is slower.  
+* Vexridge emphasizes handling and maneuverability.  
+* Quantumis has balanced performance and greater energy capacity.
+
+Preserve these differences throughout the game.
+
+Establish a consistent conversion between displayed speeds and game-world movement units. Apply the conversion consistently to cars, tracks, projectiles, weapon ranges, and AI prediction.
+
+#### **5\. AUTOMATIC DRIVING**
+
+Each track is a continuous closed circuit.
+
+Represent a vehicle using:
+
+* Track progress.  
+* Lateral offset.  
+* Forward velocity.  
+* Lateral velocity.  
+* Throttle setting.  
+* Traction.  
+* Stability.  
+* External impulses.
+
+Use a smooth closed track centerline.
+
+A vehicle's world position should be derived from its distance along the centerline and its lateral displacement.
+
+Cars automatically rotate to match the road's direction.
+
+The player never needs to manually steer through curves.
+
+##### **Controls**
+
+W: Increase throttle.
+
+S: Decrease throttle.
+
+A: Move left relative to the vehicle's direction.
+
+D: Move right relative to the vehicle's direction.
+
+Left mouse button: Fire the selected weapon.
+
+Right mouse button: Switch equipped weapons.
+
+Space: Activate equipment.
+
+F: Cycle eligible targets.
+
+C: Switch between full-track and following camera.
+
+Mouse wheel: Zoom.
+
+Home: Reset zoom.
+
+Esc: Pause.
+
+Make controls rebindable eventually.
+
+Prevent the browser context menu from appearing when right-clicking inside the game.
+
+##### **Persistent throttle**
+
+Throttle does not reset when W or S is released.
+
+For example, setting throttle to 75% and releasing W maintains that setting.
+
+Vehicle speed changes gradually based on acceleration, braking, current speed, and external effects.
+
+The HUD must show both throttle and actual speed.
+
+##### **Lateral steering**
+
+A and D create sideways movement relative to the vehicle.
+
+Releasing lateral steering should allow the car's sideways velocity to settle naturally.
+
+Traction affects lateral acceleration and damping.
+
+Cars must remain within track boundaries.
+
+#### **6\. VEHICLE COLLISIONS**
+
+Implement actual collision behavior.
+
+Cars must interact with:
+
+* Other vehicles.  
+* Track boundaries.  
+* Solid barriers.  
+* Physical hazards where applicable.
+
+Use oriented vehicle collision bodies.
+
+Collision forces should account for:
+
+* Relative velocity.  
+* Mass.  
+* Stability.  
+* Impact direction.
+
+Strong collisions can cause health damage.
+
+Cars should lose speed or be displaced appropriately.
+
+Prevent persistent overlap, clipping, or vehicles becoming permanently stuck.
+
+Do not allow cars to leave the circuit.
+
+External forces from explosions, Tractor Beams, Grappling Hooks, and Gravity Wells must integrate with the driving system instead of teleporting vehicles arbitrarily.
+
+#### **7\. CAMERAS**
+
+Implement two camera modes.
+
+##### **Full-track camera**
+
+Displays the entire track.
+
+All vehicles should remain visible, with readable target indicators and appropriately simplified hazard markers.
+
+##### **Following camera**
+
+Smoothly follows the player vehicle.
+
+Include some forward lookahead to help players anticipate turns and approaching opponents.
+
+Support adjustable zoom.
+
+Camera mode must not affect physics, targeting, or AI.
+
+Use the same world simulation for both.
+
+#### **8\. VEHICLE HEALTH AND ENERGY**
+
+Health and energy are separate resources.
+
+##### **Health**
+
+Health decreases from weapons and damaging collisions.
+
+Passive regeneration:
+
+* \+2 HP per second.  
+* Begins five seconds after taking actual health damage.  
+* Regenerates up to maximum health.  
+* Damage absorbed entirely by a shield does not reset this timer.
+
+##### **Energy**
+
+Energy powers weapons and equipment.
+
+Passive regeneration:
+
+* \+2 energy per second during combat.  
+* \+9 energy per second after three seconds without attacking, using energy-consuming equipment, or receiving attacks.  
+* Attacks absorbed by shields still reset the out-of-combat energy timer.  
+* No passive regeneration while disabled.
+
+Running out of energy prevents weapon and equipment activation but never disables a vehicle.
+
+##### **Disablement**
+
+At zero health:
+
+1. Disable the car for 2.5 seconds.  
+2. Prevent movement, weapon firing, and equipment activation.  
+3. Restore health to 60% of its maximum when recovering.  
+4. Restore energy to at least 40% of maximum.  
+5. Give 1.5 seconds of protection from damage and control effects.  
+6. Resume acceleration according to the persistent throttle setting.
+
+The player may adjust throttle while disabled.
+
+Steering during disablement has no immediate or queued effect.
+
+#### **9\. LOADOUT SYSTEM**
+
+Each vehicle has exactly:
+
+* Weapon Slot 1\.  
+* Weapon Slot 2\.  
+* Equipment Slot.
+
+No additional hardware or ramming slots.
+
+Both weapon slots accept compatible weapons.
+
+The equipment slot accepts tractor systems, boosts, shields, or scramblers.
+
+Do not implement ramming weapons for now.
+
+##### **Weapon switching**
+
+Only one weapon can be active at a time.
+
+The player fires it with the left mouse button.
+
+Right-click swaps between the two weapons.
+
+Switching takes exactly **0.2 seconds**.
+
+When switching:
+
+* The previous weapon stops firing.  
+* Its target lock is cleared.  
+* Neither weapon can fire during the transition.  
+* The newly selected weapon must acquire its target again.  
+* Weapon cooldowns continue while inactive.  
+* Switching does not reset weapon cooldowns.
+
+The two weapons cannot fire simultaneously.
+
+##### **Equipment independence**
+
+Space activates equipment independently from the selected weapon.
+
+Equipment is not interrupted by weapon switching.
+
+A player can maintain a Tractor Beam connection while switching weapons, reacquiring a target, and firing.
+
+Weapons and equipment share energy.
+
+#### **10\. AUTOMATIC TARGETING**
+
+Weapons automatically acquire opponents within valid targeting geometry.
+
+Targeting cones and radii are invisible.
+
+Use visual target markers instead.
+
+Suggested markers:
+
+* Yellow brackets: Acquiring target.  
+* Red brackets: Locked target.  
+* Blue/cyan indicator: Equipment target.  
+* No marker: No valid target.
+
+Only the currently selected weapon maintains an active offensive target lock.
+
+Equipment can maintain a separate lock.
+
+If weapon and equipment target the same car, combine the markers to avoid clutter.
+
+Target validity depends on:
+
+* Range.  
+* Firing cone.  
+* Line of sight.  
+* Elevation.  
+* Target vulnerability.  
+* Team restrictions.  
+* Weapon-specific conditions.
+
+Individual weapons only target multiple opponents when their mechanics logically support it.
+
+Examples include radial AOE, a full-cone flamethrower, multiple independent Vulcan rays, or Railgun penetration.
+
+Automatic acquisition does not mean guaranteed hits.
+
+Hitscan weapons still use valid firing geometry and collision detection.
+
+Physical projectiles must travel through the game world and can miss.
+
+#### **11\. GENERIC WEAPON CATEGORIES**
+
+Generic third-party weapons should be reliable, straightforward, and reasonably priced.
+
+They must remain useful even alongside specialized manufacturer-exclusive items.
+
+Weapon categories:
+
+1. Short Range.  
+2. Medium Range.  
+3. Long Range.  
+4. Deployable.  
+5. AOE.  
+6. Special / Projectile.  
+7. Special / Explosive.
+
+Use these proposed Level 1 statistics:
+
+| Weapon | Damage | Range | Energy | Interval / Cooldown |
+| :---- | :---- | :---- | :---- | :---- |
+| Scattergun | 6 × 5 HP | 12 m | 10 | 1.2s |
+| Pulse Carbine | 4 HP/shot | 30 m | 2/shot | 0.2s |
+| Vulcan Cannon | 3 × 4 HP | 25 m | 8/volley | 0.35s |
+| Precision Rifle | 25 HP | 60 m | 12 | 2.5s |
+| Proximity Mine | 25 HP max | 3 m trigger | 12 | 5s |
+| Timed Charge | 30 HP max | 5 m blast | 15 | 5s |
+| Shock Pulse | 15 HP/target | 9 m radius | 18 | 4s |
+| Rocket Launcher | 35 HP max | 45 m | 22 | 5s |
+| Railgun | 45 HP/hit | 60 m | 35 | 7s |
+
+These are initial balance values and may require tuning.
+
+##### **Weapon-specific behavior**
+
+###### **Scattergun**
+
+Fires six independent hitscan pellets in a spread.
+
+High damage at close range, decreasing naturally as fewer pellets connect.
+
+###### **Pulse Carbine**
+
+The most basic weapon in the game.
+
+Medium range, accurate, inexpensive, and reliable.
+
+Fires continuously while held, subject to energy and firing interval.
+
+###### **Vulcan Cannon**
+
+Fires three hitscan rays per volley across a broad cone.
+
+Its rays can strike different vehicles if their trajectories intersect different targets.
+
+High damage output but high energy consumption.
+
+###### **Precision Rifle**
+
+Long-range hitscan weapon.
+
+25 damage per shot.
+
+Narrow targeting cone.
+
+Proposed lock-on time: 0.35 seconds.
+
+Rewards careful positioning.
+
+###### **Proximity Mine**
+
+Deploy a visible mine behind the vehicle.
+
+Arms after approximately 0.5 seconds.
+
+Detonates when a valid opponent enters the trigger radius.
+
+Can be avoided or destroyed.
+
+###### **Timed Charge**
+
+Press to deploy.
+
+Hold the fire button to maintain the charge.
+
+Release to detonate.
+
+Maximum proposed lifetime: 10 seconds.
+
+###### **Shock Pulse**
+
+Radial AOE attack.
+
+Damages all eligible enemies within its radius.
+
+Does not require individual target locks.
+
+###### **Rocket Launcher**
+
+Fires a visible physical rocket.
+
+The rocket travels through the world and explodes on impact or after reaching maximum range.
+
+It is not automatically homing.
+
+###### **Railgun**
+
+Fires one extremely fast straight penetrating shot.
+
+Properties:
+
+* 45 base damage.  
+* 60-meter range.  
+* 0.5-second lock time.  
+* Seven-second cooldown.  
+* Can penetrate multiple aligned vehicles.  
+* Ignores conventional damage-absorbing shields.  
+* Does not destroy shields when bypassing them.  
+* Cannot ignore solid obstacles or damage intangible vehicles.
+
+Do not turn the Railgun into an automatic multi-target weapon.
+
+The projectile's straight trajectory determines which vehicles are hit.
+
+An initial optional balance rule is full damage to the first three cars, then 20% less damage per additional penetration.
+
+#### **12\. SHIELDS**
+
+Conventional shields have their own durability.
+
+Incoming ordinary damage is applied to shield durability at 90% of the attack's normal value.
+
+For example:
+
+* 10 damage removes 9 shield HP.  
+* 30 damage removes 27 shield HP.
+
+While sufficient shield durability remains, vehicle health is protected.
+
+If a shield breaks, unabsorbed damage carries over to health.
+
+Special interactions:
+
+* Energy-targeting attacks instantly destroy conventional shields.  
+* Railguns bypass conventional shields.  
+* Tractor Beam pulling effectiveness is reduced by 50% against shielded targets.  
+* Grappling Hooks cannot attach to shielded targets.  
+* Shield activation during an existing Grappling Hook connection breaks the connection.  
+* Conventional shields do not grant intangibility.
+
+Shields should generally protect against ordinary projectile damage, explosions, and impact damage.
+
+#### **13\. EXPLOSIONS AND KNOCKBACK**
+
+Explosions damage targets based on distance from the blast center.
+
+Damage is:
+
+* 100% at the center.  
+* Approximately 83.3% halfway to the edge.  
+* Approximately 66.7% at the outer edge.  
+* Zero outside the radius.
+
+Use linear falloff within the radius.
+
+Knockback should primarily emphasize lateral displacement.
+
+However, the explosion's physical position still determines its general force direction.
+
+Mass and stability influence resistance.
+
+Knockback should not teleport cars or force them through barriers.
+
+#### **14\. GENERIC EQUIPMENT**
+
+Implement these generic equipment categories:
+
+* Tractor Beams.  
+* Boosts.  
+* Shields.  
+* Scramblers.
+
+Initial proposed items:
+
+| Item | Energy | Cooldown | Effect |
+| :---- | :---- | :---- | :---- |
+| Tractor Beam | 5 \+ 8/s | 5s | Pull one target |
+| Overdrive | 20 | 7s | \+20% top speed for 3s |
+| Active Suspension | 15 | 6s | \+35% lateral performance for 4s |
+| Dynamic Gearing | 15 | 6s | \+30% acceleration for 4s |
+| Standard Barrier | 20 | 9s | 35 shield HP for up to 4s |
+| Signal Jammer | 20 | 7s | 1.5s disruption within 10 m |
+| Energy Disruptor | 18 | 5s | Drain 25 energy and destroy conventional shields |
+
+##### **Tractor Beam — critical design requirement**
+
+The Tractor Beam's primary purpose is **pulling opponents into effective weapon range**.
+
+It should work particularly well with short- and medium-range weapons.
+
+The beam:
+
+* Targets one opponent.  
+* Has an initial range of 18 meters.  
+* Requires holding Space.  
+* Draws the target closer to the user's car.  
+* Can also help align the target laterally.  
+* Uses actual physical forces.  
+* Is resisted by mass and stability.  
+* Has half pulling strength against conventional shields.  
+* Breaks if the target becomes invalid, leaves range, or the user releases Space.
+
+The beam should reduce pulling strength near a safe separation distance rather than automatically causing unavoidable collisions.
+
+The player can fire a weapon while maintaining the beam.
+
+Example:
+
+The player equips Scattergun and Tractor Beam.
+
+An opponent is 16 meters ahead, outside Scattergun range.
+
+The player activates the Tractor Beam, draws the opponent inside 12 meters, and fires the Scattergun.
+
+This combination is a fundamental part of the intended combat system.
+
+#### **15\. MANUFACTURER-EXCLUSIVE EQUIPMENT**
+
+Manufacturer-exclusive technology must have unique mechanics that match its company's identity.
+
+These proposed manufacturer names may be changed later:
+
+Redline Dynamics — Razorvolt.
+
+Bastion Systems — Aegisfall.
+
+Vantage Industries — Vexridge.
+
+Parallax Labs — Quantumis.
+
+A manufacturer-exclusive item can be installed on **any vehicle produced by that manufacturer**, not just one particular model.
+
+Generic equipment works across all manufacturers.
+
+##### **Redline Dynamics**
+
+Theme: Speed, acceleration, kinetic attacks.
+
+###### **Razor Darts**
+
+Three precise hitscan shots.
+
+Proposed stats:
+
+* 3 × 7 damage.  
+* 35-meter range.  
+* 15 energy.  
+* 1.8-second cooldown.  
+* 0.2-second lock.
+
+Special property: Improved accuracy and stability while traveling at high speed.
+
+###### **Vector Field**
+
+Radial kinetic shockwave.
+
+Deals approximately 10 damage and creates strong lateral knockback.
+
+Its displacement strength increases with vehicle speed.
+
+###### **Boost Core**
+
+* \+35% maximum speed.  
+* \+25% acceleration.  
+* 2.5-second duration.  
+* 25 energy.  
+* Eight-second cooldown.
+
+Emphasizes aggressive high-speed racing.
+
+##### **Bastion Systems**
+
+Theme: Defense, electronic warfare, stability.
+
+###### **EMP Pulse**
+
+Radial attack dealing both health and energy damage.
+
+Proposed effects:
+
+* 8 health damage.  
+* 18 energy damage.  
+* 1.25-second jam.  
+* Nine-meter radius.  
+* 28 energy cost.
+
+Because it targets energy, it immediately destroys conventional shields on affected targets.
+
+###### **Sensor Mine**
+
+Visible proximity mine with better target identification.
+
+Can distinguish genuine cars from some holographic decoys.
+
+Deals damage and temporarily slows targets.
+
+###### **Barrier Grid**
+
+Stronger conventional shield.
+
+Proposed:
+
+* 50 shield HP.  
+* Five-second maximum duration.  
+* 25 energy.  
+* Ten-second cooldown.  
+* Increased knockback resistance.
+
+Still vulnerable to energy attacks and Railgun shield penetration.
+
+##### **Vantage Industries**
+
+Theme: Interception, close combat, track hazards.
+
+###### **Flamethrower**
+
+A short-range weapon that covers its entire firing cone.
+
+* Ten-meter range.  
+* 75-degree cone.  
+* Approximately 20 HP per second.  
+* 15 energy per second.  
+* No individual lock requirement.
+
+Every valid enemy inside the flame cone takes damage.
+
+###### **Snare Lance**
+
+Physical projectile that deals damage and reduces acceleration and lateral handling.
+
+###### **Spike Strip**
+
+Visible roadway deployment.
+
+Damages opponents crossing it and temporarily reduces handling.
+
+###### **Oil Slick**
+
+Visible slippery roadway patch.
+
+Reduces traction and makes lateral movement harder to control.
+
+###### **Grappling Hook**
+
+Specialized Tractor Beam alternative.
+
+* Physical visible hook projectile.  
+* Stronger pulling force, approximately \+60%.  
+* Proposed range: 22 meters.  
+* More energy-intensive than the generic beam.  
+* Completely blocked by conventional shields.
+
+Its purpose is aggressively reeling opponents into close-range weapon engagement.
+
+##### **Parallax Labs**
+
+Theme: Experimental physics and deception.
+
+###### **Gravity Well**
+
+Fires a projectile that creates a persistent gravitational field.
+
+Pulls nearby eligible opponents toward the center.
+
+###### **Holo Decoy**
+
+Creates a holographic car that can deceive ordinary automatic targeting systems.
+
+It has no real physical collision and cannot race or attack.
+
+###### **Phase Shield**
+
+Makes the vehicle intangible for approximately 1.5 seconds.
+
+While phased:
+
+* Ordinary attacks pass through.  
+* It can pass through other cars.  
+* It cannot fire weapons.  
+* It cannot use offensive targeting equipment.  
+* It cannot trigger ordinary physical hazards.  
+* It still follows the circuit and cannot pass through solid track boundaries.
+
+When the effect ends, overlapping vehicles must be separated safely.
+
+###### **Displacement Pulse**
+
+Creates a radial effect that shifts opponents sideways.
+
+Has low damage but powerful positional utility.
+
+Additional previously discussed concepts such as Aero Blades and Jam Pulse may be implemented later.
+
+#### **16\. STATUS EFFECTS**
+
+Support these effects through a reusable status-effect system:
+
+* Slow.  
+* Snare.  
+* Jam.  
+* Traction loss.  
+* Tractor Beam pull.  
+* Grappling Hook tether.  
+* Gravity pull.  
+* Knockback.  
+* Intangibility.  
+* Recovery protection.
+
+Avoid infinitely stacking identical movement penalties.
+
+Proposed limits:
+
+* Maximum combined speed reduction: 45%.  
+* Maximum lateral agility reduction: 50%.  
+* Maximum traction reduction: 60%.  
+* Maximum temporary external lateral velocity: 7 m/s.
+
+Strongest same-category penalties should apply rather than multiply without limits.
+
+Different external physical forces may combine subject to reasonable caps.
+
+#### **17\. AI REQUIREMENTS**
+
+AI is a major feature of Battle Drive.
+
+Implement three cooperating systems:
+
+1. Racing controller.  
+2. Combat controller.  
+3. Tactical decision controller.
+
+AI must use the same rules as the player.
+
+No hidden damage bonuses, extra energy, faster weapon switching, or impossible vehicle movement.
+
+##### **Racing AI**
+
+AI should:
+
+* Follow the circuit.  
+* Plan throttle based on upcoming curvature.  
+* Avoid barriers.  
+* Select lanes intelligently.  
+* Overtake slower cars.  
+* Account for nearby vehicles.  
+* Avoid hazards when appropriate.  
+* Recognize the importance of maintaining racing position.
+
+##### **Combat AI**
+
+AI should:
+
+* Select appropriate targets.  
+* Choose between its two installed weapons.  
+* Obey weapon switching and new target-lock requirements.  
+* Manage energy.  
+* Recognize shields and their counters.  
+* Fire when a valid opportunity exists.  
+* Avoid wasting expensive attacks.  
+* Use deployables strategically.
+
+##### **Equipment AI**
+
+AI must understand how equipment complements its weapons.
+
+For example:
+
+* Scattergun \+ Tractor Beam: Pull opponents into close range.  
+* Flamethrower \+ Grappling Hook: Reel in unshielded opponents.  
+* Railgun \+ Active Suspension: Align accurate long-range shots.  
+* Pulse Carbine \+ Barrier: Maintain sustained fire defensively.
+
+AI shouldn't activate equipment randomly whenever its cooldown expires.
+
+##### **Difficulty**
+
+Proposed levels:
+
+* Rookie.  
+* Standard.  
+* Expert.  
+* Master.
+
+Difficulty changes decision quality, reaction time, prediction, and tactical planning—not physical statistics.
+
+##### **Personality**
+
+Support:
+
+* Defensive.  
+* Tactical.  
+* Aggressive.  
+* Reckless.
+
+Personality and difficulty are separate.
+
+#### **18\. TRACK DESIGN**
+
+Use smooth, closed racing circuits.
+
+Each track requires:
+
+* Centerline.  
+* Variable road width.  
+* Barriers.  
+* Checkpoints.  
+* Start/finish line.  
+* Collision geometry.  
+* Line-of-sight obstruction geometry.  
+* Elevation metadata where needed.
+
+Proposed tracks:
+
+| Track | Approximate length | Purpose |
+| :---- | :---- | :---- |
+| Neon Circuit | 650 m | Balanced starter circuit |
+| Velocity Run | 900 m | Long straights and speed |
+| Switchback | 580 m | Tight corners and close combat |
+| Ironworks | 750 m | Industrial environment and overpasses |
+| Apex Circuit | 850 m | Championship combination |
+
+Initially implement Neon Circuit.
+
+These are proposed lengths and layouts, not final artwork.
+
+##### **Overpasses**
+
+Different road elevations should not collide or exchange ordinary weapon hits merely because their top-down screen coordinates overlap.
+
+Use explicit elevation metadata for roads, cars, and relevant projectile interactions.
+
+##### **Hazards**
+
+Deployed mines, charges, spike strips, and oil slicks must be visible and respect actual road geometry.
+
+Do not create unavoidable full-width hazards without a meaningful opportunity for counterplay.
+
+#### **19\. GAME MODES**
+
+Implement these modes progressively.
+
+##### **Battle Race**
+
+Default mode.
+
+Five laps, four vehicles, weapons enabled.
+
+First to finish wins.
+
+##### **Race**
+
+Normal racing without weapons or health damage.
+
+Physical traffic and positional collisions remain.
+
+##### **Battle**
+
+Combat-focused event.
+
+Proposed default: first to ten takedowns or highest score after five minutes.
+
+##### **Time Trial**
+
+Solo racing against the clock.
+
+##### **Elimination**
+
+Optional future mode.
+
+##### **Free Play**
+
+Allow customizing:
+
+* Track.  
+* Game mode.  
+* Lap count.  
+* AI difficulty.  
+* AI opponents.  
+* Opponent loadouts.  
+* Relevant gameplay settings.
+
+#### **20\. GARAGE AND INVENTORY**
+
+The garage supports all cars and manufacturers.
+
+All four original cars are unlocked at the beginning.
+
+Generic equipment is universally compatible.
+
+Exclusive equipment is restricted by manufacturer identity.
+
+Purchased items are permanently owned.
+
+Important rules:
+
+* No buying duplicate copies for different cars.  
+* No installation fees.  
+* No ammunition purchases.  
+* No maintenance fees.  
+* Equipment upgrades apply to every compatible installation.  
+* Vehicle performance upgrades are independent per vehicle.
+
+Garage sections:
+
+* Vehicles.  
+* Loadouts.  
+* Shop.  
+* Upgrades.  
+* Presets.
+
+Support five saved loadout presets per car initially.
+
+A preset stores two weapons and one equipment item.
+
+Allow presets to be saved, renamed, duplicated, and selected from the race preparation screen.
+
+#### **21\. VEHICLE UPGRADES**
+
+Every vehicle has six independent performance upgrade categories:
+
+* Top Speed.  
+* Acceleration.  
+* Braking.  
+* Handling.  
+* Stability.  
+* Armor.
+
+Each progresses from Level 1 to Level 5\.
+
+Proposed maximum Level 5 gains:
+
+| Category | Maximum improvement |
+| :---- | :---- |
+| Top Speed | \+12% |
+| Acceleration | \+20% |
+| Braking | \+16% |
+| Handling | \+16% |
+| Stability | \+20% |
+| Armor | \+20% |
+
+Upgrades use additive percentages relative to Level 1 base values.
+
+Mass and energy capacity remain fixed for now.
+
+Proposed upgrade prices:
+
+* Level 1 to 2: 150 credits.  
+* Level 2 to 3: 300 credits.  
+* Level 3 to 4: 500 credits.  
+* Level 4 to 5: 750 credits.
+
+Equipment also has one linear Level 1–5 upgrade path.
+
+Do not introduce branching upgrades unless requested.
+
+The garage must show current statistics, proposed next-level statistics, price, and exact changes.
+
+#### **22\. CREDITS AND PROGRESSION**
+
+Proposed race rewards:
+
+* Complete a race: 100 credits.  
+* First place: \+150.  
+* Second place: \+100.  
+* Third place: \+50.  
+* Each takedown: \+25.  
+* Fastest lap: \+20.  
+* Finish without disablement: \+30.
+
+Proposed first-clear bonuses: 100–200 credits for campaign events.
+
+Allow replaying completed events to earn ordinary credits.
+
+Avoid excessive grinding.
+
+Proposed campaign divisions:
+
+1. Rookie.  
+2. Combat.  
+3. Advanced.  
+4. Championship.
+
+Suggested named rivals:
+
+* Blitz.  
+* Bulwark.  
+* Cipher.  
+* Riot.  
+* Specter.  
+* Vector.
+
+Each has a distinct personality, preferred vehicle, and equipment strategy.
+
+These rival names and event structures are provisional and can be refined after the core gameplay is functional.
+
+#### **23\. USER INTERFACE**
+
+Create a modern dark racing-game interface consistent with the supplied Battle Drive artwork.
+
+##### **In-race HUD**
+
+Upper left:
+
+* Position.  
+* Current lap.  
+* Race timer.
+
+Upper right:
+
+* Actual speed.  
+* Persistent throttle setting.
+
+Lower left:
+
+* Health.  
+* Energy.  
+* Shield durability.  
+* Status effects.
+
+Lower right:
+
+* Weapon 1\.  
+* Weapon 2\.  
+* Equipment.
+
+Clearly highlight the selected weapon.
+
+Display weapon switching, cooldowns, target acquisition, and insufficient energy.
+
+The HUD must work in both full-track and following-camera modes.
+
+##### **Garage**
+
+Display the actual vehicle artwork.
+
+Provide:
+
+* Car selection.  
+* Stat comparison.  
+* Three equipment slots.  
+* Purchase and upgrade interfaces.  
+* Manufacturer compatibility information.  
+* Saved presets.
+
+##### **Menus**
+
+Implement:
+
+* Main menu.  
+* Campaign.  
+* Free Play.  
+* Garage.  
+* Tutorial.  
+* Settings.  
+* Pause menu.  
+* Race results.
+
+Keep navigation straightforward.
+
+#### **24\. RACE FLOW**
+
+Default flow:
+
+Main Menu → Event Selection → Race Preparation → Countdown → Race → Results → Garage or Next Race.
+
+##### **Countdown**
+
+Three seconds.
+
+The player can adjust throttle before the race begins.
+
+Cars cannot move or attack until GO.
+
+##### **Pausing**
+
+Pause the entire simulation.
+
+Freeze:
+
+* Cars.  
+* AI.  
+* Projectiles.  
+* Weapon cooldowns.  
+* Equipment.  
+* Status effects.  
+* Regeneration.  
+* Race timers.
+
+##### **Saving**
+
+Save garage and campaign progress locally.
+
+Support save export/import.
+
+Eventually support saving and resuming one unfinished race.
+
+Automatically pause when the browser tab loses focus.
+
+Race rewards should be awarded only once when the event is finalized.
+
+#### **25\. TUTORIAL**
+
+Create a tutorial that teaches actual mechanics rather than simplified substitutes.
+
+Suggested lessons:
+
+1. Automatic driving and persistent throttle.  
+2. Lateral steering.  
+3. Automatic targeting and firing.  
+4. Weapon switching.  
+5. Tractor Beam and energy management.  
+6. Health, shields, and recovery.  
+7. Practice Battle Race.
+
+The practice race should contain three Rookie AI opponents and last three laps.
+
+Tutorial lessons should be optional and replayable.
+
+All four starting cars remain available.
+
+#### **26\. VISUAL AND AUDIO PRESENTATION**
+
+Use the actual vehicle sprites.
+
+The game's visuals should emphasize readable weapon behavior rather than excessive effects.
+
+Examples:
+
+* Pulse Carbine: Brief tracer and muzzle flash.  
+* Precision Rifle: Sharp hitscan tracer.  
+* Railgun: Bright penetrating straight-line firing effect.  
+* Rocket Launcher: Visible moving projectile.  
+* Flamethrower: Visible continuous flame cone.  
+* Tractor Beam: Sustained connection between cars.  
+* Grappling Hook: Hook projectile and physical tether.  
+* Conventional Shield: Visible protective field.  
+* Phase Shield: Semi-transparent vehicle.  
+* Oil Slick: Reflective patch on the roadway.  
+* Mines and charges: Recognizable small deployed objects.
+
+Effects should not obscure the cars or important hazards.
+
+Add suitable engine sounds, weapon sounds, impacts, shield effects, and interface feedback.
+
+#### **27\. IMPLEMENTATION MILESTONES**
+
+Build the game progressively.
+
+##### **Milestone 1 — Working Driving Prototype**
+
+Implement:
+
+* Canvas renderer.  
+* Neon Circuit.  
+* All four actual vehicle sprites.  
+* Track-following physics.  
+* Persistent throttle.  
+* Lateral steering.  
+* Road boundaries.  
+* Vehicle collisions.  
+* Three basic racing AI opponents.  
+* Lap tracking.  
+* Both camera modes.
+
+Deliver a working downloadable build.
+
+##### **Milestone 2 — Racing Foundation**
+
+Improve:
+
+* AI overtaking.  
+* Corner-speed planning.  
+* Collision avoidance.  
+* Starting grid.  
+* Countdown.  
+* Five-lap race completion.  
+* Race standings.  
+* Results screen.
+
+##### **Milestone 3 — Combat Foundation**
+
+Implement:
+
+* Health.  
+* Energy.  
+* Regeneration.  
+* Disablement.  
+* Two weapon slots.  
+* 0.2-second weapon switching.  
+* Automatic targeting.  
+* Target markers.  
+* Pulse Carbine.  
+* Precision Rifle.  
+* Initial combat AI.
+
+##### **Milestone 4 — Universal Combat**
+
+Implement:
+
+* Remaining generic weapons.  
+* Hitscan spread.  
+* Railgun penetration.  
+* Physical rockets.  
+* Explosions and knockback.  
+* Deployable hazards.  
+* Shields.  
+* Energy-targeting attacks.  
+* Tractor Beam.  
+* Boosts.  
+* Scramblers.
+
+##### **Milestone 5 — Manufacturer Technology**
+
+Implement manufacturer-exclusive items and their special mechanics.
+
+Prioritize:
+
+* Flamethrower.  
+* Grappling Hook.  
+* EMP Pulse.  
+* Barrier Grid.  
+* Gravity Well.  
+* Holo Decoy.  
+* Phase Shield.  
+* Spike Strip.  
+* Oil Slick.
+
+##### **Milestone 6 — Garage and Progression**
+
+Implement:
+
+* Vehicle selection.  
+* Shop.  
+* Equipment compatibility.  
+* Permanent inventory.  
+* Saved presets.  
+* Equipment upgrades.  
+* Vehicle upgrades.  
+* Credits.  
+* Save data.
+
+##### **Milestone 7 — Complete Game Content**
+
+Implement:
+
+* Additional tracks.  
+* Game modes.  
+* Campaign.  
+* Rival drivers.  
+* Tutorials.  
+* Full menus.  
+* Audio.  
+* Effects.  
+* Improved HUD.
+
+##### **Milestone 8 — Optimization and Release**
+
+Test and refine:
+
+* Vehicle handling.  
+* Combat balance.  
+* AI intelligence.  
+* Targeting.  
+* Physics.  
+* Save compatibility.  
+* Performance.  
+* Visual presentation.
+
+Package a playable version of the game.
+
+#### **28\. IMPORTANT DEVELOPMENT RULES**
+
+1. Do not replace the original vehicle sprites with generic cars.  
+2. Do not implement conventional manual steering. Cars follow the track automatically.  
+3. Do not require players to hold W to maintain throttle.  
+4. Do not allow both weapon slots to fire simultaneously.  
+5. Weapon swapping must take 0.2 seconds and require a new target lock.  
+6. Equipment is independent of weapon swapping.  
+7. Do not confuse health, energy, and shield durability.  
+8. Railguns penetrate conventional shields and multiple lined-up cars.  
+9. Energy-targeting attacks destroy conventional shields.  
+10. Tractor Beams are primarily designed to pull enemies into effective weapon range.  
+11. Grappling Hooks are stronger than standard Tractor Beams but are fully blocked by conventional shields.  
+12. Explosions use the established damage falloff and emphasize lateral knockback.  
+13. No friendly fire in future team modes.  
+14. AI must obey the same movement and combat rules as the player.  
+15. Generic equipment must remain competitive with manufacturer-exclusive items.  
+16. Manufacturer items must have recognizable special properties and consistent themes.  
+17. Manufacturer-exclusive equipment compatibility is based on manufacturer, not individual car model.  
+18. All four original vehicles are unlocked from the start.  
+19. Do not add ramming weapons or additional hardware slots.  
+20. Maintain the existing project and build upon it rather than starting over for every update.
+
+#### **29\. FIRST DELIVERABLE**
+
+Start by implementing **Milestone 1**.
+
+I want a functional, downloadable HTML5 game project that uses the supplied sprites and includes:
+
+* A playable Neon Circuit.  
+* All four selectable vehicles.  
+* Proper automatic track following.  
+* Persistent throttle.  
+* Lateral controls.  
+* Distinct vehicle performance.  
+* Road boundaries and collisions.  
+* Three AI opponents.  
+* Lap tracking.  
+* Full-track camera.  
+* Following camera.  
+* Basic racing HUD.
+
+Use a visually coherent track, not an empty background with cars moving in circles.
+
+Make the cars actually follow a continuous track and interact with its boundaries.
+
+Ensure the AI can independently complete laps.
+
+Do not substitute scripted movement that only looks like racing.
+
+The first prototype does not need every weapon or garage feature, but its architecture must support their later implementation.
+
+**Deliver the actual project files rather than only describing the code.**
+
+Include:
+
+* Complete source files.  
+* Asset folders.  
+* Instructions for launching the game.  
+* A playable browser build where feasible.  
+* A summary of what has been implemented.  
+* Any known limitations.  
+* The next development milestone.
+
+If provided sprites or other assets are inaccessible in your coding environment, explicitly identify that limitation instead of claiming you used them.
+
+Don't claim that a feature is complete unless it actually works.
+
+The priority is creating a functional Battle Drive game that faithfully implements the specified mechanics and can be expanded into the complete experience.

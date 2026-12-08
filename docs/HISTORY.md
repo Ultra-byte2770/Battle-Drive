@@ -51,6 +51,7 @@ US Eastern.
 | 1.9.0 | 7 Dec | The game's own soundtrack, generated as you play; the Secret tracks become the unlockable alternative |
 | — | 7 Dec | A summary of the project in Google Docs |
 | — | 8 Dec | Your prompts and the original brief added to the summary doc |
+| — | 8 Dec | The design brief moved to its own section before "Your prompts" in the summary doc |
 
 ## Version commits
 
@@ -262,6 +263,21 @@ checked, open items, and where everything is in this repository.
 
 The doc gained a "Your prompts" section (every prompt from v1.5.0 on, word for word) and an
 appendix with the full original design brief, including its five tables.
+
+With an export of the doc attached
+([`uploads/00900e3f-Battle_Drive__Development_Summary`](uploads/00900e3f-Battle_Drive__Development_Summary)):
+
+> add this to the start of "your prompts"
+
+Asked what to add, since the attachment was the doc itself:
+
+> make a section that starts before "Your prompts" and after "where everything is"
+
+Decision that filled the gap: the new section is the design brief, your first prompt. It moved
+out of the appendix into "Your design brief", between "Where everything is" and "Your prompts",
+with its tables and formatting; the appendix was removed so the brief appears once, and the
+introduction to "Your prompts" now points up to it. These two prompts were also added to the
+end of "Your prompts".
 
 ## Standing rules from the chat
 

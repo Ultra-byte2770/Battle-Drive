@@ -14,6 +14,7 @@ cut out, renamed) are under `public/assets/`.
 | 2026-11-24 16:24 | `0766eca6`, `48bacfde`, `498b1a87`, `6399c3b4` (images) | v1.5.0: the Rev-9 and the Boson (sprites and cards) |
 | 2026-11-24 22:50 | `1f50449d`, `304370a7`, `c3df1354`, `f858812a`, `1ea694fd`, `9ef3b228` (images) | v1.6.0: the Rho, the Freewheel (cab, trailer, card) and the main menu background |
 | 2026-11-25 16:34 | see below | v1.8.0 |
+| 2026-12-08 02:19 | `00900e3f-Battle_Drive__Development_Summary` (Markdown export of the summary doc) | Moving the design brief to its own section before "Your prompts" in the summary doc |
 
 v1.8.0 uploads:
 
